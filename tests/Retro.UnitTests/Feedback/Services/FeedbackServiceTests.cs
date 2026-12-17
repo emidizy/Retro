@@ -1,0 +1,246 @@
+using Microsoft.EntityFrameworkCore;
+using NUnit.Framework;
+using Retro.Application.Common;
+using Retro.Application.Feedback.Dtos;
+using Retro.Application.Feedback.Services;
+using Retro.Application.Retrospectives.Services;
+using Retro.Domain.Feedback.Enums;
+using Retro.Domain.Retrospectives.Enums;
+
+namespace Retro.UnitTests.Feedback.Services;
+
+public class FeedbackServiceTests
+{
+    [Test]
+    public async Task Create_AnonymousFeedbackHidesAuthor()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: true);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+
+        // Act
+        var result = await service.CreateAsync(
+            TestData.AsParticipant(seeded, guest),
+            seeded.Retrospective.Id,
+            new CreateFeedbackRequest { Content = "Anonymous note", Category = FeedbackCategory.WentWell, IsAnonymous = true });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data!.AuthorDisplayName, Is.EqualTo("Anonymous"));
+        Assert.That(result.Data.IsAnonymous, Is.True);
+        Assert.That(result.Data.IsOwn, Is.True);
+    }
+
+    [Test]
+    public async Task Create_NamedFeedbackShowsAuthorAndBroadcasts()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var notifier = new RecordingNotifier();
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier);
+
+        // Act
+        var result = await service.CreateAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            seeded.Retrospective.Id,
+            new CreateFeedbackRequest { Content = "Named note", Category = FeedbackCategory.WentWell, IsAnonymous = false });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data!.AuthorDisplayName, Is.EqualTo("Facilitator"));
+        Assert.That(notifier.Events, Has.Count.EqualTo(1));
+        Assert.That(notifier.Events[0].EventType, Is.EqualTo("FeedbackCreated"));
+    }
+
+    [Test]
+    public async Task Create_DuplicateContentBySameParticipant_IsRejected()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+        var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+        var request = new CreateFeedbackRequest { Content = "Same note", Category = FeedbackCategory.Improvement };
+
+        // Act
+        var first = await service.CreateAsync(caller, seeded.Retrospective.Id, request);
+        var second = await service.CreateAsync(caller, seeded.Retrospective.Id, request);
+
+        // Assert
+        Assert.That(first.IsSuccess, Is.True);
+        Assert.That(second.IsSuccess, Is.False);
+        Assert.That(second.Error, Is.EqualTo(ResultError.Conflict));
+    }
+
+    [Test]
+    public async Task Update_OnlyAuthorCanEdit()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Original", FeedbackCategory.WentWell);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+
+        // Act
+        var byOther = await service.UpdateAsync(
+            TestData.AsParticipant(seeded, guest),
+            item.Id,
+            new UpdateFeedbackRequest { Content = "Hijacked", IsAnonymous = false });
+        var byAuthor = await service.UpdateAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            item.Id,
+            new UpdateFeedbackRequest { Content = "Edited", IsAnonymous = true });
+
+        // Assert
+        Assert.That(byOther.IsSuccess, Is.False);
+        Assert.That(byOther.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(byAuthor.IsSuccess, Is.True);
+        Assert.That(byAuthor.Data!.Content, Is.EqualTo("Edited"));
+        Assert.That(byAuthor.Data.AuthorDisplayName, Is.EqualTo("Anonymous"));
+    }
+
+    [Test]
+    public async Task Delete_FacilitatorCanModerateOthersFeedback()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: true);
+        var item = await TestData.AddFeedbackAsync(database, seeded, guest, "Guest note", FeedbackCategory.DidNotGoWell);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+
+        // Act
+        var result = await service.DeleteAsync(TestData.AsParticipant(seeded, seeded.FacilitatorParticipant), item.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(await database.Context.FeedbackItems.AnyAsync(f => f.Id == item.Id), Is.False);
+    }
+
+    [Test]
+    public async Task Create_RejectedWhenLockedOrCompleted()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+        var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+        var request = new CreateFeedbackRequest { Content = "Note", Category = FeedbackCategory.Improvement };
+        seeded.Retrospective.SetFeedbackLocked(true);
+        await database.Context.SaveChangesAsync();
+
+        // Act
+        var locked = await service.CreateAsync(caller, seeded.Retrospective.Id, request);
+
+        // Assert
+        Assert.That(locked.IsSuccess, Is.False);
+        Assert.That(locked.Error, Is.EqualTo(ResultError.Conflict));
+    }
+
+    [Test]
+    public async Task Create_CompletedRetrospectiveIsReadOnly()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Completed);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+
+        // Act
+        var result = await service.CreateAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            seeded.Retrospective.Id,
+            new CreateFeedbackRequest { Content = "Late note", Category = FeedbackCategory.WentWell });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.False);
+        Assert.That(result.Error, Is.EqualTo(ResultError.Conflict));
+    }
+
+    [Test]
+    public async Task GetFeedback_ReturnsItemsForParticipant()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
+        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Existing note", FeedbackCategory.WentWell);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+
+        // Act
+        var result = await service.GetFeedbackAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data, Has.Count.EqualTo(1));
+        Assert.That(result.Data![0].Content, Is.EqualTo("Existing note"));
+        Assert.That(result.Data[0].IsOwn, Is.True);
+    }
+
+    [Test]
+    public async Task Move_ChangesCategoryAndGroupAndBroadcasts()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
+        var group = await TestData.AddGroupAsync(database, seeded, "Process");
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Move me", FeedbackCategory.WentWell);
+        var notifier = new RecordingNotifier();
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier);
+
+        // Act
+        var result = await service.MoveAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            item.Id,
+            new MoveFeedbackRequest { Category = FeedbackCategory.DidNotGoWell, GroupId = group.Id });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data!.Category, Is.EqualTo(FeedbackCategory.DidNotGoWell));
+        Assert.That(result.Data.GroupId, Is.EqualTo(group.Id));
+        Assert.That(notifier.Events.Any(e => e.EventType == "FeedbackMoved"), Is.True);
+    }
+
+    [Test]
+    public async Task Move_RequiresDiscussionStage()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Move me", FeedbackCategory.WentWell);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+
+        // Act
+        var result = await service.MoveAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            item.Id,
+            new MoveFeedbackRequest { Category = FeedbackCategory.DidNotGoWell });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.False);
+        Assert.That(result.Error, Is.EqualTo(ResultError.Conflict));
+    }
+
+    [Test]
+    public async Task Delete_NonAuthorParticipantIsForbidden()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Protected", FeedbackCategory.WentWell);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+
+        // Act
+        var result = await service.DeleteAsync(TestData.AsParticipant(seeded, guest), item.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.False);
+        Assert.That(result.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(await database.Context.FeedbackItems.AnyAsync(f => f.Id == item.Id), Is.True);
+    }
+}

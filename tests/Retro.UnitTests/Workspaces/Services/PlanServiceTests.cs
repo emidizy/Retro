@@ -2,6 +2,8 @@ using NUnit.Framework;
 using Retro.Application.Common;
 using Retro.Application.Summaries.Dtos;
 using Retro.Application.Workspaces.Services;
+using Retro.Domain.Identity.Entities;
+using Retro.Domain.Retrospectives.Enums;
 using Retro.Domain.Workspaces.Entities;
 using Retro.Domain.Workspaces.Enums;
 

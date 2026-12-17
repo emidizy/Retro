@@ -8,7 +8,6 @@ using Retro.Application.Realtime.Interfaces;
 using Retro.Application.Realtime.Dtos;
 using Retro.Application.Retrospectives.Dtos;
 using Retro.Domain.ActionItems.Entities;
-using Retro.Domain.Engagement.Entities;
 using Retro.Domain.Feedback.Entities;
 using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Identity.Entities;
