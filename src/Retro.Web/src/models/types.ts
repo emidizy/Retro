@@ -29,7 +29,7 @@ export interface Workspace {
 
 export interface WorkspaceMember {
   id: string;
-  email: string;
+  email?: string | null;
   displayName: string;
   role: WorkspaceRole;
   joinedAt: string;

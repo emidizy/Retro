@@ -363,7 +363,7 @@ export class RetroDashboard {
                             </span>
                             <div class="member-row__identity">
                               <strong>{member.displayName}</strong>
-                              <span class="muted">{member.email}</span>
+                              {member.email ? <span class="muted">{member.email}</span> : null}
                             </div>
                             <span class="badge">{member.role}</span>
                             {this.canManage && member.role !== 'Owner' ? (
