@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Retro.Application.Common;
@@ -21,11 +22,26 @@ namespace Retro.IntegrationTests;
 public sealed class RetroApiFactory : WebApplicationFactory<Program>
 {
     private readonly string _databaseName = $"RetroIntegration_{Guid.NewGuid():N}";
+    private readonly string _environment;
+    private readonly IDictionary<string, string?>? _settings;
+
+    public RetroApiFactory(string environment = "Development", IDictionary<string, string?>? settings = null)
+    {
+        _environment = environment;
+        _settings = settings;
+    }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Development");
+        builder.UseEnvironment(_environment);
         builder.UseContentRoot(FindWebApiContentRoot());
+        builder.ConfigureAppConfiguration((_, configuration) =>
+        {
+            if (_settings is not null)
+            {
+                configuration.AddInMemoryCollection(_settings);
+            }
+        });
         builder.ConfigureServices(services =>
         {
             var toRemove = services
@@ -80,10 +96,11 @@ public sealed class TestApi : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
 
-    private readonly RetroApiFactory _factory = new();
+    private readonly RetroApiFactory _factory;
 
-    public TestApi()
+    public TestApi(RetroApiFactory? factory = null)
     {
+        _factory = factory ?? new RetroApiFactory();
         Client = _factory.CreateClient(new WebApplicationFactoryClientOptions
         {
             AllowAutoRedirect = false

@@ -81,6 +81,7 @@ Local non-secret defaults live in `appsettings.Development.json`. Production con
 | `Jwt:ExpiryHours`, `Jwt:ClockSkewMinutes` | Token lifetime and clock skew |
 | `Authentication:Google:ClientId` | Google OAuth web client ID used to validate ID tokens |
 | `Authentication:DevLogin:Enabled` | Development-only sign-in endpoint; keep `false` in production |
+| `Metrics:ApiKey` | Shared key required in `X-Metrics-Key` header for `/metrics`; when unset, `/metrics` is enabled only in Development/Testing |
 | `Cors:AllowedOrigins` | Optional origins when running the Stencil dev server on port 3333 |
 
 ### Google sign-in

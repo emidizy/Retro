@@ -12,6 +12,7 @@ using Retro.Infrastructure.Extensions;
 using Retro.Infrastructure.Observability.Services;
 using Retro.WebApi.Hubs;
 using Retro.WebApi.Middleware;
+using Retro.WebApi.Authorization;
 using Retro.WebApi.Realtime;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -139,8 +140,22 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHub<RetroHub>("/hubs/retrospectives");
 app.MapHealthChecks("/health").AllowAnonymous();
-app.MapGet("/metrics", (RetroMetrics metrics) =>
-    Results.Text(metrics.RenderPrometheus(), "text/plain; version=0.0.4; charset=utf-8")).AllowAnonymous();
+app.MapGet("/metrics", (HttpContext context, RetroMetrics metrics) =>
+{
+    var metricsApiKey = builder.Configuration["Metrics:ApiKey"];
+    if (!MetricsEndpointAuthorization.IsEndpointEnabled(metricsApiKey, app.Environment.EnvironmentName))
+    {
+        return Results.NotFound();
+    }
+
+    if (!string.IsNullOrWhiteSpace(metricsApiKey) &&
+        !MetricsEndpointAuthorization.HasValidApiKey(context.Request, metricsApiKey))
+    {
+        return Results.Unauthorized();
+    }
+
+    return Results.Text(metrics.RenderPrometheus(), "text/plain; version=0.0.4; charset=utf-8");
+}).AllowAnonymous();
 app.MapGet("/error", () => Results.StatusCode(StatusCodes.Status500InternalServerError)).AllowAnonymous();
 
 app.MapFallback(async context =>
