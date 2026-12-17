@@ -167,8 +167,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 }
 
-app.UseDefaultFiles();
-app.UseStaticFiles();
+app.MapStaticAssets().AllowAnonymous();
 app.UseCors("Default");
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -214,6 +213,9 @@ app.MapFallback(async context =>
     }
 
     context.Response.ContentType = "text/html; charset=utf-8";
+    context.Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
+    context.Response.Headers.Pragma = "no-cache";
+    context.Response.Headers.Expires = "0";
     await context.Response.SendFileAsync(indexPath);
 }).AllowAnonymous();
 
