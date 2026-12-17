@@ -14,8 +14,7 @@ public static class ClaimsPrincipalExtensions
             return CallerContext.Anonymous;
         }
 
-        var userId = ReadGuid(principal, ClaimTypes.NameIdentifier)
-                     ?? ReadGuid(principal, JwtRegisteredClaimNames.Sub);
+        var userId = ReadGuid(principal, JwtRegisteredClaimNames.Sub);
         var participantId = ReadGuid(principal, RetroClaimTypes.ParticipantId);
         var retrospectiveId = ReadGuid(principal, RetroClaimTypes.RetrospectiveId);
         return new CallerContext(userId, participantId, retrospectiveId);

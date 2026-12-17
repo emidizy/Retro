@@ -17,8 +17,7 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new(JwtRegisteredClaimNames.Sub, userId.ToString()),
-            new(ClaimTypes.NameIdentifier, userId.ToString())
+            new(JwtRegisteredClaimNames.Sub, userId.ToString())
         };
 
         return WriteToken(claims);
@@ -36,7 +35,6 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
         if (userId.HasValue)
         {
             claims.Add(new Claim(JwtRegisteredClaimNames.Sub, userId.Value.ToString()));
-            claims.Add(new Claim(ClaimTypes.NameIdentifier, userId.Value.ToString()));
         }
 
         return WriteToken(claims);

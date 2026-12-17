@@ -26,7 +26,7 @@ public class JwtTokenServiceTests
         Assert.That(jwt.Issuer, Is.EqualTo("retro"));
         Assert.That(jwt.Audiences, Contains.Item("retro-api"));
         Assert.That(jwt.Claims.Single(c => c.Type == JwtRegisteredClaimNames.Sub).Value, Is.EqualTo(userId.ToString()));
-        Assert.That(jwt.Claims.Single(c => c.Type == ClaimTypes.NameIdentifier).Value, Is.EqualTo(userId.ToString()));
+        Assert.That(jwt.Claims.Any(c => c.Type == ClaimTypes.NameIdentifier), Is.False);
         Assert.That(jwt.Claims.Any(c => c.Type == JwtRegisteredClaimNames.Email), Is.False);
         Assert.That(jwt.Claims.Any(c => c.Type == ClaimTypes.Name), Is.False);
         Assert.That(jwt.ValidTo, Is.GreaterThan(DateTime.UtcNow));
@@ -51,6 +51,7 @@ public class JwtTokenServiceTests
         Assert.That(withUserJwt.Claims.Single(c => c.Type == RetroClaimTypes.ParticipantId).Value, Is.EqualTo(participantId.ToString()));
         Assert.That(withUserJwt.Claims.Single(c => c.Type == RetroClaimTypes.RetrospectiveId).Value, Is.EqualTo(retrospectiveId.ToString()));
         Assert.That(withUserJwt.Claims.Single(c => c.Type == JwtRegisteredClaimNames.Sub).Value, Is.EqualTo(userId.ToString()));
+        Assert.That(withUserJwt.Claims.Any(c => c.Type == ClaimTypes.NameIdentifier), Is.False);
         Assert.That(anonymousJwt.Claims.Any(c => c.Type == JwtRegisteredClaimNames.Sub), Is.False);
         Assert.That(anonymousJwt.Claims.Any(c => c.Type == RetroClaimTypes.ParticipantId), Is.True);
     }

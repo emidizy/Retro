@@ -43,6 +43,14 @@ ScaffoldingReadMe.txt
 # dotenv environment variables file
 .env
 
+# Node / Stencil
+node_modules/
+.stencil/
+npm-debug.log*
+
+# Generated frontend output
+src/Retro.Backend/Retro.WebApi/wwwroot/
+
 # Others
 ~$*
 *~
