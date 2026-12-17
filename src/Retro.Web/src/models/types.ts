@@ -1,5 +1,4 @@
 export interface UserProfile {
-  id: string;
   email: string;
   displayName: string;
   profileImageUrl?: string | null;
@@ -21,7 +20,6 @@ export type WorkspaceRole = 'Owner' | 'Admin' | 'Member';
 export interface Workspace {
   id: string;
   name: string;
-  ownerUserId: string;
   plan: WorkspacePlan;
   role: WorkspaceRole;
   memberCount: number;
@@ -31,7 +29,6 @@ export interface Workspace {
 
 export interface WorkspaceMember {
   id: string;
-  userId: string;
   email: string;
   displayName: string;
   role: WorkspaceRole;
@@ -59,7 +56,6 @@ export interface Retrospective {
   title: string;
   templateType: RetrospectiveTemplate;
   status: RetrospectiveStatus;
-  createdByUserId: string;
   facilitatorDisplayName: string;
   startsAt?: string | null;
   completedAt?: string | null;

@@ -97,7 +97,6 @@ public sealed class WorkspaceService(
             .Select(m => new WorkspaceMemberDto
             {
                 Id = m.Id,
-                UserId = m.UserId,
                 Email = m.User.Email,
                 DisplayName = m.User.DisplayName,
                 Role = m.Role,
@@ -156,7 +155,6 @@ public sealed class WorkspaceService(
         return Result<WorkspaceMemberDto>.Success(new WorkspaceMemberDto
         {
             Id = member.Id,
-            UserId = targetUser.Id,
             Email = targetUser.Email,
             DisplayName = targetUser.DisplayName,
             Role = member.Role,
@@ -246,7 +244,6 @@ public sealed class WorkspaceService(
     {
         Id = workspace.Id,
         Name = workspace.Name,
-        OwnerUserId = workspace.OwnerUserId,
         Plan = workspace.Plan,
         Role = role,
         MemberCount = memberCount,

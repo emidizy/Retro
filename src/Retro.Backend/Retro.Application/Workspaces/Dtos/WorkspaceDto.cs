@@ -8,8 +8,6 @@ public sealed class WorkspaceDto
 
     public required string Name { get; init; }
 
-    public Guid OwnerUserId { get; init; }
-
     public WorkspacePlan Plan { get; init; }
 
     public WorkspaceRole Role { get; init; }

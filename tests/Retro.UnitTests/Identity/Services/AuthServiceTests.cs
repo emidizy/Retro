@@ -160,7 +160,7 @@ public class AuthServiceTests
         Assert.That(await database.Context.Users.CountAsync(), Is.EqualTo(1));
         Assert.That(await database.Context.Workspaces.CountAsync(), Is.EqualTo(1));
         Assert.That(await database.Context.WorkspaceMembers.CountAsync(), Is.EqualTo(1));
-        Assert.That(first.Data!.User.Id, Is.EqualTo(second.Data!.User.Id));
+        Assert.That(first.Data!.User.Email, Is.EqualTo(second.Data!.User.Email));
     }
 
     [Test]

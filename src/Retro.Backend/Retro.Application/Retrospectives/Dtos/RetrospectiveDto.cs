@@ -20,8 +20,6 @@ public class RetrospectiveDto
 
     public RetrospectiveStatus Status { get; init; }
 
-    public Guid CreatedByUserId { get; init; }
-
     public required string FacilitatorDisplayName { get; init; }
 
     public DateTime? StartsAt { get; init; }
