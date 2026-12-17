@@ -150,14 +150,14 @@ Suggested solution structure:
 
 ```text
 src/
-  Retrospective.Web/
+  Retro.Web/
     Controllers/
     Hubs/
     Middleware/
     Authentication/
     wwwroot/
 
-  Retrospective.Application/
+  Retro.Application/
     Workspaces/
     Teams/
     Retrospectives/
@@ -167,19 +167,19 @@ src/
     ActionItems/
     Summaries/
 
-  Retrospective.Domain/
+  Retro.Domain/
     Entities/
     Enums/
     ValueObjects/
 
-  Retrospective.Infrastructure/
+  Retro.Infrastructure/
     Persistence/
     Authentication/
     Services/
 
 tests/
-  Retrospective.UnitTests/
-  Retrospective.IntegrationTests/
+  Retro.UnitTests/
+  Retro.IntegrationTests/
 ```
 
 Keep business logic out of controllers and SignalR hubs.
