@@ -1,11 +1,10 @@
 import type { ActionItem } from './action-items';
-import type { FeedbackCategory } from './feedback';
 import type { RetrospectiveTemplate } from './retrospectives';
 
 export interface FeedbackSummaryItem {
   id: string;
   content: string;
-  category: FeedbackCategory;
+  columnId: string;
   groupTitle?: string | null;
   voteCount: number;
   reactionCount: number;
@@ -36,7 +35,9 @@ export interface SummaryStatistics {
 }
 
 export interface SummaryCategory {
-  category: FeedbackCategory;
+  columnId: string;
+  title: string;
+  position: number;
   items: FeedbackSummaryItem[];
 }
 

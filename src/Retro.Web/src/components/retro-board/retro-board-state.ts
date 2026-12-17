@@ -1,7 +1,7 @@
 import type { ActionItem } from '../../models/action-items';
 import type { ReactionSummary } from '../../models/engagement';
-import type { FeedbackCategory, FeedbackGroup, FeedbackItem } from '../../models/feedback';
-import type { Participant, RetrospectiveDetail } from '../../models/retrospectives';
+import type { FeedbackGroup, FeedbackItem } from '../../models/feedback';
+import type { Participant, RetrospectiveColumn, RetrospectiveDetail } from '../../models/retrospectives';
 
 export interface BoardRealtimeState {
   detail: RetrospectiveDetail;
@@ -39,6 +39,35 @@ export function applyRealtimeEvent(state: BoardRealtimeState, event: string, pay
           participants: detail.participants.filter((item) => item.id !== payload.id),
         },
       };
+    case 'ColumnCreated':
+    case 'ColumnUpdated': {
+      const incoming = payload as RetrospectiveColumn;
+      const exists = detail.columns.some((column) => column.id === incoming.id);
+      return {
+        ...state,
+        detail: {
+          ...detail,
+          columns: orderedColumns(
+            exists
+              ? detail.columns.map((column) => (column.id === incoming.id ? incoming : column))
+              : [...detail.columns, incoming],
+          ),
+        },
+      };
+    }
+    case 'ColumnDeleted':
+      return {
+        ...state,
+        detail: {
+          ...detail,
+          columns: detail.columns.filter((column) => column.id !== payload.columnId),
+          feedback: detail.feedback.filter((item) => item.columnId !== payload.columnId),
+        },
+      };
+    case 'ColumnsReordered':
+      return Array.isArray(payload)
+        ? { ...state, detail: { ...detail, columns: orderedColumns(payload as RetrospectiveColumn[]) } }
+        : state;
     case 'FeedbackCreated':
     case 'FeedbackUpdated':
     case 'FeedbackMoved': {
@@ -149,8 +178,12 @@ export function upsertActionItem(detail: RetrospectiveDetail, action: ActionItem
   };
 }
 
-export function feedbackForCategory(detail: RetrospectiveDetail, category: FeedbackCategory): FeedbackItem[] {
-  const items = detail.feedback.filter((item) => item.category === category);
+export function orderedColumns(columns: RetrospectiveColumn[]): RetrospectiveColumn[] {
+  return [...columns].sort((a, b) => a.position - b.position);
+}
+
+export function feedbackForColumn(detail: RetrospectiveDetail, columnId: string): FeedbackItem[] {
+  const items = detail.feedback.filter((item) => item.columnId === columnId);
   if (detail.status === 'Discussing') {
     return [...items].sort((a, b) => b.voteCount - a.voteCount || a.createdAt.localeCompare(b.createdAt));
   }

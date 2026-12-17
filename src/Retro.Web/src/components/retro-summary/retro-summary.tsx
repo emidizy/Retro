@@ -3,7 +3,7 @@ import type { FeedbackSummaryItem, RetrospectiveSummary } from '../../models/sum
 import { downloadCsv, downloadMarkdown, getSummary } from '../../services/summaries';
 import { getRetroSession, getToken } from '../../services/session';
 import { navigate } from '../../services/router';
-import { actionStatusLabel, categoryMeta, describeError, formatDate, templateLabel } from '../../utils/format';
+import { actionStatusLabel, columnAccent, describeError, formatDate, templateLabel } from '../../utils/format';
 
 @Component({
   tag: 'retro-summary',
@@ -182,15 +182,15 @@ export class RetroSummary {
             </dl>
           </header>
 
-          {summary.categories.map((category) => {
-            const meta = categoryMeta[category.category];
-            return (
-              <section class={`summary-section summary-section--${meta.className}`} key={category.category}>
-                <h2>{meta.label}</h2>
-                {this.renderFeedbackList(category.items)}
-              </section>
-            );
-          })}
+          {summary.categories.map((category) => (
+            <section
+              class={`summary-section summary-section--${columnAccent(category.title)}`}
+              key={category.columnId}
+            >
+              <h2>{category.title}</h2>
+              {this.renderFeedbackList(category.items)}
+            </section>
+          ))}
 
           <section class="summary-section">
             <h2>Discussion highlights</h2>

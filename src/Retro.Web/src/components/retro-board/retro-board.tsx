@@ -1,11 +1,12 @@
-import { Component, Prop, State, h } from '@stencil/core';
+import { Component, Element as HostElement, Prop, State, h } from '@stencil/core';
 import type { HubConnection } from '@microsoft/signalr';
 import type { ActionItem, ActionItemStatus } from '../../models/action-items';
 import type { ReactionType } from '../../models/engagement';
-import type { FeedbackCategory, FeedbackGroup, FeedbackItem } from '../../models/feedback';
-import type { RetrospectiveDetail, RetroSession } from '../../models/retrospectives';
+import type { FeedbackGroup, FeedbackItem } from '../../models/feedback';
+import type { RetrospectiveColumn, RetrospectiveDetail, RetroSession } from '../../models/retrospectives';
 import { ApiError } from '../../services/api';
 import { createAction, deleteAction, updateAction } from '../../services/action-items';
+import { createColumn, deleteColumn, reorderColumns, updateColumn } from '../../services/columns';
 import { addReaction, addVote, removeReaction, removeVote } from '../../services/engagement';
 import {
   createFeedback,
@@ -29,11 +30,12 @@ import {
 import { connectRetroRealtime } from '../../services/realtime';
 import { getRetroSession, getSession, setRetroSession } from '../../services/session';
 import { navigate } from '../../services/router';
-import { categoriesForTemplate, categoryMeta, describeError } from '../../utils/format';
+import { columnAccent, describeError } from '../../utils/format';
 import {
   applyFeedbackUpsert as upsertFeedback,
   applyRealtimeEvent,
-  feedbackForCategory,
+  feedbackForColumn,
+  orderedColumns,
   remainingVotes,
   upsertActionItem,
 } from './retro-board-state';
@@ -52,6 +54,8 @@ import type { RealtimeStatus } from './parts/realtime-status';
   shadow: false,
 })
 export class RetroBoard {
+  @HostElement() host!: HTMLElement;
+
   @Prop() retrospectiveId!: string;
 
   @State() private detail: RetrospectiveDetail | null = null;
@@ -68,7 +72,7 @@ export class RetroBoard {
 
   @State() private realtimeStatus: RealtimeStatus = 'connecting';
 
-  @State() private newFeedbackCategory: FeedbackCategory = 'WentWell';
+  @State() private newFeedbackColumnId = '';
 
   @State() private newFeedbackContent = '';
 
@@ -108,6 +112,18 @@ export class RetroBoard {
 
   @State() private editActionStatus: ActionItemStatus = 'Open';
 
+  @State() private addingColumn = false;
+
+  @State() private newColumnTitle = '';
+
+  @State() private editingColumnId: string | null = null;
+
+  @State() private editColumnTitle = '';
+
+  @State() private openColumnMenuId: string | null = null;
+
+  @State() private draggingColumnId: string | null = null;
+
   private connection: HubConnection | null = null;
 
   private token: string | null = null;
@@ -116,12 +132,38 @@ export class RetroBoard {
 
   private destroyed = false;
 
+  private columnDrag: { columnId: string; pointerId: number; initialOrder: string[] } | null = null;
+
+  private pendingFlip: Map<string, DOMRect> | null = null;
+
+  private pendingFocusColumnId: string | null = null;
+
   async connectedCallback() {
     await this.initialize();
   }
 
+  componentDidLoad() {
+    window.addEventListener('pointerdown', this.onDocumentPointerDown);
+  }
+
+  componentDidRender() {
+    if (this.pendingFlip) {
+      const previous = this.pendingFlip;
+      this.pendingFlip = null;
+      this.playFlip(previous);
+    }
+
+    if (this.pendingFocusColumnId) {
+      const columnId = this.pendingFocusColumnId;
+      this.pendingFocusColumnId = null;
+      this.getColumnGrip(columnId)?.focus();
+    }
+  }
+
   disconnectedCallback() {
     this.destroyed = true;
+    this.removeColumnDragListeners();
+    window.removeEventListener('pointerdown', this.onDocumentPointerDown);
     void this.connection?.stop();
     this.connection = null;
   }
@@ -192,10 +234,7 @@ export class RetroBoard {
     const detail = await getRetrospective(this.retrospectiveId, this.token);
     this.detail = detail;
     this.ownFeedbackIds = new Set(detail.feedback.filter((item) => item.isOwn).map((item) => item.id));
-    const categories = categoriesForTemplate(detail.templateType);
-    if (!categories.includes(this.newFeedbackCategory)) {
-      this.newFeedbackCategory = categories[0];
-    }
+    this.ensureSelectedColumn(detail);
   }
 
   private async connectRealtime(): Promise<void> {
@@ -231,6 +270,7 @@ export class RetroBoard {
     );
     this.detail = next.detail;
     this.ownFeedbackIds = next.ownFeedbackIds;
+    this.ensureSelectedColumn(next.detail);
   }
 
   private applyFeedbackUpsert(incoming: FeedbackItem): void {
@@ -266,7 +306,8 @@ export class RetroBoard {
   private async submitFeedback(event: Event): Promise<void> {
     event.preventDefault();
     const content = this.newFeedbackContent.trim();
-    if (!content || !this.token) {
+    const columnId = this.detail ? this.selectedColumnId(this.detail) : '';
+    if (!content || !columnId || !this.token) {
       return;
     }
 
@@ -274,7 +315,7 @@ export class RetroBoard {
       const created = await createFeedback(
         this.retrospectiveId,
         content,
-        this.newFeedbackCategory,
+        columnId,
         this.newFeedbackAnonymous,
         this.token!,
       );
@@ -329,15 +370,350 @@ export class RetroBoard {
     }, 'Could not delete the feedback.');
   }
 
-  private async changeCategory(item: FeedbackItem, category: FeedbackCategory): Promise<void> {
-    if (!this.token || category === item.category) {
+  private async changeColumn(item: FeedbackItem, columnId: string): Promise<void> {
+    if (!this.token || columnId === item.columnId) {
       return;
     }
 
     await this.run(async () => {
-      const updated = await moveFeedback(item.id, { category }, this.token!);
+      const updated = await moveFeedback(item.id, { columnId }, this.token!);
       this.applyFeedbackUpsert(updated);
     }, 'Could not move the feedback.');
+  }
+
+  private selectedColumnId(detail: RetrospectiveDetail): string {
+    const columns = orderedColumns(detail.columns ?? []);
+    return columns.some((column) => column.id === this.newFeedbackColumnId)
+      ? this.newFeedbackColumnId
+      : columns[0]?.id ?? '';
+  }
+
+  private ensureSelectedColumn(detail: RetrospectiveDetail): void {
+    this.newFeedbackColumnId = this.selectedColumnId(detail);
+  }
+
+  private startAddColumn(): void {
+    this.addingColumn = true;
+    this.newColumnTitle = '';
+    this.openColumnMenuId = null;
+    this.editingColumnId = null;
+    this.actionError = null;
+  }
+
+  private cancelAddColumn(): void {
+    this.addingColumn = false;
+    this.newColumnTitle = '';
+  }
+
+  private async submitColumn(event: Event): Promise<void> {
+    event.preventDefault();
+    const title = this.newColumnTitle.trim();
+    if (!title || !this.token) {
+      return;
+    }
+
+    await this.run(async () => {
+      const created = await createColumn(this.retrospectiveId, title, this.token!);
+      if (this.detail) {
+        const exists = this.detail.columns.some((column) => column.id === created.id);
+        this.detail = {
+          ...this.detail,
+          columns: orderedColumns(
+            exists
+              ? this.detail.columns.map((column) => (column.id === created.id ? created : column))
+              : [...this.detail.columns, created],
+          ),
+        };
+      }
+      this.newFeedbackColumnId = created.id;
+      this.addingColumn = false;
+      this.newColumnTitle = '';
+    }, 'Could not add the tab.');
+  }
+
+  private startEditColumn(column: RetrospectiveColumn): void {
+    this.editingColumnId = column.id;
+    this.editColumnTitle = column.title;
+    this.openColumnMenuId = null;
+    this.actionError = null;
+  }
+
+  private cancelEditColumn(): void {
+    this.editingColumnId = null;
+    this.editColumnTitle = '';
+  }
+
+  private async submitColumnRename(event: Event, column: RetrospectiveColumn): Promise<void> {
+    event.preventDefault();
+    const title = this.editColumnTitle.trim();
+    if (!title || !this.token) {
+      return;
+    }
+
+    if (title === column.title) {
+      this.cancelEditColumn();
+      return;
+    }
+
+    await this.run(async () => {
+      const updated = await updateColumn(column.id, title, this.token!);
+      if (this.detail) {
+        this.detail = {
+          ...this.detail,
+          columns: orderedColumns(
+            this.detail.columns.map((entry) => (entry.id === updated.id ? updated : entry)),
+          ),
+        };
+      }
+      this.cancelEditColumn();
+    }, 'Could not rename the tab.');
+  }
+
+  private async removeColumn(column: RetrospectiveColumn): Promise<void> {
+    this.openColumnMenuId = null;
+    if (!this.token) {
+      return;
+    }
+
+    const count = this.detail?.feedback.filter((item) => item.columnId === column.id).length ?? 0;
+    if (count > 0) {
+      this.actionError = `This tab still has ${count} card${count === 1 ? '' : 's'}. Move them manually before deleting the tab.`;
+      return;
+    }
+
+    if (!window.confirm(`Delete the tab "${column.title}"?`)) {
+      return;
+    }
+
+    await this.run(async () => {
+      await deleteColumn(column.id, this.token!);
+      if (this.detail) {
+        const remaining = this.detail.columns.filter((entry) => entry.id !== column.id);
+        this.detail = {
+          ...this.detail,
+          columns: remaining.map((entry, index) => ({ ...entry, position: index })),
+          feedback: this.detail.feedback.filter((item) => item.columnId !== column.id),
+        };
+        this.ensureSelectedColumn(this.detail);
+      }
+    }, 'Could not delete the tab.');
+  }
+
+  private toggleColumnMenu(columnId: string, event: Event): void {
+    event.stopPropagation();
+    this.openColumnMenuId = this.openColumnMenuId === columnId ? null : columnId;
+    this.editingColumnId = null;
+  }
+
+  private readonly onDocumentPointerDown = (event: PointerEvent): void => {
+    if (!this.openColumnMenuId) {
+      return;
+    }
+
+    if (!(event.target instanceof Element)) {
+      return;
+    }
+
+    if (event.target.closest('.board-column__menu') || event.target.closest('.column-menu-button')) {
+      return;
+    }
+
+    this.openColumnMenuId = null;
+  };
+
+  private getColumnElement(columnId: string): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`.board-column[data-column-id="${columnId}"]`);
+  }
+
+  private getColumnGrip(columnId: string): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`[data-column-grip="${columnId}"]`);
+  }
+
+  private captureColumnRects(): Map<string, DOMRect> {
+    const rects = new Map<string, DOMRect>();
+    if (!this.detail) {
+      return rects;
+    }
+
+    for (const column of orderedColumns(this.detail.columns)) {
+      const element = this.getColumnElement(column.id);
+      if (element) {
+        rects.set(column.id, element.getBoundingClientRect());
+      }
+    }
+
+    return rects;
+  }
+
+  private playFlip(previous: Map<string, DOMRect>): void {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+
+    for (const [columnId, oldRect] of previous) {
+      const element = this.getColumnElement(columnId);
+      if (!element) {
+        continue;
+      }
+
+      const now = element.getBoundingClientRect();
+      const dx = oldRect.left - now.left;
+      const dy = oldRect.top - now.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+        continue;
+      }
+
+      element.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px)` },
+          { transform: 'translate(0, 0)' },
+        ],
+        {
+          duration: 340,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        },
+      );
+    }
+  }
+
+  private onColumnGripPointerDown(event: PointerEvent, columnId: string): void {
+    if (event.button !== 0 || this.busy || !this.detail || !this.token) {
+      return;
+    }
+
+    event.preventDefault();
+    this.openColumnMenuId = null;
+    this.removeColumnDragListeners();
+    this.columnDrag = {
+      columnId,
+      pointerId: event.pointerId,
+      initialOrder: orderedColumns(this.detail.columns).map((column) => column.id),
+    };
+    this.draggingColumnId = columnId;
+    window.addEventListener('pointermove', this.onColumnPointerMove);
+    window.addEventListener('pointerup', this.onColumnPointerUp);
+    window.addEventListener('pointercancel', this.onColumnPointerUp);
+  }
+
+  private readonly onColumnPointerMove = (event: PointerEvent): void => {
+    const drag = this.columnDrag;
+    const detail = this.detail;
+    if (!drag || !detail || event.pointerId !== drag.pointerId) {
+      return;
+    }
+
+    const columns = orderedColumns(detail.columns);
+    const fromIndex = columns.findIndex((column) => column.id === drag.columnId);
+    if (fromIndex < 0) {
+      return;
+    }
+
+    const centers = columns.map((column) => {
+      const element = this.getColumnElement(column.id);
+      if (!element) {
+        return 0;
+      }
+
+      const rect = element.getBoundingClientRect();
+      return rect.left + rect.width / 2;
+    });
+
+    let targetIndex = fromIndex;
+    for (let index = 0; index < centers.length; index++) {
+      if (index === fromIndex) {
+        continue;
+      }
+
+      if (index < fromIndex && event.clientX < centers[index]) {
+        targetIndex = index;
+        break;
+      }
+
+      if (index > fromIndex && event.clientX > centers[index]) {
+        targetIndex = index;
+      }
+    }
+
+    if (targetIndex === fromIndex) {
+      return;
+    }
+
+    const previous = this.captureColumnRects();
+    const [moved] = columns.splice(fromIndex, 1);
+    columns.splice(targetIndex, 0, moved);
+    this.pendingFlip = previous;
+    this.detail = {
+      ...detail,
+      columns: columns.map((column, index) => ({ ...column, position: index })),
+    };
+  };
+
+  private readonly onColumnPointerUp = (event: PointerEvent): void => {
+    const drag = this.columnDrag;
+    if (!drag || event.pointerId !== drag.pointerId) {
+      return;
+    }
+
+    this.removeColumnDragListeners();
+    this.columnDrag = null;
+    this.draggingColumnId = null;
+    const currentOrder = this.detail ? orderedColumns(this.detail.columns).map((column) => column.id) : [];
+    if (currentOrder.join('|') !== drag.initialOrder.join('|')) {
+      void this.persistColumnOrder(currentOrder);
+    }
+  };
+
+  private onColumnGripKeyDown(event: KeyboardEvent, columnId: string): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+      return;
+    }
+
+    event.preventDefault();
+    if (!this.detail || !this.token || this.busy) {
+      return;
+    }
+
+    const columns = orderedColumns(this.detail.columns);
+    const fromIndex = columns.findIndex((column) => column.id === columnId);
+    if (fromIndex < 0) {
+      return;
+    }
+
+    const offset = event.key === 'ArrowLeft' ? -1 : 1;
+    const toIndex = Math.min(columns.length - 1, Math.max(0, fromIndex + offset));
+    if (toIndex === fromIndex) {
+      return;
+    }
+
+    const previous = this.captureColumnRects();
+    const [moved] = columns.splice(fromIndex, 1);
+    columns.splice(toIndex, 0, moved);
+    this.pendingFlip = previous;
+    this.pendingFocusColumnId = columnId;
+    this.detail = {
+      ...this.detail,
+      columns: columns.map((column, index) => ({ ...column, position: index })),
+    };
+    void this.persistColumnOrder(columns.map((column) => column.id));
+  }
+
+  private removeColumnDragListeners(): void {
+    window.removeEventListener('pointermove', this.onColumnPointerMove);
+    window.removeEventListener('pointerup', this.onColumnPointerUp);
+    window.removeEventListener('pointercancel', this.onColumnPointerUp);
+  }
+
+  private async persistColumnOrder(columnIds: string[]): Promise<void> {
+    if (!this.token || columnIds.length === 0) {
+      return;
+    }
+
+    await this.run(async () => {
+      const ordered = await reorderColumns(this.retrospectiveId, columnIds, this.token!);
+      if (this.detail) {
+        this.detail = { ...this.detail, columns: orderedColumns(ordered) };
+      }
+    }, 'Could not save the tab order.');
   }
 
   private async changeGroup(item: FeedbackItem, groupId: string): Promise<void> {
@@ -653,7 +1029,11 @@ export class RetroBoard {
     const isFacilitator = detail.isFacilitator || !!this.retroSession?.isFacilitator;
     const currentParticipantId = detail.currentParticipantId ?? this.retroSession?.participantId ?? null;
     const votesRemaining = remainingVotes(detail);
-    const categories = categoriesForTemplate(detail.templateType);
+    const columns = orderedColumns(detail.columns ?? []);
+    const selectedColumnId = this.selectedColumnId(detail);
+    const isCompleted = detail.status === 'Completed';
+    const canReorderColumns = !isCompleted && (hasParticipant || isFacilitator);
+    const canManageColumns = isFacilitator && detail.workspacePlan === 'Pro' && !isCompleted;
     const viewSummary = () => navigate(`/retrospectives/${this.retrospectiveId}/summary`);
 
     return (
@@ -704,12 +1084,12 @@ export class RetroBoard {
             detail,
             hasParticipant,
             busy: this.busy,
-            categories,
-            category: this.newFeedbackCategory,
+            columns,
+            columnId: selectedColumnId,
             content: this.newFeedbackContent,
             anonymous: this.newFeedbackAnonymous,
-            onCategoryChange: (category) => {
-              this.newFeedbackCategory = category;
+            onColumnChange: (columnId) => {
+              this.newFeedbackColumnId = columnId;
             },
             onContentChange: (value) => {
               this.newFeedbackContent = value;
@@ -724,15 +1104,157 @@ export class RetroBoard {
           })}
         </div>
 
-        <div class={{ 'board-columns': true, 'board-columns--four': categories.length >= 4 }}>
-          {categories.map((category) => {
-            const meta = categoryMeta[category];
-            const items = feedbackForCategory(detail, category);
+        {!isCompleted ? (
+          <div class="board-tabs-bar no-print">
+            <div class="board-tabs-bar__copy">
+              <span class="eyebrow">Board tabs</span>
+              <span class="muted">
+                {isFacilitator && !canManageColumns
+                  ? 'Custom tabs are available on the Pro plan.'
+                  : 'Drag a tab by its grip, or focus it and use ← / →, to reorder.'}
+              </span>
+            </div>
+            {isFacilitator ? (
+              this.addingColumn ? (
+                <form
+                  class="add-column-form"
+                  onSubmit={(event) => {
+                    void this.submitColumn(event);
+                  }}
+                >
+                  <label class="visually-hidden" htmlFor="new-column-title">
+                    New tab title
+                  </label>
+                  <input
+                    class="input"
+                    id="new-column-title"
+                    type="text"
+                    maxLength={60}
+                    placeholder="New tab title"
+                    value={this.newColumnTitle}
+                    onInput={(event) => (this.newColumnTitle = (event.target as HTMLInputElement).value)}
+                  />
+                  <button class="btn btn--primary btn--small" type="submit" disabled={this.busy || !this.newColumnTitle.trim()}>
+                    Add tab
+                  </button>
+                  <button class="btn btn--small" type="button" disabled={this.busy} onClick={() => this.cancelAddColumn()}>
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <button
+                  class="btn btn--small"
+                  type="button"
+                  disabled={this.busy || !canManageColumns}
+                  title={!canManageColumns ? 'Custom tabs are available on the Pro plan.' : undefined}
+                  onClick={() => this.startAddColumn()}
+                >
+                  <span aria-hidden="true">＋</span> Add tab
+                  {detail.workspacePlan !== 'Pro' ? <span class="pro-tag">Pro</span> : null}
+                </button>
+              )
+            ) : null}
+          </div>
+        ) : null}
+
+        <div class="board-columns">
+          {columns.map((column) => {
+            const accent = columnAccent(column.title);
+            const items = feedbackForColumn(detail, column.id);
+            const isEditingColumn = this.editingColumnId === column.id;
+            const isMenuOpen = this.openColumnMenuId === column.id;
             return (
-              <section class={`board-column board-column--${meta.className}`} aria-label={meta.label}>
+              <section
+                class={{
+                  'board-column': true,
+                  [`board-column--${accent}`]: true,
+                  'board-column--dragging': this.draggingColumnId === column.id,
+                }}
+                data-column-id={column.id}
+                aria-label={column.title}
+                key={column.id}
+              >
                 <header class="board-column__header">
-                  <h2>{meta.label}</h2>
-                  <span class="board-column__count">{items.length}</span>
+                  {isEditingColumn ? (
+                    <form
+                      class="column-title-form"
+                      onSubmit={(event) => {
+                        void this.submitColumnRename(event, column);
+                      }}
+                    >
+                      <label class="visually-hidden" htmlFor={`column-title-${column.id}`}>
+                        Tab title
+                      </label>
+                      <input
+                        class="input"
+                        id={`column-title-${column.id}`}
+                        type="text"
+                        maxLength={60}
+                        value={this.editColumnTitle}
+                        onInput={(event) => (this.editColumnTitle = (event.target as HTMLInputElement).value)}
+                      />
+                      <button class="btn btn--primary btn--small" type="submit" disabled={this.busy || !this.editColumnTitle.trim()}>
+                        Save
+                      </button>
+                      <button class="btn btn--small" type="button" disabled={this.busy} onClick={() => this.cancelEditColumn()}>
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <h2>{column.title}</h2>
+                  )}
+                  <div class="board-column__tools">
+                    <span class="board-column__count">{items.length}</span>
+                    {canReorderColumns ? (
+                      <button
+                        class="column-grip"
+                        type="button"
+                        data-column-grip={column.id}
+                        aria-label={`Reorder ${column.title} tab. Use left and right arrow keys.`}
+                        title="Drag or use arrow keys to reorder"
+                        disabled={this.busy}
+                        onPointerDown={(event) => this.onColumnGripPointerDown(event, column.id)}
+                        onKeyDown={(event) => this.onColumnGripKeyDown(event, column.id)}
+                      >
+                        ⋮⋮
+                      </button>
+                    ) : null}
+                    {canManageColumns ? (
+                      <button
+                        class="column-menu-button"
+                        type="button"
+                        aria-label={`${column.title} tab actions`}
+                        aria-expanded={isMenuOpen}
+                        aria-haspopup="menu"
+                        disabled={this.busy}
+                        onClick={(event) => this.toggleColumnMenu(column.id, event)}
+                      >
+                        ···
+                      </button>
+                    ) : null}
+                    {isMenuOpen ? (
+                      <div class="board-column__menu" role="menu">
+                        <button
+                          class="column-menu__item"
+                          type="button"
+                          role="menuitem"
+                          onClick={() => this.startEditColumn(column)}
+                        >
+                          Rename
+                        </button>
+                        <button
+                          class="column-menu__item column-menu__item--danger"
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            void this.removeColumn(column);
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
                 </header>
                 <div class="board-column__cards">
                   {items.length === 0 ? (
@@ -747,7 +1269,7 @@ export class RetroBoard {
                         hasParticipant,
                         isFacilitator,
                         busy: this.busy,
-                        categories,
+                        columns,
                         editing: this.editingFeedbackId === item.id,
                         editContent: this.editContent,
                         editAnonymous: this.editAnonymous,
@@ -770,8 +1292,8 @@ export class RetroBoard {
                         onDelete: (target) => {
                           void this.removeFeedback(target);
                         },
-                        onChangeCategory: (target, nextCategory) => {
-                          void this.changeCategory(target, nextCategory);
+                        onChangeColumn: (target, nextColumnId) => {
+                          void this.changeColumn(target, nextColumnId);
                         },
                         onChangeGroup: (target, groupId) => {
                           void this.changeGroup(target, groupId);

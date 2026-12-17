@@ -86,6 +86,10 @@
   color: var(--improve);
 }
 
+.summary-section--warm h2 {
+  color: var(--action);
+}
+
 .summary-list,
 .summary-highlights,
 .summary-actions {
@@ -145,6 +149,10 @@
 
 .summary-section--improve .summary-item {
   border-left-color: var(--improve);
+}
+
+.summary-section--warm .summary-item {
+  border-left-color: var(--action);
 }
 
 .summary-item__content {

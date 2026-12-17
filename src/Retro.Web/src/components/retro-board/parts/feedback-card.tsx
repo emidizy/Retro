@@ -1,8 +1,8 @@
 import { Fragment, h } from '@stencil/core';
 import type { ReactionType } from '../../../models/engagement';
-import type { FeedbackCategory, FeedbackItem } from '../../../models/feedback';
-import type { RetrospectiveDetail } from '../../../models/retrospectives';
-import { categoryMeta, reactionMeta } from '../../../utils/format';
+import type { FeedbackItem } from '../../../models/feedback';
+import type { RetrospectiveColumn, RetrospectiveDetail } from '../../../models/retrospectives';
+import { reactionMeta } from '../../../utils/format';
 import { groupTitle } from '../retro-board-state';
 
 export interface FeedbackCardProps {
@@ -11,7 +11,7 @@ export interface FeedbackCardProps {
   hasParticipant: boolean;
   isFacilitator: boolean;
   busy: boolean;
-  categories: FeedbackCategory[];
+  columns: RetrospectiveColumn[];
   editing: boolean;
   editContent: string;
   editAnonymous: boolean;
@@ -22,7 +22,7 @@ export interface FeedbackCardProps {
   onEditAnonymousChange: (checked: boolean) => void;
   onSave: (item: FeedbackItem) => void;
   onDelete: (item: FeedbackItem) => void;
-  onChangeCategory: (item: FeedbackItem, category: FeedbackCategory) => void;
+  onChangeColumn: (item: FeedbackItem, columnId: string) => void;
   onChangeGroup: (item: FeedbackItem, groupId: string) => void;
   onToggleReaction: (item: FeedbackItem, reactionType: ReactionType) => void;
   onToggleVote: (item: FeedbackItem) => void;
@@ -34,7 +34,7 @@ export function renderFeedbackCard({
   hasParticipant,
   isFacilitator,
   busy,
-  categories,
+  columns,
   editing,
   editContent,
   editAnonymous,
@@ -45,7 +45,7 @@ export function renderFeedbackCard({
   onEditAnonymousChange,
   onSave,
   onDelete,
-  onChangeCategory,
+  onChangeColumn,
   onChangeGroup,
   onToggleReaction,
   onToggleVote,
@@ -143,13 +143,13 @@ export function renderFeedbackCard({
                 <div class="move-controls">
                   <select
                     class="select select--compact"
-                    aria-label="Move feedback to category"
+                    aria-label="Move feedback to tab"
                     disabled={busy}
-                    onChange={(event) => onChangeCategory(item, (event.target as HTMLSelectElement).value as FeedbackCategory)}
+                    onChange={(event) => onChangeColumn(item, (event.target as HTMLSelectElement).value)}
                   >
-                    {categories.map((category) => (
-                      <option value={category} selected={item.category === category}>
-                        {categoryMeta[category].short}
+                    {columns.map((column) => (
+                      <option value={column.id} selected={item.columnId === column.id}>
+                        {column.title}
                       </option>
                     ))}
                   </select>

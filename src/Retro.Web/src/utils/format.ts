@@ -1,6 +1,5 @@
 import type { ActionItemStatus } from '../models/action-items';
 import type { ReactionType } from '../models/engagement';
-import type { FeedbackCategory } from '../models/feedback';
 import type { RetrospectiveStatus, RetrospectiveTemplate } from '../models/retrospectives';
 import { ApiError } from '../services/api';
 
@@ -16,27 +15,24 @@ export function describeError(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export const categoryMeta: Record<FeedbackCategory, { label: string; short: string; className: string }> = {
-  WentWell: { label: 'What went well', short: 'Went well', className: 'went-well' },
-  DidNotGoWell: { label: "What didn't go well", short: "Didn't go well", className: 'did-not' },
-  Improvement: { label: 'Ideas for improvement', short: 'Improvement', className: 'improve' },
-  Start: { label: 'Start', short: 'Start', className: 'went-well' },
-  Stop: { label: 'Stop', short: 'Stop', className: 'did-not' },
-  Continue: { label: 'Continue', short: 'Continue', className: 'improve' },
-  Liked: { label: 'Liked', short: 'Liked', className: 'went-well' },
-  Learned: { label: 'Learned', short: 'Learned', className: 'improve' },
-  Lacked: { label: 'Lacked', short: 'Lacked', className: 'did-not' },
-  LongedFor: { label: 'Longed for', short: 'Longed for', className: 'improve' },
-};
+export type ColumnAccent = 'went-well' | 'did-not' | 'improve' | 'warm';
 
-export function categoriesForTemplate(template: RetrospectiveTemplate): FeedbackCategory[] {
-  switch (template) {
-    case 'StartStopContinue':
-      return ['Start', 'Stop', 'Continue'];
-    case 'FourLs':
-      return ['Liked', 'Learned', 'Lacked', 'LongedFor'];
+export function columnAccent(title: string): ColumnAccent {
+  switch (title.trim().toLowerCase()) {
+    case 'what went well':
+    case 'start':
+    case 'liked':
+      return 'went-well';
+    case "what didn't go well":
+    case 'stop':
+    case 'lacked':
+      return 'did-not';
+    case 'ideas for improvement':
+    case 'continue':
+    case 'learned':
+      return 'improve';
     default:
-      return ['WentWell', 'DidNotGoWell', 'Improvement'];
+      return 'warm';
   }
 }
 

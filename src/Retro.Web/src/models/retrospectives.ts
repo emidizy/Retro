@@ -1,9 +1,16 @@
 import type { ActionItem } from './action-items';
 import type { FeedbackGroup, FeedbackItem } from './feedback';
+import type { WorkspacePlan } from './workspaces';
 
 export type RetrospectiveStatus = 'Draft' | 'Collecting' | 'Discussing' | 'Completed';
 
 export type RetrospectiveTemplate = 'Classic' | 'StartStopContinue' | 'FourLs';
+
+export interface RetrospectiveColumn {
+  id: string;
+  title: string;
+  position: number;
+}
 
 export interface Retrospective {
   id: string;
@@ -11,6 +18,7 @@ export interface Retrospective {
   teamName: string;
   workspaceId: string;
   workspaceName: string;
+  workspacePlan: WorkspacePlan;
   title: string;
   templateType: RetrospectiveTemplate;
   status: RetrospectiveStatus;
@@ -38,6 +46,7 @@ export interface Participant {
 }
 
 export interface RetrospectiveDetail extends Retrospective {
+  columns: RetrospectiveColumn[];
   participants: Participant[];
   feedback: FeedbackItem[];
   groups: FeedbackGroup[];

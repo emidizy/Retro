@@ -1,16 +1,16 @@
-import type { FeedbackCategory, FeedbackGroup, FeedbackItem } from '../models/feedback';
+import type { FeedbackGroup, FeedbackItem } from '../models/feedback';
 import { api } from './api';
 
 export const createFeedback = (
   retrospectiveId: string,
   content: string,
-  category: FeedbackCategory,
+  columnId: string,
   isAnonymous: boolean,
   token: string,
 ) =>
   api<FeedbackItem>(
     `/retrospectives/${retrospectiveId}/feedback`,
-    { method: 'POST', body: JSON.stringify({ content, category, isAnonymous }) },
+    { method: 'POST', body: JSON.stringify({ content, columnId, isAnonymous }) },
     token,
   );
 
@@ -22,7 +22,7 @@ export const deleteFeedback = (feedbackId: string, token: string) =>
 
 export const moveFeedback = (
   feedbackId: string,
-  move: { category?: FeedbackCategory; groupId?: string | null; removeFromGroup?: boolean },
+  move: { columnId?: string; groupId?: string | null; removeFromGroup?: boolean },
   token: string,
 ) => api<FeedbackItem>(`/feedback/${feedbackId}/move`, { method: 'POST', body: JSON.stringify(move) }, token);
 

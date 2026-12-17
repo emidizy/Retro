@@ -1,17 +1,16 @@
 import { h } from '@stencil/core';
-import type { FeedbackCategory } from '../../../models/feedback';
-import type { RetrospectiveDetail } from '../../../models/retrospectives';
-import { categoryMeta } from '../../../utils/format';
+import type { RetrospectiveColumn, RetrospectiveDetail } from '../../../models/retrospectives';
+import { columnAccent } from '../../../utils/format';
 
 export interface FeedbackComposerProps {
   detail: RetrospectiveDetail;
   hasParticipant: boolean;
   busy: boolean;
-  categories: FeedbackCategory[];
-  category: FeedbackCategory;
+  columns: RetrospectiveColumn[];
+  columnId: string;
   content: string;
   anonymous: boolean;
-  onCategoryChange: (category: FeedbackCategory) => void;
+  onColumnChange: (columnId: string) => void;
   onContentChange: (value: string) => void;
   onAnonymousChange: (checked: boolean) => void;
   onSubmit: (event: Event) => void;
@@ -22,11 +21,11 @@ export function renderFeedbackComposer({
   detail,
   hasParticipant,
   busy,
-  categories,
-  category,
+  columns,
+  columnId,
   content,
   anonymous,
-  onCategoryChange,
+  onColumnChange,
   onContentChange,
   onAnonymousChange,
   onSubmit,
@@ -68,19 +67,19 @@ export function renderFeedbackComposer({
 
   return (
     <form class="composer" onSubmit={onSubmit}>
-      <div class="composer__categories" role="group" aria-label="Feedback category">
-        {categories.map((entry) => (
+      <div class="composer__categories" role="group" aria-label="Feedback tab">
+        {columns.map((column) => (
           <button
             class={{
               'category-tab': true,
-              [`category-tab--${categoryMeta[entry].className}`]: true,
-              'category-tab--active': category === entry,
+              [`category-tab--${columnAccent(column.title)}`]: true,
+              'category-tab--active': columnId === column.id,
             }}
             type="button"
-            aria-pressed={category === entry}
-            onClick={() => onCategoryChange(entry)}
+            aria-pressed={columnId === column.id}
+            onClick={() => onColumnChange(column.id)}
           >
-            {categoryMeta[entry].label}
+            {column.title}
           </button>
         ))}
       </div>
