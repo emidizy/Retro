@@ -14,6 +14,7 @@ export interface FeedbackComposerProps {
   onContentChange: (value: string) => void;
   onAnonymousChange: (checked: boolean) => void;
   onSubmit: (event: Event) => void;
+  onSaveDraft: () => void;
   onViewSummary: () => void;
 }
 
@@ -29,6 +30,7 @@ export function renderFeedbackComposer({
   onContentChange,
   onAnonymousChange,
   onSubmit,
+  onSaveDraft,
   onViewSummary,
 }: FeedbackComposerProps) {
   const status = detail.status;
@@ -103,9 +105,14 @@ export function renderFeedbackComposer({
           />
           <span>Post anonymously</span>
         </label>
-        <button class="btn btn--primary" type="submit" disabled={busy || !content.trim()}>
-          Post feedback
-        </button>
+        <div class="composer__actions">
+          <button class="btn btn--small" type="button" disabled={busy || !content.trim()} onClick={onSaveDraft}>
+            Save draft
+          </button>
+          <button class="btn btn--primary" type="submit" disabled={busy || !content.trim()}>
+            Post feedback
+          </button>
+        </div>
       </div>
     </form>
   );

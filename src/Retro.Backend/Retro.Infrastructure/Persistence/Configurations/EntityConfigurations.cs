@@ -142,6 +142,23 @@ public sealed class FeedbackItemConfiguration : IEntityTypeConfiguration<Feedbac
     }
 }
 
+public sealed class FeedbackDraftConfiguration : IEntityTypeConfiguration<FeedbackDraft>
+{
+    public void Configure(EntityTypeBuilder<FeedbackDraft> builder)
+    {
+        builder.ToTable("FeedbackDrafts");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Content).HasMaxLength(2000).IsRequired();
+        builder.Property(x => x.ColumnId).IsRequired();
+        builder.Property(x => x.IsAnonymous).IsRequired();
+        builder.HasOne(x => x.Retrospective).WithMany().HasForeignKey(x => x.RetrospectiveId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.Participant).WithMany().HasForeignKey(x => x.ParticipantId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Column).WithMany().HasForeignKey(x => x.ColumnId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.RetrospectiveId, x.ParticipantId });
+        builder.HasIndex(x => x.ColumnId);
+    }
+}
+
 public sealed class FeedbackGroupConfiguration : IEntityTypeConfiguration<FeedbackGroup>
 {
     public void Configure(EntityTypeBuilder<FeedbackGroup> builder)

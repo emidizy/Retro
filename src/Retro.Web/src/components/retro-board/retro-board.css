@@ -252,6 +252,14 @@
   flex-wrap: wrap;
 }
 
+.composer__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
 .checkbox {
   display: inline-flex;
   align-items: center;
@@ -264,6 +272,169 @@
   width: 15px;
   height: 15px;
   accent-color: var(--cobalt);
+}
+
+.drafts-panel {
+  border: 1px dashed var(--line-strong);
+  background: linear-gradient(135deg, rgba(247, 238, 219, 0.55), var(--surface) 55%);
+  box-shadow: var(--shadow-tight);
+}
+
+.drafts-panel__header {
+  background: var(--action-soft);
+  border-bottom-color: #e2c98f;
+}
+
+.drafts-panel__heading {
+  display: grid;
+  gap: 2px;
+}
+
+.drafts-panel__heading h2 {
+  font-size: 18px;
+}
+
+.drafts-panel__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.drafts-panel__privacy {
+  background: var(--surface);
+  border-color: #e2c98f;
+  color: var(--action);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.drafts-panel__empty {
+  font-size: 13px;
+}
+
+.drafts-panel__note {
+  font-size: 12px;
+  margin-top: 10px;
+}
+
+.draft-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 9px;
+}
+
+.draft-card {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--action);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 11px 12px;
+  display: grid;
+  gap: 7px;
+  box-shadow: 0 1px 3px rgba(27, 34, 51, 0.06);
+}
+
+.draft-card--editing {
+  border-style: dashed;
+  border-left-style: solid;
+}
+
+.draft-card__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.draft-card__tab {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--action);
+  background: var(--action-soft);
+  border: 1px solid #e2c98f;
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+.draft-card__anon {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 4px;
+  color: var(--ink-faint);
+}
+
+.draft-card__private {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.draft-card__content {
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.draft-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.draft-card__time {
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.draft-card__actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.draft-edit {
+  display: grid;
+  gap: 8px;
+}
+
+.draft-edit__input {
+  min-height: 70px;
+}
+
+.draft-edit__row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.draft-edit__field {
+  display: grid;
+  gap: 4px;
+  min-width: 160px;
+  flex: 1 1 180px;
+}
+
+.draft-edit__actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .board-tabs-bar {
@@ -664,6 +835,54 @@
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.icon-btn:hover:not(:disabled) {
+  background: var(--surface-muted);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.icon-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.icon-btn--danger {
+  color: var(--danger);
+}
+
+.icon-btn--danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.icon-btn__icon {
+  width: 16px;
+  height: 16px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .feedback-edit {

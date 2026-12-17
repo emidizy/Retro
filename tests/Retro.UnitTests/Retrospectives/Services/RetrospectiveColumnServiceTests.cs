@@ -311,6 +311,44 @@ public class RetrospectiveColumnServiceTests
         Assert.That(reorder.Error, Is.EqualTo(ResultError.NotFound));
     }
 
+    [Test]
+    public async Task Delete_MovesPrivateDraftsAndProtectsTheLastColumn()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting, WorkspacePlan.Pro);
+        var draft = await TestData.AddDraftAsync(
+            database,
+            seeded,
+            seeded.FacilitatorParticipant,
+            "Private draft",
+            seeded.Columns[0].Id);
+        var service = CreateService(database, new RecordingNotifier());
+        var facilitator = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+
+        // Act
+        var deletedFirst = await service.DeleteAsync(facilitator, seeded.Columns[0].Id);
+        var movedDraft = await database.Context.FeedbackDrafts
+            .AsNoTracking()
+            .SingleAsync(d => d.Id == draft.Id);
+        var deletedThird = await service.DeleteAsync(facilitator, seeded.Columns[2].Id);
+        var blockedLast = await service.DeleteAsync(facilitator, seeded.Columns[1].Id);
+
+        // Assert
+        Assert.That(deletedFirst.IsSuccess, Is.True);
+        Assert.That(movedDraft.ColumnId, Is.EqualTo(seeded.Columns[1].Id));
+        Assert.That(deletedThird.IsSuccess, Is.True);
+        Assert.That(blockedLast.IsSuccess, Is.False);
+        Assert.That(blockedLast.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(blockedLast.Message, Does.Contain("at least one tab"));
+        Assert.That(
+            await database.Context.RetrospectiveColumns.CountAsync(c => c.RetrospectiveId == seeded.Retrospective.Id),
+            Is.EqualTo(1));
+        Assert.That(
+            await database.Context.FeedbackDrafts.AsNoTracking().SingleAsync(d => d.Id == draft.Id),
+            Is.Not.Null);
+    }
+
     private static RetrospectiveColumnService CreateService(TestDatabase database, RecordingNotifier notifier)
         => new(
             database.Context,

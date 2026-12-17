@@ -168,11 +168,24 @@ public sealed class RetrospectiveColumnService(
         }
 
         var retrospectiveId = column.RetrospectiveId;
-        db.RetrospectiveColumns.Remove(column);
         var remaining = await db.RetrospectiveColumns
             .Where(c => c.RetrospectiveId == retrospectiveId && c.Id != columnId)
             .OrderBy(c => c.Position)
             .ToListAsync(cancellationToken);
+        if (remaining.Count == 0)
+        {
+            return Result<bool>.Failure("A retrospective needs at least one tab.", ResultError.Conflict);
+        }
+
+        var drafts = await db.FeedbackDrafts
+            .Where(d => d.ColumnId == columnId)
+            .ToListAsync(cancellationToken);
+        foreach (var draft in drafts)
+        {
+            draft.MoveToColumn(remaining[0].Id);
+        }
+
+        db.RetrospectiveColumns.Remove(column);
         for (var index = 0; index < remaining.Count; index++)
         {
             remaining[index].SetPosition(index);

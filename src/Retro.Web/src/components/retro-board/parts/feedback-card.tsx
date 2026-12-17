@@ -173,13 +173,36 @@ export function renderFeedbackCard({
 
               <div class="feedback-card__buttons">
                 {canEditOwn ? (
-                  <button class="btn btn--small" type="button" disabled={busy} onClick={() => onStartEdit(item)}>
-                    Edit
+                  <button
+                    class="icon-btn"
+                    type="button"
+                    title="Edit feedback"
+                    aria-label="Edit feedback"
+                    disabled={busy}
+                    onClick={() => onStartEdit(item)}
+                  >
+                    <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
                   </button>
                 ) : null}
                 {canDelete ? (
-                  <button class="btn btn--small btn--danger" type="button" disabled={busy} onClick={() => onDelete(item)}>
-                    Delete
+                  <button
+                    class="icon-btn icon-btn--danger"
+                    type="button"
+                    title="Delete feedback"
+                    aria-label="Delete feedback"
+                    disabled={busy}
+                    onClick={() => onDelete(item)}
+                  >
+                    <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M3 6h18" />
+                      <path d="M8 6V4h8v2" />
+                      <path d="M19 6l-1 14H6L5 6" />
+                      <path d="M10 11v6" />
+                      <path d="M14 11v6" />
+                    </svg>
                   </button>
                 ) : null}
               </div>

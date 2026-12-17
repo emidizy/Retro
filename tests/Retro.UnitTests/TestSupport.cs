@@ -318,6 +318,25 @@ public static class TestData
         return item;
     }
 
+    public static async Task<FeedbackDraft> AddDraftAsync(
+        TestDatabase database,
+        SeededRetro seeded,
+        RetrospectiveParticipant participant,
+        string content,
+        Guid? columnId = null,
+        bool isAnonymous = false)
+    {
+        var draft = new FeedbackDraft(
+            seeded.Retrospective.Id,
+            participant.Id,
+            columnId ?? seeded.Columns[0].Id,
+            content,
+            isAnonymous);
+        await database.Context.FeedbackDrafts.AddAsync(draft);
+        await database.Context.SaveChangesAsync();
+        return draft;
+    }
+
     public static async Task<FeedbackGroup> AddGroupAsync(
         TestDatabase database,
         SeededRetro seeded,

@@ -2,11 +2,13 @@ import { Component, Element as HostElement, Prop, State, h } from '@stencil/core
 import type { HubConnection } from '@microsoft/signalr';
 import type { ActionItem, ActionItemStatus } from '../../models/action-items';
 import type { ReactionType } from '../../models/engagement';
+import type { FeedbackDraft } from '../../models/drafts';
 import type { FeedbackGroup, FeedbackItem } from '../../models/feedback';
 import type { RetrospectiveColumn, RetrospectiveDetail, RetroSession } from '../../models/retrospectives';
 import { ApiError } from '../../services/api';
 import { createAction, deleteAction, updateAction } from '../../services/action-items';
 import { createColumn, deleteColumn, reorderColumns, updateColumn } from '../../services/columns';
+import { createDraft, deleteDraft, listDrafts, publishDraft, updateDraft } from '../../services/drafts';
 import { addReaction, addVote, removeReaction, removeVote } from '../../services/engagement';
 import {
   createFeedback,
@@ -42,6 +44,7 @@ import {
 import { renderActionsPanel } from './parts/actions-panel';
 import { renderBoardControls } from './parts/board-controls';
 import { renderBoardHeader } from './parts/board-header';
+import { renderDraftsPanel } from './parts/drafts-panel';
 import { renderFeedbackCard } from './parts/feedback-card';
 import { renderFeedbackComposer } from './parts/feedback-composer';
 import { renderGroupsPanel } from './parts/groups-panel';
@@ -123,6 +126,16 @@ export class RetroBoard {
   @State() private openColumnMenuId: string | null = null;
 
   @State() private draggingColumnId: string | null = null;
+
+  @State() private drafts: FeedbackDraft[] = [];
+
+  @State() private editingDraftId: string | null = null;
+
+  @State() private editDraftContent = '';
+
+  @State() private editDraftColumnId = '';
+
+  @State() private editDraftAnonymous = false;
 
   private connection: HubConnection | null = null;
 
@@ -235,6 +248,21 @@ export class RetroBoard {
     this.detail = detail;
     this.ownFeedbackIds = new Set(detail.feedback.filter((item) => item.isOwn).map((item) => item.id));
     this.ensureSelectedColumn(detail);
+    await this.reloadDrafts();
+  }
+
+  private async reloadDrafts(): Promise<void> {
+    if (!this.token || !this.retroSession) {
+      this.drafts = [];
+      return;
+    }
+
+    try {
+      this.drafts = await listDrafts(this.retrospectiveId, this.token);
+    } catch (error) {
+      this.drafts = [];
+      this.actionError = describeError(error, 'Could not load your private drafts.');
+    }
   }
 
   private async connectRealtime(): Promise<void> {
@@ -496,6 +524,7 @@ export class RetroBoard {
         };
         this.ensureSelectedColumn(this.detail);
       }
+      await this.reloadDrafts();
     }, 'Could not delete the tab.');
   }
 
@@ -785,6 +814,88 @@ export class RetroBoard {
     }, 'Could not update the vote.');
   }
 
+  private async saveDraftFromComposer(): Promise<void> {
+    const content = this.newFeedbackContent.trim();
+    const columnId = this.detail ? this.selectedColumnId(this.detail) : '';
+    if (!content || !columnId || !this.token) {
+      return;
+    }
+
+    await this.run(async () => {
+      const created = await createDraft(
+        this.retrospectiveId,
+        { content, columnId, isAnonymous: this.newFeedbackAnonymous },
+        this.token!,
+      );
+      this.drafts = [created, ...this.drafts.filter((draft) => draft.id !== created.id)];
+      this.newFeedbackContent = '';
+      this.newFeedbackAnonymous = false;
+    }, 'Could not save the draft.');
+  }
+
+  private startEditDraft(draft: FeedbackDraft): void {
+    const columns = this.detail ? orderedColumns(this.detail.columns) : [];
+    this.editingDraftId = draft.id;
+    this.editDraftContent = draft.content;
+    this.editDraftColumnId = columns.some((column) => column.id === draft.columnId)
+      ? draft.columnId
+      : columns[0]?.id ?? draft.columnId;
+    this.editDraftAnonymous = draft.isAnonymous;
+    this.openColumnMenuId = null;
+    this.actionError = null;
+  }
+
+  private cancelEditDraft(): void {
+    this.editingDraftId = null;
+    this.editDraftContent = '';
+    this.editDraftColumnId = '';
+    this.editDraftAnonymous = false;
+  }
+
+  private async saveDraftEdit(draft: FeedbackDraft): Promise<void> {
+    const content = this.editDraftContent.trim();
+    if (!content || !this.editDraftColumnId || !this.token) {
+      return;
+    }
+
+    await this.run(async () => {
+      const updated = await updateDraft(
+        draft.id,
+        { content, columnId: this.editDraftColumnId, isAnonymous: this.editDraftAnonymous },
+        this.token!,
+      );
+      this.drafts = this.drafts.map((entry) => (entry.id === updated.id ? updated : entry));
+      this.cancelEditDraft();
+    }, 'Could not update the draft.');
+  }
+
+  private async removeDraft(draft: FeedbackDraft): Promise<void> {
+    if (!this.token || !window.confirm('Delete this private draft?')) {
+      return;
+    }
+
+    await this.run(async () => {
+      await deleteDraft(draft.id, this.token!);
+      this.drafts = this.drafts.filter((entry) => entry.id !== draft.id);
+      if (this.editingDraftId === draft.id) {
+        this.cancelEditDraft();
+      }
+    }, 'Could not delete the draft.');
+  }
+
+  private async publishDraftItem(draft: FeedbackDraft): Promise<void> {
+    if (!this.token) {
+      return;
+    }
+
+    await this.run(async () => {
+      const published = await publishDraft(draft.id, this.token!);
+      this.drafts = this.drafts.filter((entry) => entry.id !== draft.id);
+      this.ownFeedbackIds.add(published.id);
+      this.applyFeedbackUpsert(published);
+    }, 'Could not post the draft.');
+  }
+
   private async submitGroup(event: Event): Promise<void> {
     event.preventDefault();
     const title = this.newGroupTitle.trim();
@@ -1041,6 +1152,11 @@ export class RetroBoard {
     const isCompleted = detail.status === 'Completed';
     const canReorderColumns = !isCompleted && (hasParticipant || isFacilitator);
     const canManageColumns = isFacilitator && detail.workspacePlan === 'Pro' && !isCompleted;
+    const showDraftsPanel =
+      hasParticipant &&
+      (this.drafts.length > 0 || detail.status === 'Collecting' || detail.status === 'Discussing' || isCompleted);
+    const canEditDrafts = detail.status === 'Collecting' || detail.status === 'Discussing';
+    const canPublishDrafts = canEditDrafts && !detail.isFeedbackLocked;
     const viewSummary = () => navigate(`/retrospectives/${this.retrospectiveId}/summary`);
 
     return (
@@ -1107,9 +1223,43 @@ export class RetroBoard {
             onSubmit: (event) => {
               void this.submitFeedback(event);
             },
+            onSaveDraft: () => {
+              void this.saveDraftFromComposer();
+            },
             onViewSummary: viewSummary,
           })}
         </div>
+
+        {showDraftsPanel ? (
+          <div class="no-print">
+            {renderDraftsPanel({
+              detail,
+              drafts: this.drafts,
+              columns,
+              canEdit: canEditDrafts,
+              canPublish: canPublishDrafts,
+              busy: this.busy,
+              editingDraftId: this.editingDraftId,
+              editContent: this.editDraftContent,
+              editColumnId: this.editDraftColumnId,
+              editAnonymous: this.editDraftAnonymous,
+              onStartEdit: (draft) => this.startEditDraft(draft),
+              onCancelEdit: () => this.cancelEditDraft(),
+              onEditContentChange: (value) => (this.editDraftContent = value),
+              onEditColumnChange: (columnId) => (this.editDraftColumnId = columnId),
+              onEditAnonymousChange: (checked) => (this.editDraftAnonymous = checked),
+              onSave: (draft) => {
+                void this.saveDraftEdit(draft);
+              },
+              onDelete: (draft) => {
+                void this.removeDraft(draft);
+              },
+              onPublish: (draft) => {
+                void this.publishDraftItem(draft);
+              },
+            })}
+          </div>
+        ) : null}
 
         {!isCompleted ? (
           <div class="board-tabs-bar no-print">

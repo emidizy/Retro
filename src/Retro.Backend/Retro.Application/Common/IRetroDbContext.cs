@@ -27,6 +27,8 @@ public interface IRetroDbContext
 
     DbSet<FeedbackItem> FeedbackItems { get; }
 
+    DbSet<FeedbackDraft> FeedbackDrafts { get; }
+
     DbSet<FeedbackGroup> FeedbackGroups { get; }
 
     DbSet<Reaction> Reactions { get; }

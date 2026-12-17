@@ -28,6 +28,8 @@ public sealed class RetroDbContext(DbContextOptions<RetroDbContext> options) : D
 
     public DbSet<FeedbackItem> FeedbackItems => Set<FeedbackItem>();
 
+    public DbSet<FeedbackDraft> FeedbackDrafts => Set<FeedbackDraft>();
+
     public DbSet<FeedbackGroup> FeedbackGroups => Set<FeedbackGroup>();
 
     public DbSet<Reaction> Reactions => Set<Reaction>();

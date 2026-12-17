@@ -219,6 +219,4 @@ app.MapFallback(async context =>
 
 app.Run();
 
-public partial class Program
-{
-}
+public partial class Program { }
