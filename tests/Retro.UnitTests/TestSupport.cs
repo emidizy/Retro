@@ -310,9 +310,10 @@ public static class TestData
         RetrospectiveParticipant participant,
         string content,
         Guid columnId,
-        bool isAnonymous = false)
+        bool isAnonymous = false,
+        bool isPrivate = false)
     {
-        var item = new FeedbackItem(seeded.Retrospective.Id, participant.Id, content, columnId, isAnonymous);
+        var item = new FeedbackItem(seeded.Retrospective.Id, participant.Id, content, columnId, isAnonymous, isPrivate);
         await database.Context.FeedbackItems.AddAsync(item);
         await database.Context.SaveChangesAsync();
         return item;
@@ -324,14 +325,16 @@ public static class TestData
         RetrospectiveParticipant participant,
         string content,
         Guid? columnId = null,
-        bool isAnonymous = false)
+        bool isAnonymous = false,
+        bool isPrivate = false)
     {
         var draft = new FeedbackDraft(
             seeded.Retrospective.Id,
             participant.Id,
             columnId ?? seeded.Columns[0].Id,
             content,
-            isAnonymous);
+            isAnonymous,
+            isPrivate);
         await database.Context.FeedbackDrafts.AddAsync(draft);
         await database.Context.SaveChangesAsync();
         return draft;

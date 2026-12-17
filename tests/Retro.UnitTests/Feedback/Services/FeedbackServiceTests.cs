@@ -276,6 +276,96 @@ public class FeedbackServiceTests
     }
 
     [Test]
+    public async Task Create_PrivateFeedbackStoresFlag()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var notifier = new RecordingNotifier();
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier, NoopRetroMetrics.Instance);
+
+        // Act
+        var result = await service.CreateAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            seeded.Retrospective.Id,
+            new CreateFeedbackRequest
+            {
+                Content = "Private from the start",
+                ColumnId = seeded.Columns[0].Id,
+                IsPrivate = true
+            });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data!.IsPrivate, Is.True);
+        Assert.That(((FeedbackDto)notifier.Events.Single(e => e.EventType == "FeedbackCreated").Payload).IsPrivate, Is.True);
+        Assert.That((await database.Context.FeedbackItems.FindAsync(result.Data.Id))!.IsPrivate, Is.True);
+    }
+
+    [Test]
+    public async Task SetPrivacy_OnlyAuthorCanToggleAndBroadcastsUpdate()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Keep me private", seeded.Columns[0].Id);
+        var notifier = new RecordingNotifier();
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier, NoopRetroMetrics.Instance);
+
+        // Act
+        var forbidden = await service.SetPrivacyAsync(
+            TestData.AsParticipant(seeded, guest),
+            item.Id,
+            new SetFeedbackPrivacyRequest { IsPrivate = true });
+        var markedPrivate = await service.SetPrivacyAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            item.Id,
+            new SetFeedbackPrivacyRequest { IsPrivate = true });
+        var madePublic = await service.SetPrivacyAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            item.Id,
+            new SetFeedbackPrivacyRequest { IsPrivate = false });
+        var missing = await service.SetPrivacyAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            Guid.NewGuid(),
+            new SetFeedbackPrivacyRequest { IsPrivate = true });
+
+        // Assert
+        Assert.That(forbidden.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(markedPrivate.IsSuccess, Is.True);
+        Assert.That(markedPrivate.Data!.IsPrivate, Is.True);
+        Assert.That(madePublic.IsSuccess, Is.True);
+        Assert.That(madePublic.Data!.IsPrivate, Is.False);
+        Assert.That(missing.Error, Is.EqualTo(ResultError.NotFound));
+        var updatedEvents = notifier.Events.Where(e => e.EventType == "FeedbackUpdated").ToList();
+        Assert.That(updatedEvents, Has.Count.EqualTo(2));
+        Assert.That(((FeedbackDto)updatedEvents[0].Payload).IsPrivate, Is.True);
+        Assert.That(((FeedbackDto)updatedEvents[1].Payload).IsPrivate, Is.False);
+    }
+
+    [Test]
+    public async Task SetPrivacy_CompletedRetrospectiveIsReadOnly()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Completed);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Final note", seeded.Columns[0].Id);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
+
+        // Act
+        var result = await service.SetPrivacyAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            item.Id,
+            new SetFeedbackPrivacyRequest { IsPrivate = true });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.False);
+        Assert.That(result.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That((await database.Context.FeedbackItems.FindAsync(item.Id))!.IsPrivate, Is.False);
+    }
+
+    [Test]
     public async Task Delete_NonAuthorParticipantIsForbidden()
     {
         // Arrange

@@ -139,6 +139,37 @@ public class SummaryServiceTests
     }
 
     [Test]
+    public async Task Summary_ExcludesPrivateFeedback()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Completed, WorkspacePlan.Pro);
+        var db = database.Context;
+        var publicItem = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Public note", seeded.Columns[0].Id);
+        var privateItem = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Private note", seeded.Columns[1].Id);
+        privateItem.SetPrivate(true);
+        await db.Votes.AddAsync(new Vote(publicItem.Id, seeded.FacilitatorParticipant.Id));
+        await db.Votes.AddAsync(new Vote(privateItem.Id, seeded.FacilitatorParticipant.Id));
+        await db.Reactions.AddAsync(new Reaction(publicItem.Id, seeded.FacilitatorParticipant.Id, ReactionType.ThumbsUp));
+        await db.Reactions.AddAsync(new Reaction(privateItem.Id, seeded.FacilitatorParticipant.Id, ReactionType.Heart));
+        await db.SaveChangesAsync();
+        var service = new SummaryService(db, new RetrospectiveAccessPolicy(db), NoopRetroMetrics.Instance);
+
+        // Act
+        var result = await service.GenerateAsync(new CallerContext(seeded.Facilitator.Id, null, null), seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        var summary = result.Data!;
+        Assert.That(summary.Categories.SelectMany(c => c.Items).Select(i => i.Content), Is.EqualTo(new[] { "Public note" }));
+        Assert.That(summary.DiscussionHighlights.MostVoted.Select(i => i.Content), Is.EqualTo(new[] { "Public note" }));
+        Assert.That(summary.DiscussionHighlights.MostReacted.Select(i => i.Content), Is.EqualTo(new[] { "Public note" }));
+        Assert.That(summary.Statistics.TotalFeedbackItems, Is.EqualTo(1));
+        Assert.That(summary.Statistics.TotalVotes, Is.EqualTo(1));
+        Assert.That(summary.Statistics.TotalReactions, Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task Summary_RequiresCompletedSession()
     {
         // Arrange

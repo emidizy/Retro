@@ -188,6 +188,46 @@ public class DraftServiceTests
     }
 
     [Test]
+    public async Task CreateUpdateAndPublish_PreservesPrivateFlag()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
+        var service = CreateService(database, new RecordingNotifier());
+        var caller = TestData.AsParticipant(seeded, guest);
+
+        // Act
+        var created = await service.CreateAsync(
+            caller,
+            seeded.Retrospective.Id,
+            new CreateDraftRequest
+            {
+                Content = "Private draft",
+                ColumnId = seeded.Columns[0].Id,
+                IsPrivate = true
+            });
+        var updated = await service.UpdateAsync(
+            caller,
+            created.Data!.Id,
+            new UpdateDraftRequest
+            {
+                Content = "Still private draft",
+                ColumnId = seeded.Columns[1].Id,
+                IsPrivate = true
+            });
+        var published = await service.PublishAsync(caller, created.Data.Id);
+
+        // Assert
+        Assert.That(created.IsSuccess, Is.True);
+        Assert.That(created.Data!.IsPrivate, Is.True);
+        Assert.That(updated.IsSuccess, Is.True);
+        Assert.That(updated.Data!.IsPrivate, Is.True);
+        Assert.That(published.IsSuccess, Is.True);
+        Assert.That(published.Data!.IsPrivate, Is.True);
+    }
+
+    [Test]
     public async Task Publish_CreatesFeedbackRemovesDraftAndBroadcasts()
     {
         // Arrange
