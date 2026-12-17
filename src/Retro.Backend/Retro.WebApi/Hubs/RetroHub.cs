@@ -2,16 +2,19 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Retro.Application.Common;
-using Retro.Application.Dtos.Retrospectives;
-using Retro.Application.Mappings;
-using Retro.Application.Retrospectives;
+using Retro.Application.Realtime;
+using Retro.Application.Realtime.Interfaces;
+using Retro.Application.Retrospectives.Interfaces;
+using Retro.Application.Retrospectives.Dtos;
+using Retro.Application.Retrospectives.Mappings;
+using Retro.Domain.Retrospectives.Entities;
 using Retro.WebApi.Authentication;
 
 namespace Retro.WebApi.Hubs;
 
 [Authorize]
 public sealed class RetroHub(
-    IRetrospectiveAccessService accessService,
+    IRetrospectiveAccessPolicy accessPolicy,
     IRetrospectiveNotifier notifier,
     IRetroDbContext db,
     RetroConnectionRegistry connections,
@@ -20,7 +23,7 @@ public sealed class RetroHub(
     public async Task JoinRetrospective(Guid retrospectiveId)
     {
         var caller = Context.User.ToCallerContext();
-        var accessible = await accessService.GetAccessibleAsync(caller, retrospectiveId, Context.ConnectionAborted);
+        var accessible = await accessPolicy.GetAccessibleAsync(caller, retrospectiveId, Context.ConnectionAborted);
         if (!accessible.IsSuccess)
         {
             throw new HubException(accessible.Message ?? "Access to this retrospective was denied.");
@@ -47,11 +50,7 @@ public sealed class RetroHub(
 
         if (participantDto is not null)
         {
-            await notifier.NotifyAsync(
-                retrospectiveId,
-                RetrospectiveEventType.ParticipantJoined,
-                participantDto,
-                Context.ConnectionAborted);
+            await notifier.ParticipantJoinedAsync(retrospectiveId, participantDto, Context.ConnectionAborted);
         }
     }
 
@@ -71,9 +70,8 @@ public sealed class RetroHub(
                         .SingleOrDefaultAsync(p => p.Id == participantId && p.RetrospectiveId == info.RetrospectiveId);
                     if (participant is not null)
                     {
-                        await notifier.NotifyAsync(
+                        await notifier.ParticipantLeftAsync(
                             info.RetrospectiveId,
-                            RetrospectiveEventType.ParticipantLeft,
                             participant.ToDto(participant.Retrospective.CreatedByUserId, null));
                     }
                 }

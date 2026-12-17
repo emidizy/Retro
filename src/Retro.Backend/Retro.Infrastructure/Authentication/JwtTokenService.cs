@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Retro.Application.Common;
+using Retro.Application.Identity.Interfaces;
 
 namespace Retro.Infrastructure.Authentication;
 

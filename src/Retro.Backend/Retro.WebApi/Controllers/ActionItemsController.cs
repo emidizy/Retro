@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
-using Retro.Application.ActionItems;
-using Retro.Application.Dtos.ActionItems;
+using Retro.Application.ActionItems.Dtos;
+using Retro.Application.ActionItems.Interfaces;
 
 namespace Retro.WebApi.Controllers;
 

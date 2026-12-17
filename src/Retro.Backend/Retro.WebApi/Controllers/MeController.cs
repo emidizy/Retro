@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
-using Retro.Application.Accounts;
 using Retro.Application.Common;
-using Retro.Application.Dtos.Auth;
+using Retro.Application.Identity.Dtos;
+using Retro.Application.Identity.Interfaces;
 
 namespace Retro.WebApi.Controllers;
 

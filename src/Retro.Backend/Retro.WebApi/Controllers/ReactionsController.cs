@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
-using Retro.Application.Dtos.Reactions;
-using Retro.Application.Reactions;
-using Retro.Domain.Enums;
+using Retro.Application.Engagement.Dtos;
+using Retro.Application.Engagement.Interfaces;
+using Retro.Domain.Engagement.Enums;
 
 namespace Retro.WebApi.Controllers;
 

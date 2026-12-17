@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
-using Retro.Application.Dtos.Groups;
-using Retro.Application.Feedback;
+using Retro.Application.Feedback.Dtos;
+using Retro.Application.Feedback.Interfaces;
 
 namespace Retro.WebApi.Controllers;
 

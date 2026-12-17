@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using Retro.Application.Voting;
+using Retro.Application.Engagement.Interfaces;
 
 namespace Retro.WebApi.Controllers;
 

@@ -1,6 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Retro.Application.Common;
-using Retro.Domain.Entities;
+using Retro.Domain.ActionItems.Entities;
+using Retro.Domain.Engagement.Entities;
+using Retro.Domain.Feedback.Entities;
+using Retro.Domain.Identity.Entities;
+using Retro.Domain.Retrospectives.Entities;
+using Retro.Domain.Teams.Entities;
+using Retro.Domain.Workspaces.Entities;
 
 namespace Retro.Infrastructure.Persistence;
 

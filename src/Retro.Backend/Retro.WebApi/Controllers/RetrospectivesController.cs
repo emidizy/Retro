@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Retro.Application.Common;
-using Retro.Application.Dtos.Retrospectives;
-using Retro.Application.Retrospectives;
+using Retro.Application.Retrospectives.Dtos;
+using Retro.Application.Retrospectives.Interfaces;
 
 namespace Retro.WebApi.Controllers;
 
