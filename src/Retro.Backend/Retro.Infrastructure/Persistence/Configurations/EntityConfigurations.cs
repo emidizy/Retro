@@ -16,12 +16,14 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
     {
         builder.ToTable("Users");
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.Reference).HasMaxLength(64).IsRequired();
         builder.Property(x => x.Email).HasMaxLength(320).IsRequired();
         builder.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
         builder.Property(x => x.ProfileImageUrl).HasMaxLength(1000);
         builder.Property(x => x.ExternalProvider).HasMaxLength(50).IsRequired();
         builder.Property(x => x.ExternalProviderId).HasMaxLength(255).IsRequired();
         builder.Property(x => x.CreatedAt).IsRequired();
+        builder.HasIndex(x => x.Reference).IsUnique();
         builder.HasIndex(x => x.Email).IsUnique();
         builder.HasIndex(x => new { x.ExternalProvider, x.ExternalProviderId }).IsUnique();
     }
