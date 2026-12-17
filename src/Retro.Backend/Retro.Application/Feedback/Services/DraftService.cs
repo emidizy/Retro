@@ -77,7 +77,8 @@ public sealed class DraftService(
             accessContext.ParticipantId!.Value,
             request.ColumnId,
             request.Content,
-            request.IsAnonymous || accessContext.IsParticipantAnonymous);
+            request.IsAnonymous || accessContext.IsParticipantAnonymous,
+            request.IsPrivate);
         await db.FeedbackDrafts.AddAsync(draft, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -127,7 +128,7 @@ public sealed class DraftService(
             return Result<FeedbackDraftDto>.Failure("A valid tab for this retrospective is required.");
         }
 
-        draft.Edit(request.Content, request.ColumnId, request.IsAnonymous || accessContext.IsParticipantAnonymous);
+        draft.Edit(request.Content, request.ColumnId, request.IsAnonymous || accessContext.IsParticipantAnonymous, request.IsPrivate);
         await db.SaveChangesAsync(cancellationToken);
         return Result<FeedbackDraftDto>.Success(draft.ToDto());
     }
@@ -228,7 +229,7 @@ public sealed class DraftService(
 
         var isAnonymous = draft.IsAnonymous || accessContext.IsParticipantAnonymous;
         var retrospectiveId = draft.RetrospectiveId;
-        var item = new FeedbackItem(retrospectiveId, participantId, draft.Content, draft.ColumnId, isAnonymous);
+        var item = new FeedbackItem(retrospectiveId, participantId, draft.Content, draft.ColumnId, isAnonymous, draft.IsPrivate);
         await db.FeedbackItems.AddAsync(item, cancellationToken);
         db.FeedbackDrafts.Remove(draft);
         await db.SaveChangesAsync(cancellationToken);
@@ -330,7 +331,8 @@ public sealed class DraftService(
                 participantId,
                 draft.Content,
                 draft.ColumnId,
-                draft.IsAnonymous || accessContext.IsParticipantAnonymous);
+                draft.IsAnonymous || accessContext.IsParticipantAnonymous,
+                draft.IsPrivate);
             await db.FeedbackItems.AddAsync(item, cancellationToken);
             db.FeedbackDrafts.Remove(draft);
             createdItems.Add(item);

@@ -6,11 +6,12 @@ export const createFeedback = (
   content: string,
   columnId: string,
   isAnonymous: boolean,
+  isPrivate: boolean,
   token: string,
 ) =>
   api<FeedbackItem>(
     `/retrospectives/${retrospectiveId}/feedback`,
-    { method: 'POST', body: JSON.stringify({ content, columnId, isAnonymous }) },
+    { method: 'POST', body: JSON.stringify({ content, columnId, isAnonymous, isPrivate }) },
     token,
   );
 
@@ -19,6 +20,13 @@ export const updateFeedback = (feedbackId: string, content: string, isAnonymous:
 
 export const deleteFeedback = (feedbackId: string, token: string) =>
   api<boolean>(`/feedback/${feedbackId}`, { method: 'DELETE' }, token);
+
+export const setFeedbackPrivacy = (feedbackId: string, isPrivate: boolean, token: string) =>
+  api<FeedbackItem>(
+    `/feedback/${feedbackId}/privacy`,
+    { method: 'PUT', body: JSON.stringify({ isPrivate }) },
+    token,
+  );
 
 export const moveFeedback = (
   feedbackId: string,

@@ -10,6 +10,8 @@ public sealed class FeedbackDraftDto
 
     public bool IsAnonymous { get; init; }
 
+    public bool IsPrivate { get; init; }
+
     public DateTime CreatedAt { get; init; }
 
     public DateTime? UpdatedAt { get; init; }

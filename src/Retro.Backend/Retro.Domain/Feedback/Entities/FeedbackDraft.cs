@@ -9,13 +9,20 @@ public sealed class FeedbackDraft : BaseEntity
     {
     }
 
-    public FeedbackDraft(Guid retrospectiveId, Guid participantId, Guid columnId, string content, bool isAnonymous)
+    public FeedbackDraft(
+        Guid retrospectiveId,
+        Guid participantId,
+        Guid columnId,
+        string content,
+        bool isAnonymous,
+        bool isPrivate = false)
     {
         RetrospectiveId = retrospectiveId;
         ParticipantId = participantId;
         ColumnId = columnId;
         Content = content.Trim();
         IsAnonymous = isAnonymous;
+        IsPrivate = isPrivate;
     }
 
     public Guid RetrospectiveId { get; private set; }
@@ -28,17 +35,20 @@ public sealed class FeedbackDraft : BaseEntity
 
     public bool IsAnonymous { get; private set; }
 
+    public bool IsPrivate { get; private set; }
+
     public Retrospective Retrospective { get; private set; } = null!;
 
     public RetrospectiveParticipant Participant { get; private set; } = null!;
 
     public RetrospectiveColumn Column { get; private set; } = null!;
 
-    public void Edit(string content, Guid columnId, bool isAnonymous)
+    public void Edit(string content, Guid columnId, bool isAnonymous, bool isPrivate)
     {
         Content = content.Trim();
         ColumnId = columnId;
         IsAnonymous = isAnonymous;
+        IsPrivate = isPrivate;
         Touch();
     }
 

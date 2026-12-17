@@ -16,6 +16,8 @@ public sealed class FeedbackDto
 
     public bool IsAnonymous { get; init; }
 
+    public bool IsPrivate { get; init; }
+
     public required string AuthorDisplayName { get; init; }
 
     public DateTime CreatedAt { get; init; }

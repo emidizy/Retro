@@ -7,6 +7,7 @@ export interface FeedbackItem {
   columnId: string;
   groupId?: string | null;
   isAnonymous: boolean;
+  isPrivate: boolean;
   authorDisplayName: string;
   createdAt: string;
   updatedAt?: string | null;

@@ -28,6 +28,7 @@ public static class FeedbackMappings
             ColumnId = item.ColumnId,
             GroupId = item.GroupId,
             IsAnonymous = item.IsAnonymous,
+            IsPrivate = item.IsPrivate,
             AuthorDisplayName = anonymous ? "Anonymous" : item.Participant?.DisplayName ?? "Unknown",
             CreatedAt = item.CreatedAt,
             UpdatedAt = item.UpdatedAt,

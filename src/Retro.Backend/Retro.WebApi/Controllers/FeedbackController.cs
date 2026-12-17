@@ -41,4 +41,11 @@ public sealed class FeedbackController(IFeedbackService feedbackService) : BaseC
         var result = await feedbackService.MoveAsync(Caller, feedbackId, request, cancellationToken);
         return result.IsSuccess ? Ok(result) : Failure(result);
     }
+
+    [HttpPut("feedback/{feedbackId:guid}/privacy")]
+    public async Task<IActionResult> SetFeedbackPrivacy(Guid feedbackId, [FromBody] SetFeedbackPrivacyRequest request, CancellationToken cancellationToken)
+    {
+        var result = await feedbackService.SetPrivacyAsync(Caller, feedbackId, request, cancellationToken);
+        return result.IsSuccess ? Ok(result) : Failure(result);
+    }
 }

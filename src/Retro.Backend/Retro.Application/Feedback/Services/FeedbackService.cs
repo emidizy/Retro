@@ -94,7 +94,13 @@ public sealed class FeedbackService(
         }
 
         var isAnonymous = request.IsAnonymous || accessContext.IsParticipantAnonymous;
-        var item = new FeedbackItem(retrospectiveId, participantId, request.Content, request.ColumnId, isAnonymous);
+        var item = new FeedbackItem(
+            retrospectiveId,
+            participantId,
+            request.Content,
+            request.ColumnId,
+            isAnonymous,
+            request.IsPrivate);
         await db.FeedbackItems.AddAsync(item, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         metrics.FeedbackCreated(isAnonymous);
@@ -267,6 +273,51 @@ public sealed class FeedbackService(
         var response = item.ToDto(accessContext.ParticipantId);
         await notifier.FeedbackMovedAsync(item.RetrospectiveId, item.ToDto(null), cancellationToken);
 
+        return Result<FeedbackDto>.Success(response);
+    }
+
+    public async Task<Result<FeedbackDto>> SetPrivacyAsync(
+        CallerContext caller,
+        Guid feedbackId,
+        SetFeedbackPrivacyRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var item = await db.FeedbackItems
+            .Include(f => f.Participant)
+            .Include(f => f.Reactions)
+            .Include(f => f.Votes)
+            .SingleOrDefaultAsync(f => f.Id == feedbackId, cancellationToken);
+        if (item is null)
+        {
+            return Result<FeedbackDto>.Failure("Feedback not found.", ResultError.NotFound);
+        }
+
+        var participantResult = await accessPolicy.RequireParticipantAsync(caller, item.RetrospectiveId, cancellationToken);
+        if (!participantResult.IsSuccess)
+        {
+            return Result<FeedbackDto>.Failure(participantResult.Message, participantResult.Error);
+        }
+
+        var accessContext = participantResult.Data!;
+        if (item.ParticipantId != accessContext.ParticipantId)
+        {
+            return Result<FeedbackDto>.Failure("Only the author can change feedback privacy.", ResultError.Forbidden);
+        }
+
+        if (accessContext.Status is not (RetrospectiveStatus.Collecting or RetrospectiveStatus.Discussing))
+        {
+            return Result<FeedbackDto>.Failure("Feedback privacy can only be changed while the retrospective is active.", ResultError.Conflict);
+        }
+
+        if (item.IsPrivate != request.IsPrivate)
+        {
+            item.SetPrivate(request.IsPrivate);
+            await db.SaveChangesAsync(cancellationToken);
+            metrics.FeedbackUpdated();
+        }
+
+        var response = item.ToDto(accessContext.ParticipantId);
+        await notifier.FeedbackUpdatedAsync(item.RetrospectiveId, item.ToDto(null), cancellationToken);
         return Result<FeedbackDto>.Success(response);
     }
 

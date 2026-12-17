@@ -7,4 +7,6 @@ public sealed class CreateDraftRequest
     public Guid ColumnId { get; init; }
 
     public bool IsAnonymous { get; init; }
+
+    public bool IsPrivate { get; init; }
 }

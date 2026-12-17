@@ -17,6 +17,7 @@ import {
   deleteFeedback,
   deleteGroup,
   moveFeedback,
+  setFeedbackPrivacy,
   updateFeedback,
   updateGroup,
 } from '../../services/feedback';
@@ -82,6 +83,8 @@ export class RetroBoard {
 
   @State() private newFeedbackAnonymous = false;
 
+  @State() private newFeedbackPrivate = false;
+
   @State() private editingFeedbackId: string | null = null;
 
   @State() private editContent = '';
@@ -137,6 +140,8 @@ export class RetroBoard {
   @State() private editDraftColumnId = '';
 
   @State() private editDraftAnonymous = false;
+
+  @State() private editDraftPrivate = false;
 
   private connection: HubConnection | null = null;
 
@@ -346,12 +351,14 @@ export class RetroBoard {
         content,
         columnId,
         this.newFeedbackAnonymous,
+        this.newFeedbackPrivate,
         this.token!,
       );
       this.ownFeedbackIds.add(created.id);
       this.applyFeedbackUpsert(created);
       this.newFeedbackContent = '';
       this.newFeedbackAnonymous = false;
+      this.newFeedbackPrivate = false;
     }, 'Could not post the feedback.');
   }
 
@@ -404,6 +411,17 @@ export class RetroBoard {
         };
       }
     }, 'Could not delete the feedback.');
+  }
+
+  private async toggleFeedbackPrivacy(item: FeedbackItem): Promise<void> {
+    if (!this.token || !item.isOwn) {
+      return;
+    }
+
+    await this.run(async () => {
+      const updated = await setFeedbackPrivacy(item.id, !item.isPrivate, this.token!);
+      this.applyFeedbackUpsert(updated);
+    }, 'Could not update feedback privacy.');
   }
 
   private async changeColumn(item: FeedbackItem, columnId: string): Promise<void> {
@@ -838,12 +856,13 @@ export class RetroBoard {
     await this.run(async () => {
       const created = await createDraft(
         this.retrospectiveId,
-        { content, columnId, isAnonymous: this.newFeedbackAnonymous },
+        { content, columnId, isAnonymous: this.newFeedbackAnonymous, isPrivate: this.newFeedbackPrivate },
         this.token!,
       );
       this.drafts = [created, ...this.drafts.filter((draft) => draft.id !== created.id)];
       this.newFeedbackContent = '';
       this.newFeedbackAnonymous = false;
+      this.newFeedbackPrivate = false;
     }, 'Could not save the draft.');
   }
 
@@ -855,6 +874,7 @@ export class RetroBoard {
       ? draft.columnId
       : columns[0]?.id ?? draft.columnId;
     this.editDraftAnonymous = draft.isAnonymous;
+    this.editDraftPrivate = draft.isPrivate;
     this.openColumnMenuId = null;
     this.actionError = null;
   }
@@ -864,6 +884,7 @@ export class RetroBoard {
     this.editDraftContent = '';
     this.editDraftColumnId = '';
     this.editDraftAnonymous = false;
+    this.editDraftPrivate = false;
   }
 
   private async saveDraftEdit(draft: FeedbackDraft): Promise<void> {
@@ -875,7 +896,12 @@ export class RetroBoard {
     await this.run(async () => {
       const updated = await updateDraft(
         draft.id,
-        { content, columnId: this.editDraftColumnId, isAnonymous: this.editDraftAnonymous },
+        {
+          content,
+          columnId: this.editDraftColumnId,
+          isAnonymous: this.editDraftAnonymous,
+          isPrivate: this.editDraftPrivate,
+        },
         this.token!,
       );
       this.drafts = this.drafts.map((entry) => (entry.id === updated.id ? updated : entry));
@@ -892,7 +918,12 @@ export class RetroBoard {
     await this.run(async () => {
       const updated = await updateDraft(
         draft.id,
-        { content, columnId: this.editDraftColumnId, isAnonymous: this.editDraftAnonymous },
+        {
+          content,
+          columnId: this.editDraftColumnId,
+          isAnonymous: this.editDraftAnonymous,
+          isPrivate: this.editDraftPrivate,
+        },
         this.token!,
       );
       this.drafts = this.drafts.map((entry) => (entry.id === updated.id ? updated : entry));
@@ -1300,6 +1331,7 @@ export class RetroBoard {
             columnId: selectedColumnId,
             content: this.newFeedbackContent,
             anonymous: this.newFeedbackAnonymous,
+            isPrivate: this.newFeedbackPrivate,
             onColumnChange: (columnId) => {
               this.newFeedbackColumnId = columnId;
             },
@@ -1308,6 +1340,9 @@ export class RetroBoard {
             },
             onAnonymousChange: (checked) => {
               this.newFeedbackAnonymous = checked;
+            },
+            onPrivateChange: (checked) => {
+              this.newFeedbackPrivate = checked;
             },
             onSubmit: (event) => {
               void this.submitFeedback(event);
@@ -1332,11 +1367,13 @@ export class RetroBoard {
               editContent: this.editDraftContent,
               editColumnId: this.editDraftColumnId,
               editAnonymous: this.editDraftAnonymous,
+              editPrivate: this.editDraftPrivate,
               onStartEdit: (draft) => this.startEditDraft(draft),
               onCancelEdit: () => this.cancelEditDraft(),
               onEditContentChange: (value) => (this.editDraftContent = value),
               onEditColumnChange: (columnId) => (this.editDraftColumnId = columnId),
               onEditAnonymousChange: (checked) => (this.editDraftAnonymous = checked),
+              onEditPrivateChange: (checked) => (this.editDraftPrivate = checked),
               onSave: (draft) => {
                 void this.saveDraftEdit(draft);
               },
@@ -1549,6 +1586,9 @@ export class RetroBoard {
                         },
                         onDelete: (target) => {
                           void this.removeFeedback(target);
+                        },
+                        onTogglePrivate: (target) => {
+                          void this.toggleFeedbackPrivacy(target);
                         },
                         onChangeColumn: (target, nextColumnId) => {
                           void this.changeColumn(target, nextColumnId);

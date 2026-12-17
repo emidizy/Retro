@@ -10,9 +10,11 @@ export interface FeedbackComposerProps {
   columnId: string;
   content: string;
   anonymous: boolean;
+  isPrivate: boolean;
   onColumnChange: (columnId: string) => void;
   onContentChange: (value: string) => void;
   onAnonymousChange: (checked: boolean) => void;
+  onPrivateChange: (checked: boolean) => void;
   onSubmit: (event: Event) => void;
   onSaveDraft: () => void;
   onViewSummary: () => void;
@@ -26,9 +28,11 @@ export function renderFeedbackComposer({
   columnId,
   content,
   anonymous,
+  isPrivate,
   onColumnChange,
   onContentChange,
   onAnonymousChange,
+  onPrivateChange,
   onSubmit,
   onSaveDraft,
   onViewSummary,
@@ -97,14 +101,24 @@ export function renderFeedbackComposer({
         onInput={(event) => onContentChange((event.target as HTMLTextAreaElement).value)}
       />
       <div class="composer__row">
-        <label class="checkbox">
-          <input
-            type="checkbox"
-            checked={anonymous}
-            onChange={(event) => onAnonymousChange((event.target as HTMLInputElement).checked)}
-          />
-          <span>Post anonymously</span>
-        </label>
+        <div class="composer__checks">
+          <label class="checkbox">
+            <input
+              type="checkbox"
+              checked={anonymous}
+              onChange={(event) => onAnonymousChange((event.target as HTMLInputElement).checked)}
+            />
+            <span>Post anonymously</span>
+          </label>
+          <label class="checkbox" title="Private feedback is excluded from the published summary">
+            <input
+              type="checkbox"
+              checked={isPrivate}
+              onChange={(event) => onPrivateChange((event.target as HTMLInputElement).checked)}
+            />
+            <span>Private (exclude from summary)</span>
+          </label>
+        </div>
         <div class="composer__actions">
           <button class="btn btn--small" type="button" disabled={busy || !content.trim()} onClick={onSaveDraft}>
             Save draft

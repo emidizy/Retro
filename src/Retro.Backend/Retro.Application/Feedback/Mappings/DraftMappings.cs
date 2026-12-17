@@ -11,6 +11,7 @@ public static class DraftMappings
         ColumnId = draft.ColumnId,
         Content = draft.Content,
         IsAnonymous = draft.IsAnonymous,
+        IsPrivate = draft.IsPrivate,
         CreatedAt = draft.CreatedAt,
         UpdatedAt = draft.UpdatedAt
     };

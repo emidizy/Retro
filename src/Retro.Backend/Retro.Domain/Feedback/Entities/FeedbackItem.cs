@@ -10,13 +10,20 @@ public sealed class FeedbackItem : BaseEntity
     {
     }
 
-    public FeedbackItem(Guid retrospectiveId, Guid participantId, string content, Guid columnId, bool isAnonymous)
+    public FeedbackItem(
+        Guid retrospectiveId,
+        Guid participantId,
+        string content,
+        Guid columnId,
+        bool isAnonymous,
+        bool isPrivate = false)
     {
         RetrospectiveId = retrospectiveId;
         ParticipantId = participantId;
         Content = content.Trim();
         ColumnId = columnId;
         IsAnonymous = isAnonymous;
+        IsPrivate = isPrivate;
     }
 
     public Guid RetrospectiveId { get; private set; }
@@ -30,6 +37,8 @@ public sealed class FeedbackItem : BaseEntity
     public Guid? GroupId { get; private set; }
 
     public bool IsAnonymous { get; private set; }
+
+    public bool IsPrivate { get; private set; }
 
     public Retrospective Retrospective { get; private set; } = null!;
 
@@ -59,6 +68,12 @@ public sealed class FeedbackItem : BaseEntity
     public void AssignGroup(Guid? groupId)
     {
         GroupId = groupId;
+        Touch();
+    }
+
+    public void SetPrivate(bool isPrivate)
+    {
+        IsPrivate = isPrivate;
         Touch();
     }
 }

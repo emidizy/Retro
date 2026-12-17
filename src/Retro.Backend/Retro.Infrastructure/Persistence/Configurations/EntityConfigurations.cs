@@ -132,6 +132,7 @@ public sealed class FeedbackItemConfiguration : IEntityTypeConfiguration<Feedbac
         builder.Property(x => x.Content).HasMaxLength(2000).IsRequired();
         builder.Property(x => x.ColumnId).IsRequired();
         builder.Property(x => x.IsAnonymous).IsRequired();
+        builder.Property(x => x.IsPrivate).IsRequired();
         builder.HasOne(x => x.Retrospective).WithMany(r => r.FeedbackItems).HasForeignKey(x => x.RetrospectiveId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.Participant).WithMany().HasForeignKey(x => x.ParticipantId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Column).WithMany(c => c.FeedbackItems).HasForeignKey(x => x.ColumnId).OnDelete(DeleteBehavior.Restrict);
@@ -151,6 +152,7 @@ public sealed class FeedbackDraftConfiguration : IEntityTypeConfiguration<Feedba
         builder.Property(x => x.Content).HasMaxLength(2000).IsRequired();
         builder.Property(x => x.ColumnId).IsRequired();
         builder.Property(x => x.IsAnonymous).IsRequired();
+        builder.Property(x => x.IsPrivate).IsRequired();
         builder.HasOne(x => x.Retrospective).WithMany().HasForeignKey(x => x.RetrospectiveId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.Participant).WithMany().HasForeignKey(x => x.ParticipantId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Column).WithMany().HasForeignKey(x => x.ColumnId).OnDelete(DeleteBehavior.Restrict);

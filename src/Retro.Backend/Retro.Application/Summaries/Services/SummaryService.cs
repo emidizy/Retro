@@ -60,7 +60,7 @@ public sealed class SummaryService(
             .Include(f => f.Participant)
             .Include(f => f.Reactions)
             .Include(f => f.Votes)
-            .Where(f => f.RetrospectiveId == retrospectiveId)
+            .Where(f => f.RetrospectiveId == retrospectiveId && !f.IsPrivate)
             .ToListAsync(cancellationToken);
         var groups = await db.FeedbackGroups
             .AsNoTracking()

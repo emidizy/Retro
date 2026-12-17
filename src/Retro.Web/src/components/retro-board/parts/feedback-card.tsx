@@ -22,6 +22,7 @@ export interface FeedbackCardProps {
   onEditAnonymousChange: (checked: boolean) => void;
   onSave: (item: FeedbackItem) => void;
   onDelete: (item: FeedbackItem) => void;
+  onTogglePrivate: (item: FeedbackItem) => void;
   onChangeColumn: (item: FeedbackItem, columnId: string) => void;
   onChangeGroup: (item: FeedbackItem, groupId: string) => void;
   onToggleReaction: (item: FeedbackItem, reactionType: ReactionType) => void;
@@ -45,6 +46,7 @@ export function renderFeedbackCard({
   onEditAnonymousChange,
   onSave,
   onDelete,
+  onTogglePrivate,
   onChangeColumn,
   onChangeGroup,
   onToggleReaction,
@@ -96,6 +98,11 @@ export function renderFeedbackCard({
           <div class="feedback-card__meta">
             <span>{item.authorDisplayName}</span>
             {item.isAnonymous ? <span class="feedback-card__anon">anonymous</span> : null}
+            {item.isPrivate ? (
+              <span class="feedback-card__private" title="Excluded from the summary">
+                Private
+              </span>
+            ) : null}
             {item.updatedAt ? <span class="muted">edited</span> : null}
           </div>
           {currentGroupTitle ? <span class="group-tag">{currentGroupTitle}</span> : null}
@@ -172,6 +179,22 @@ export function renderFeedbackCard({
               ) : null}
 
               <div class="feedback-card__buttons">
+                {canEditOwn ? (
+                  <button
+                    class={{ 'icon-btn': true, 'icon-btn--active': item.isPrivate }}
+                    type="button"
+                    title={item.isPrivate ? 'Include in summary' : 'Mark private (exclude from summary)'}
+                    aria-label={item.isPrivate ? 'Include in summary' : 'Mark feedback private'}
+                    aria-pressed={item.isPrivate}
+                    disabled={busy}
+                    onClick={() => onTogglePrivate(item)}
+                  >
+                    <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="5" y="11" width="14" height="10" rx="2" />
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    </svg>
+                  </button>
+                ) : null}
                 {canEditOwn ? (
                   <button
                     class="icon-btn"

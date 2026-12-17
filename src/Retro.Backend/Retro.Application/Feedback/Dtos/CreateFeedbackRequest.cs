@@ -7,4 +7,6 @@ public sealed class CreateFeedbackRequest
     public Guid ColumnId { get; init; }
 
     public bool IsAnonymous { get; init; }
+
+    public bool IsPrivate { get; init; }
 }

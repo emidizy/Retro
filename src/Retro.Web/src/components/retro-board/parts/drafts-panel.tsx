@@ -14,11 +14,13 @@ export interface DraftsPanelProps {
   editContent: string;
   editColumnId: string;
   editAnonymous: boolean;
+  editPrivate: boolean;
   onStartEdit: (draft: FeedbackDraft) => void;
   onCancelEdit: () => void;
   onEditContentChange: (value: string) => void;
   onEditColumnChange: (columnId: string) => void;
   onEditAnonymousChange: (checked: boolean) => void;
+  onEditPrivateChange: (checked: boolean) => void;
   onSave: (draft: FeedbackDraft) => void;
   onSaveAndPublish: (draft: FeedbackDraft) => void;
   onDelete: (draft: FeedbackDraft) => void;
@@ -36,11 +38,13 @@ export function renderDraftsPanel({
   editContent,
   editColumnId,
   editAnonymous,
+  editPrivate,
   onStartEdit,
   onCancelEdit,
   onEditContentChange,
   onEditColumnChange,
   onEditAnonymousChange,
+  onEditPrivateChange,
   onSave,
   onSaveAndPublish,
   onDelete,
@@ -130,14 +134,24 @@ export function renderDraftsPanel({
                           ))}
                         </select>
                       </label>
-                      <label class="checkbox">
-                        <input
-                          type="checkbox"
-                          checked={editAnonymous}
-                          onChange={(event) => onEditAnonymousChange((event.target as HTMLInputElement).checked)}
-                        />
-                        <span>Anonymous when posted</span>
-                      </label>
+                      <div class="draft-edit__checks">
+                        <label class="checkbox">
+                          <input
+                            type="checkbox"
+                            checked={editAnonymous}
+                            onChange={(event) => onEditAnonymousChange((event.target as HTMLInputElement).checked)}
+                          />
+                          <span>Anonymous when posted</span>
+                        </label>
+                        <label class="checkbox" title="Private feedback is excluded from the published summary">
+                          <input
+                            type="checkbox"
+                            checked={editPrivate}
+                            onChange={(event) => onEditPrivateChange((event.target as HTMLInputElement).checked)}
+                          />
+                          <span>Exclude from summary</span>
+                        </label>
+                      </div>
                     </div>
                     <div class="draft-edit__actions">
                       <button class="btn btn--small" type="button" disabled={busy} onClick={onCancelEdit}>
@@ -163,6 +177,11 @@ export function renderDraftsPanel({
                   <div class="draft-card__top">
                     <span class="draft-card__tab">{columnTitle(draft.columnId)}</span>
                     {draft.isAnonymous ? <span class="draft-card__anon">anonymous</span> : null}
+                    {draft.isPrivate ? (
+                      <span class="draft-card__summary-off" title="Excluded from the published summary">
+                        Not in summary
+                      </span>
+                    ) : null}
                     <span class="draft-card__private">Private</span>
                   </div>
                   {canEdit ? (
