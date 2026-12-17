@@ -1,7 +1,7 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Retro.Application.Identity.Interfaces;
 using Retro.Application.Identity.Options;
@@ -14,10 +14,10 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
 
     public string CreateUserToken(Guid userId)
     {
-        var claims = new List<Claim>
+        var claims = new Dictionary<string, object>
         {
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new(JwtRegisteredClaimNames.Sub, userId.ToString())
+            [JwtRegisteredClaimNames.Jti] = Guid.NewGuid().ToString(),
+            [JwtRegisteredClaimNames.Sub] = userId.ToString()
         };
 
         return WriteToken(claims);
@@ -25,37 +25,48 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
 
     public string CreateParticipantToken(Guid participantId, Guid retrospectiveId, Guid? userId)
     {
-        var claims = new List<Claim>
+        var claims = new Dictionary<string, object>
         {
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new(RetroClaimTypes.ParticipantId, participantId.ToString()),
-            new(RetroClaimTypes.RetrospectiveId, retrospectiveId.ToString())
+            [JwtRegisteredClaimNames.Jti] = Guid.NewGuid().ToString(),
+            [RetroClaimTypes.ParticipantId] = participantId.ToString(),
+            [RetroClaimTypes.RetrospectiveId] = retrospectiveId.ToString()
         };
 
         if (userId.HasValue)
         {
-            claims.Add(new Claim(JwtRegisteredClaimNames.Sub, userId.Value.ToString()));
+            claims[JwtRegisteredClaimNames.Sub] = userId.Value.ToString();
         }
 
         return WriteToken(claims);
     }
 
-    private string WriteToken(IEnumerable<Claim> claims)
+    private string WriteToken(IDictionary<string, object> claims)
     {
         if (string.IsNullOrWhiteSpace(_options.SigningKey) || _options.SigningKey.Length < 32)
         {
             throw new InvalidOperationException("Jwt:SigningKey must be configured with at least 32 characters.");
         }
 
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SigningKey));
-        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-        var token = new JwtSecurityToken(
-            issuer: _options.Issuer,
-            audience: _options.Audience,
-            claims: claims,
-            expires: DateTime.UtcNow.AddHours(_options.ExpiryHours),
-            signingCredentials: credentials);
+        if (string.IsNullOrWhiteSpace(_options.EncryptionKey) || _options.EncryptionKey.Length < 32)
+        {
+            throw new InvalidOperationException("Jwt:EncryptionKey must be configured with at least 32 characters.");
+        }
 
-        return new JwtSecurityTokenHandler().WriteToken(token);
+        var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SigningKey));
+        var encryptionKey = new SymmetricSecurityKey(SHA256.HashData(Encoding.UTF8.GetBytes(_options.EncryptionKey)));
+        var descriptor = new SecurityTokenDescriptor
+        {
+            Issuer = _options.Issuer,
+            Audience = _options.Audience,
+            Claims = claims,
+            Expires = DateTime.UtcNow.AddHours(_options.ExpiryHours),
+            SigningCredentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256),
+            EncryptingCredentials = new EncryptingCredentials(
+                encryptionKey,
+                SecurityAlgorithms.Aes256KeyWrap,
+                SecurityAlgorithms.Aes256CbcHmacSha512)
+        };
+
+        return new JsonWebTokenHandler().CreateToken(descriptor);
     }
 }

@@ -72,12 +72,12 @@ Prerequisites: .NET 10 SDK, Node.js 20+, PostgreSQL 16+ (or Docker). Run the com
 
 ## Configuration
 
-`appsettings.Development.json` contains working local defaults. Production values come from environment variables (for example `Jwt__SigningKey`, `ConnectionStrings__DefaultConnection`, `Authentication__Google__ClientId`).
+Local non-secret defaults live in `appsettings.Development.json`. Production configuration and secrets must be supplied through environment variables or a secret store; never commit real secret values.
 
 | Setting | Purpose |
 |---|---|
 | `ConnectionStrings:DefaultConnection` | PostgreSQL connection string |
-| `Jwt:Issuer`, `Jwt:Audience`, `Jwt:SigningKey` | JWT validation; signing key must be at least 32 characters |
+| `Jwt:Issuer`, `Jwt:Audience` | Token issuer and audience validation |
 | `Jwt:ExpiryHours`, `Jwt:ClockSkewMinutes` | Token lifetime and clock skew |
 | `Authentication:Google:ClientId` | Google OAuth web client ID used to validate ID tokens |
 | `Authentication:DevLogin:Enabled` | Development-only sign-in endpoint; keep `false` in production |

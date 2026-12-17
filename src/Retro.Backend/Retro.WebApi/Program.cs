@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -53,6 +54,11 @@ if (string.IsNullOrWhiteSpace(jwtOptions.SigningKey) || jwtOptions.SigningKey.Le
     throw new InvalidOperationException("Jwt:SigningKey must be at least 32 characters.");
 }
 
+if (string.IsNullOrWhiteSpace(jwtOptions.EncryptionKey) || jwtOptions.EncryptionKey.Length < 32)
+{
+    throw new InvalidOperationException("Jwt:EncryptionKey must be at least 32 characters.");
+}
+
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -66,6 +72,7 @@ builder.Services
             ValidAudience = jwtOptions.Audience,
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SigningKey)),
+            TokenDecryptionKey = new SymmetricSecurityKey(SHA256.HashData(Encoding.UTF8.GetBytes(jwtOptions.EncryptionKey))),
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromMinutes(jwtOptions.ClockSkewMinutes)
         };
