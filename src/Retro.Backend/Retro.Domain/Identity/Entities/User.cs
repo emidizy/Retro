@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Retro.Domain.Common;
 
 namespace Retro.Domain.Identity.Entities;
@@ -15,12 +16,15 @@ public sealed class User : BaseEntity
         string externalProvider,
         string externalProviderId)
     {
+        Reference = "usr_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         Email = email.Trim();
         DisplayName = displayName.Trim();
         ProfileImageUrl = profileImageUrl;
         ExternalProvider = externalProvider;
         ExternalProviderId = externalProviderId;
     }
+
+    public string Reference { get; private set; } = null!;
 
     public string Email { get; private set; } = null!;
 

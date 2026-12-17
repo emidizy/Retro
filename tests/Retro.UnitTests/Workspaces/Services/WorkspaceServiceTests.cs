@@ -122,8 +122,31 @@ public class WorkspaceServiceTests
         // Assert
         Assert.That(result.IsSuccess, Is.True);
         Assert.That(result.Data, Has.Count.EqualTo(2));
+        Assert.That(result.Data!.Single(m => m.DisplayName == "Member").Email, Is.EqualTo("member@test.local"));
         Assert.That(denied.IsSuccess, Is.False);
         Assert.That(denied.Error, Is.EqualTo(ResultError.NotFound));
+    }
+
+    [Test]
+    public async Task GetMembers_HidesOtherEmailsFromRegularMembers()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var member = await TestData.AddUserAsync(database, "member@test.local", "Member");
+        var other = await TestData.AddUserAsync(database, "other@test.local", "Other");
+        await TestData.AddWorkspaceMemberAsync(database, seeded, member);
+        await TestData.AddWorkspaceMemberAsync(database, seeded, other);
+        var service = CreateService(database);
+
+        // Act
+        var result = await service.GetMembersAsync(member.Id, seeded.Workspace.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data!.Single(m => m.DisplayName == "Member").Email, Is.EqualTo("member@test.local"));
+        Assert.That(result.Data!.Single(m => m.DisplayName == "Other").Email, Is.Null);
+        Assert.That(result.Data!.Single(m => m.DisplayName == "Facilitator").Email, Is.Null);
     }
 
     [Test]
@@ -164,9 +187,10 @@ public class WorkspaceServiceTests
         Assert.That(nonAdmin.Error, Is.EqualTo(ResultError.Forbidden));
         Assert.That(ownerAssignment.IsSuccess, Is.False);
         Assert.That(missingUser.IsSuccess, Is.False);
-        Assert.That(missingUser.Error, Is.EqualTo(ResultError.NotFound));
+        Assert.That(missingUser.Error, Is.EqualTo(ResultError.Conflict));
         Assert.That(duplicate.IsSuccess, Is.False);
         Assert.That(duplicate.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(missingUser.Message, Is.EqualTo(duplicate.Message));
         Assert.That(success.IsSuccess, Is.True);
         Assert.That(success.Data!.Role, Is.EqualTo(WorkspaceRole.Admin));
     }

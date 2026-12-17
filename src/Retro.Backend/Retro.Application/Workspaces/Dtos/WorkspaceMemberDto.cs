@@ -6,7 +6,7 @@ public sealed class WorkspaceMemberDto
 {
     public Guid Id { get; init; }
 
-    public required string Email { get; init; }
+    public string? Email { get; init; }
 
     public required string DisplayName { get; init; }
 

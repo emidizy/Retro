@@ -45,7 +45,7 @@ public sealed class RetrospectiveService(
             return Result<List<RetrospectiveDto>>.Failure("Team not found.", ResultError.NotFound);
         }
 
-        if (await workspaceService.FindMembershipAsync(userId, team.WorkspaceId, cancellationToken) is null)
+        if (!await workspaceService.IsMemberAsync(userId, team.WorkspaceId, cancellationToken))
         {
             return Result<List<RetrospectiveDto>>.Failure("Team not found.", ResultError.NotFound);
         }
@@ -107,7 +107,7 @@ public sealed class RetrospectiveService(
             return Result<RetrospectiveDto>.Failure("Team not found.", ResultError.NotFound);
         }
 
-        if (await workspaceService.FindMembershipAsync(userId, team.WorkspaceId, cancellationToken) is null)
+        if (!await workspaceService.IsMemberAsync(userId, team.WorkspaceId, cancellationToken))
         {
             return Result<RetrospectiveDto>.Failure("Team not found.", ResultError.NotFound);
         }

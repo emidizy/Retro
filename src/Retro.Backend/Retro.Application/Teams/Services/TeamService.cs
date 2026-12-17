@@ -73,7 +73,7 @@ public sealed class TeamService(
             return Result<TeamDto>.Failure("Team not found.", ResultError.NotFound);
         }
 
-        if (await workspaceService.FindMembershipAsync(userId, team.WorkspaceId, cancellationToken) is null)
+        if (!await workspaceService.IsMemberAsync(userId, team.WorkspaceId, cancellationToken))
         {
             return Result<TeamDto>.Failure("Team not found.", ResultError.NotFound);
         }

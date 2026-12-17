@@ -1,6 +1,5 @@
 using Retro.Application.Common;
 using Retro.Application.Workspaces.Dtos;
-using Retro.Domain.Workspaces.Entities;
 
 namespace Retro.Application.Workspaces.Interfaces;
 
@@ -20,9 +19,7 @@ public interface IWorkspaceService
 
     Task<Result<WorkspaceDto>> UpdatePlanAsync(Guid userId, Guid workspaceId, UpdateWorkspacePlanRequest request, CancellationToken cancellationToken = default);
 
-    Task<WorkspaceMember?> FindMembershipAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default);
-
-    Task<Workspace?> FindWorkspaceAsync(Guid workspaceId, CancellationToken cancellationToken = default);
+    Task<bool> IsMemberAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default);
 
     Task<Result<bool>> EnsureAdminAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default);
 }

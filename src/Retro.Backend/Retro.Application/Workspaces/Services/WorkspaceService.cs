@@ -84,20 +84,21 @@ public sealed class WorkspaceService(
 
     public async Task<Result<List<WorkspaceMemberDto>>> GetMembersAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
     {
-        if (await FindMembershipAsync(userId, workspaceId, cancellationToken) is null)
+        var membership = await FindMembershipAsync(userId, workspaceId, cancellationToken);
+        if (membership is null)
         {
             return Result<List<WorkspaceMemberDto>>.Failure("Workspace not found.", ResultError.NotFound);
         }
 
+        var canViewEmails = membership.Role is WorkspaceRole.Owner or WorkspaceRole.Admin;
         var members = await db.WorkspaceMembers
             .AsNoTracking()
-            .Include(m => m.User)
             .Where(m => m.WorkspaceId == workspaceId)
             .OrderBy(m => m.JoinedAt)
             .Select(m => new WorkspaceMemberDto
             {
                 Id = m.Id,
-                Email = m.User.Email,
+                Email = canViewEmails || m.UserId == userId ? m.User.Email : null,
                 DisplayName = m.User.DisplayName,
                 Role = m.Role,
                 JoinedAt = m.JoinedAt
@@ -130,7 +131,7 @@ public sealed class WorkspaceService(
             .SingleOrDefaultAsync(u => u.Email.ToLower() == email, cancellationToken);
         if (targetUser is null)
         {
-            return Result<WorkspaceMemberDto>.Failure("No user with that email has signed in yet.", ResultError.NotFound);
+            return Result<WorkspaceMemberDto>.Failure("The user could not be added to this workspace.", ResultError.Conflict);
         }
 
         var existing = await db.WorkspaceMembers
@@ -138,7 +139,7 @@ public sealed class WorkspaceService(
             .AnyAsync(m => m.WorkspaceId == workspaceId && m.UserId == targetUser.Id, cancellationToken);
         if (existing)
         {
-            return Result<WorkspaceMemberDto>.Failure("The user is already a member of this workspace.", ResultError.Conflict);
+            return Result<WorkspaceMemberDto>.Failure("The user could not be added to this workspace.", ResultError.Conflict);
         }
 
         var seatCheck = await planService.EnsureCanAddMemberAsync(workspaceId, cancellationToken);
@@ -220,6 +221,11 @@ public sealed class WorkspaceService(
         => db.WorkspaceMembers
             .AsNoTracking()
             .SingleOrDefaultAsync(m => m.WorkspaceId == workspaceId && m.UserId == userId, cancellationToken);
+
+    public Task<bool> IsMemberAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
+        => db.WorkspaceMembers
+            .AsNoTracking()
+            .AnyAsync(m => m.WorkspaceId == workspaceId && m.UserId == userId, cancellationToken);
 
     public Task<Workspace?> FindWorkspaceAsync(Guid workspaceId, CancellationToken cancellationToken = default)
         => db.Workspaces.AsNoTracking().SingleOrDefaultAsync(w => w.Id == workspaceId, cancellationToken);

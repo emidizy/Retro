@@ -63,7 +63,7 @@ public sealed class AuthService(
         await EnsurePersonalWorkspaceAsync(user, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         metrics.AuthSignedIn(GoogleProvider, isNewUser);
-        logger.LogInformation("User {UserId} signed in with {Provider} (new user: {IsNewUser})", user.Id, GoogleProvider, isNewUser);
+        logger.LogInformation("User {UserReference} signed in with {Provider} (new user: {IsNewUser})", user.Reference, GoogleProvider, isNewUser);
 
         var token = jwtTokenService.CreateUserToken(user.Id);
         return Result<AuthResponse>.Success(new AuthResponse
@@ -94,7 +94,7 @@ public sealed class AuthService(
         await EnsurePersonalWorkspaceAsync(user, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         metrics.AuthSignedIn("Dev", isNewUser);
-        logger.LogInformation("User {UserId} signed in with {Provider} (new user: {IsNewUser})", user.Id, "Dev", isNewUser);
+        logger.LogInformation("User {UserReference} signed in with {Provider} (new user: {IsNewUser})", user.Reference, "Dev", isNewUser);
 
         var token = jwtTokenService.CreateUserToken(user.Id);
         return Result<AuthResponse>.Success(new AuthResponse
