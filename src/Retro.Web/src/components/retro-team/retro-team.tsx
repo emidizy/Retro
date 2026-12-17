@@ -6,6 +6,7 @@ import { createRetrospective, listRetrospectives } from '../../services/retrospe
 import { deleteTeam, getTeam, updateTeam } from '../../services/teams';
 import { listWorkspaces } from '../../services/workspaces';
 import { navigate } from '../../services/router';
+import { confirmAction } from '../../services/confirm';
 import { describeError, formatDateTime, statusClass, statusLabel, templateLabel } from '../../utils/format';
 
 @Component({
@@ -90,7 +91,14 @@ export class RetroTeam {
   }
 
   private async removeTeam(): Promise<void> {
-    if (!this.team || !window.confirm(`Delete "${this.team.name}" and all of its retrospectives?`)) {
+    if (
+      !this.team ||
+      !(await confirmAction({
+        message: `Delete "${this.team.name}" and all of its retrospectives?`,
+        confirmLabel: 'Delete team',
+        danger: true,
+      }))
+    ) {
       return;
     }
 

@@ -20,6 +20,7 @@ export interface DraftsPanelProps {
   onEditColumnChange: (columnId: string) => void;
   onEditAnonymousChange: (checked: boolean) => void;
   onSave: (draft: FeedbackDraft) => void;
+  onSaveAndPublish: (draft: FeedbackDraft) => void;
   onDelete: (draft: FeedbackDraft) => void;
   onPublish: (draft: FeedbackDraft) => void;
   onPublishAll: () => void;
@@ -41,12 +42,33 @@ export function renderDraftsPanel({
   onEditColumnChange,
   onEditAnonymousChange,
   onSave,
+  onSaveAndPublish,
   onDelete,
   onPublish,
   onPublishAll,
 }: DraftsPanelProps) {
   const columnTitle = (columnId: string) =>
     columns.find((column) => column.id === columnId)?.title ?? 'Unknown tab';
+
+  if (drafts.length === 0) {
+    return (
+      <section class="panel drafts-panel drafts-panel--empty" aria-label="My private drafts">
+        <div class="drafts-panel__empty-row">
+          <div class="drafts-panel__heading drafts-panel__heading--inline">
+            <span class="eyebrow">Private notes</span>
+            <h2>My private drafts</h2>
+          </div>
+          <div class="drafts-panel__meta">
+            <span class="drafts-panel__empty-hint muted">
+              {canEdit ? 'Save draft in the composer to keep an idea private.' : 'No private drafts.'}
+            </span>
+            <span class="badge drafts-panel__privacy">Only you can see these</span>
+            <span class="badge">0</span>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section class="panel drafts-panel" aria-label="My private drafts">
@@ -72,14 +94,7 @@ export function renderDraftsPanel({
         </div>
       </div>
       <div class="panel__body">
-        {drafts.length === 0 ? (
-          <p class="drafts-panel__empty muted">
-            {canEdit
-              ? 'Nothing here yet. Use Save draft in the composer to keep an idea private until you are ready to post it.'
-              : 'No private drafts.'}
-          </p>
-        ) : (
-          <ul class="draft-list">
+        <ul class="draft-list">
             {drafts.map((draft) =>
               editingDraftId === draft.id ? (
                 <li class="draft-card draft-card--editing" key={draft.id}>
@@ -125,11 +140,20 @@ export function renderDraftsPanel({
                       </label>
                     </div>
                     <div class="draft-edit__actions">
-                      <button class="btn btn--primary btn--small" type="submit" disabled={busy || !editContent.trim()}>
-                        Save draft
-                      </button>
                       <button class="btn btn--small" type="button" disabled={busy} onClick={onCancelEdit}>
                         Cancel
+                      </button>
+                      <button class="btn btn--small" type="submit" disabled={busy || !editContent.trim()}>
+                        Save draft
+                      </button>
+                      <button
+                        class="btn btn--primary btn--small"
+                        type="button"
+                        disabled={busy || !editContent.trim() || !canPublish}
+                        title={!canPublish ? 'Submissions are locked' : undefined}
+                        onClick={() => onSaveAndPublish(draft)}
+                      >
+                        Post changes
                       </button>
                     </div>
                   </form>
@@ -141,21 +165,51 @@ export function renderDraftsPanel({
                     {draft.isAnonymous ? <span class="draft-card__anon">anonymous</span> : null}
                     <span class="draft-card__private">Private</span>
                   </div>
-                  <p class="draft-card__content">{draft.content}</p>
+                  {canEdit ? (
+                    <button
+                      class="draft-card__edit-target"
+                      type="button"
+                      title="Click to edit draft"
+                      aria-label="Edit draft"
+                      onClick={() => onStartEdit(draft)}
+                    >
+                      <span class="draft-card__content">{draft.content}</span>
+                    </button>
+                  ) : (
+                    <p class="draft-card__content">{draft.content}</p>
+                  )}
                   <div class="draft-card__footer">
                     <span class="draft-card__time">Saved {formatDateTime(draft.updatedAt ?? draft.createdAt)}</span>
                     {canEdit ? (
                       <div class="draft-card__actions">
-                        <button class="btn btn--small" type="button" disabled={busy} onClick={() => onStartEdit(draft)}>
-                          Edit
+                        <button
+                          class="icon-btn"
+                          type="button"
+                          title="Edit draft"
+                          aria-label="Edit draft"
+                          disabled={busy}
+                          onClick={() => onStartEdit(draft)}
+                        >
+                          <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 20h9" />
+                            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                          </svg>
                         </button>
                         <button
-                          class="btn btn--small btn--danger"
+                          class="icon-btn icon-btn--danger"
                           type="button"
+                          title="Delete draft"
+                          aria-label="Delete draft"
                           disabled={busy}
                           onClick={() => onDelete(draft)}
                         >
-                          Delete
+                          <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M3 6h18" />
+                            <path d="M8 6V4h8v2" />
+                            <path d="M19 6l-1 14H6L5 6" />
+                            <path d="M10 11v6" />
+                            <path d="M14 11v6" />
+                          </svg>
                         </button>
                         <button
                           class="btn btn--primary btn--small"
@@ -172,8 +226,7 @@ export function renderDraftsPanel({
                 </li>
               ),
             )}
-          </ul>
-        )}
+        </ul>
 
         {!canEdit && drafts.length > 0 ? (
           <p class="drafts-panel__note muted">

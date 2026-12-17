@@ -285,13 +285,41 @@
   border-bottom-color: #e2c98f;
 }
 
+.drafts-panel--empty {
+  background: var(--surface);
+}
+
+.drafts-panel__empty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+}
+
 .drafts-panel__heading {
   display: grid;
   gap: 2px;
 }
 
+.drafts-panel__heading--inline {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .drafts-panel__heading h2 {
   font-size: 18px;
+}
+
+.drafts-panel__heading--inline h2 {
+  font-size: 15px;
+}
+
+.drafts-panel__empty-hint {
+  font-size: 12px;
 }
 
 .drafts-panel__meta {
@@ -382,10 +410,28 @@
 }
 
 .draft-card__content {
+  display: block;
   font-size: 14px;
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.draft-card__edit-target {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.draft-card__edit-target:hover .draft-card__content {
+  color: var(--cobalt-dark);
 }
 
 .draft-card__footer {

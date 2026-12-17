@@ -7,6 +7,7 @@ import type { FeedbackGroup, FeedbackItem } from '../../models/feedback';
 import type { RetrospectiveColumn, RetrospectiveDetail, RetroSession } from '../../models/retrospectives';
 import { ApiError } from '../../services/api';
 import { createAction, deleteAction, updateAction } from '../../services/action-items';
+import { confirmAction } from '../../services/confirm';
 import { createColumn, deleteColumn, reorderColumns, updateColumn } from '../../services/columns';
 import { createDraft, deleteDraft, listDrafts, publishAllDrafts, publishDraft, updateDraft } from '../../services/drafts';
 import { addReaction, addVote, removeReaction, removeVote } from '../../services/engagement';
@@ -382,7 +383,14 @@ export class RetroBoard {
   }
 
   private async removeFeedback(item: FeedbackItem): Promise<void> {
-    if (!this.token || !window.confirm('Delete this feedback item?')) {
+    if (
+      !this.token ||
+      !(await confirmAction({
+        message: 'Delete this feedback item?',
+        confirmLabel: 'Delete',
+        danger: true,
+      }))
+    ) {
       return;
     }
 
@@ -509,7 +517,13 @@ export class RetroBoard {
       return;
     }
 
-    if (!window.confirm(`Delete the tab "${column.title}"?`)) {
+    if (
+      !(await confirmAction({
+        message: `Delete the tab "${column.title}"?`,
+        confirmLabel: 'Delete',
+        danger: true,
+      }))
+    ) {
       return;
     }
 
@@ -869,8 +883,29 @@ export class RetroBoard {
     }, 'Could not update the draft.');
   }
 
+  private async saveAndPublishDraftEdit(draft: FeedbackDraft): Promise<void> {
+    const content = this.editDraftContent.trim();
+    if (!content || !this.editDraftColumnId || !this.token) {
+      return;
+    }
+
+    await this.run(async () => {
+      const updated = await updateDraft(
+        draft.id,
+        { content, columnId: this.editDraftColumnId, isAnonymous: this.editDraftAnonymous },
+        this.token!,
+      );
+      this.drafts = this.drafts.map((entry) => (entry.id === updated.id ? updated : entry));
+      const published = await publishDraft(updated.id, this.token!);
+      this.drafts = this.drafts.filter((entry) => entry.id !== draft.id);
+      this.ownFeedbackIds.add(published.id);
+      this.applyFeedbackUpsert(published);
+      this.cancelEditDraft();
+    }, 'Could not post the draft changes.');
+  }
+
   private async removeDraft(draft: FeedbackDraft): Promise<void> {
-    if (!this.token || !window.confirm('Delete this private draft?')) {
+    if (!this.token) {
       return;
     }
 
@@ -902,7 +937,12 @@ export class RetroBoard {
     }
 
     const count = this.drafts.length;
-    if (!window.confirm(`Post all ${count} drafts to the board? They will become visible to everyone.`)) {
+    if (
+      !(await confirmAction({
+        message: `Post all ${count} drafts to the board? They will become visible to everyone.`,
+        confirmLabel: 'Post all drafts',
+      }))
+    ) {
       return;
     }
 
@@ -963,7 +1003,14 @@ export class RetroBoard {
   }
 
   private async removeGroup(group: FeedbackGroup): Promise<void> {
-    if (!this.token || !window.confirm(`Delete the group "${group.title}"? Its feedback will stay on the board.`)) {
+    if (
+      !this.token ||
+      !(await confirmAction({
+        message: `Delete the group "${group.title}"? Its feedback will stay on the board.`,
+        confirmLabel: 'Delete',
+        danger: true,
+      }))
+    ) {
       return;
     }
 
@@ -1042,7 +1089,14 @@ export class RetroBoard {
   }
 
   private async removeActionItem(action: ActionItem): Promise<void> {
-    if (!this.token || !window.confirm('Delete this action item?')) {
+    if (
+      !this.token ||
+      !(await confirmAction({
+        message: 'Delete this action item?',
+        confirmLabel: 'Delete',
+        danger: true,
+      }))
+    ) {
       return;
     }
 
@@ -1062,7 +1116,14 @@ export class RetroBoard {
       return;
     }
 
-    if (kind === 'complete' && !window.confirm('Complete the retrospective? The board becomes read-only.')) {
+    if (
+      kind === 'complete' &&
+      !(await confirmAction({
+        message: 'Complete the retrospective? The board becomes read-only.',
+        confirmLabel: 'Complete session',
+        danger: true,
+      }))
+    ) {
       return;
     }
 
@@ -1123,7 +1184,14 @@ export class RetroBoard {
   }
 
   private async revokeInvite(): Promise<void> {
-    if (!this.token || !window.confirm('Revoke the current invitation link?')) {
+    if (
+      !this.token ||
+      !(await confirmAction({
+        message: 'Revoke the current invitation link?',
+        confirmLabel: 'Revoke',
+        danger: true,
+      }))
+    ) {
       return;
     }
 
@@ -1271,6 +1339,9 @@ export class RetroBoard {
               onEditAnonymousChange: (checked) => (this.editDraftAnonymous = checked),
               onSave: (draft) => {
                 void this.saveDraftEdit(draft);
+              },
+              onSaveAndPublish: (draft) => {
+                void this.saveAndPublishDraftEdit(draft);
               },
               onDelete: (draft) => {
                 void this.removeDraft(draft);

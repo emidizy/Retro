@@ -11,6 +11,7 @@ import {
   updateWorkspacePlan,
 } from '../../services/workspaces';
 import { navigate } from '../../services/router';
+import { confirmAction } from '../../services/confirm';
 import { describeError } from '../../utils/format';
 import { renderMembersPanel } from './parts/members-panel';
 import { renderTeamsPanel } from './parts/teams-panel';
@@ -152,7 +153,14 @@ export class RetroDashboard {
   }
 
   private async removeMember(member: WorkspaceMember): Promise<void> {
-    if (!this.selectedWorkspaceId || !window.confirm(`Remove ${member.displayName} from this workspace?`)) {
+    if (
+      !this.selectedWorkspaceId ||
+      !(await confirmAction({
+        message: `Remove ${member.displayName} from this workspace?`,
+        confirmLabel: 'Remove',
+        danger: true,
+      }))
+    ) {
       return;
     }
 
