@@ -128,4 +128,87 @@ public class DraftsIntegrationTests
         Assert.That(completedCreate.Status, Is.EqualTo(HttpStatusCode.Conflict));
         Assert.That(completedPublish.Status, Is.EqualTo(HttpStatusCode.Conflict));
     }
+
+    [Test]
+    public async Task PublishAllDrafts_PublishesOnlyTheCallersDrafts()
+    {
+        // Arrange
+        using var api = new TestApi();
+        var facilitator = await api.SignInAsync("drafts-all-fac@test.local", "Facilitator");
+        var workspace = await api.GetFirstWorkspaceAsync(facilitator.Token);
+        var team = await api.CreateTeamAsync(facilitator.Token, workspace.Id, "Drafts All Team");
+        var retrospective = await api.CreateRetrospectiveAsync(facilitator.Token, team.Id, "Drafts All Retro");
+        var facilitatorJoin = await api.JoinFacilitatorAsync(facilitator.Token, retrospective.Id);
+        var detail = await api.SendAsync<RetrospectiveDetailDto>(
+            HttpMethod.Get,
+            $"/api/retrospectives/{retrospective.Id}",
+            null,
+            facilitatorJoin.Token);
+        var columns = detail.Body!.Data!.Columns;
+        var start = await api.SendAsync<RetrospectiveDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{retrospective.Id}/start",
+            null,
+            facilitatorJoin.Token);
+        Assert.That(start.Status, Is.EqualTo(HttpStatusCode.OK));
+        var invitation = await api.SendAsync<InvitationResponse>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{retrospective.Id}/invitation",
+            null,
+            facilitatorJoin.Token);
+        var guestJoin = await api.SendAsync<JoinRetrospectiveResponse>(
+            HttpMethod.Post,
+            $"/api/invitations/{invitation.Body!.Data!.Token}/join",
+            new JoinRetrospectiveRequest { IsAnonymous = false },
+            null);
+        var guest = guestJoin.Body!.Data!;
+        var guestFirst = await api.SendAsync<FeedbackDraftDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{retrospective.Id}/drafts",
+            new CreateDraftRequest { Content = "Guest first", ColumnId = columns[0].Id },
+            guest.Token);
+        var guestSecond = await api.SendAsync<FeedbackDraftDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{retrospective.Id}/drafts",
+            new CreateDraftRequest { Content = "Guest second", ColumnId = columns[1].Id },
+            guest.Token);
+        var facilitatorDraft = await api.SendAsync<FeedbackDraftDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{retrospective.Id}/drafts",
+            new CreateDraftRequest { Content = "Facilitator private", ColumnId = columns[0].Id },
+            facilitatorJoin.Token);
+
+        // Act
+        var publishAll = await api.SendAsync<List<FeedbackDto>>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{retrospective.Id}/drafts/publish-all",
+            null,
+            guest.Token);
+        var guestDrafts = await api.SendAsync<List<FeedbackDraftDto>>(
+            HttpMethod.Get,
+            $"/api/retrospectives/{retrospective.Id}/drafts",
+            null,
+            guest.Token);
+        var facilitatorDrafts = await api.SendAsync<List<FeedbackDraftDto>>(
+            HttpMethod.Get,
+            $"/api/retrospectives/{retrospective.Id}/drafts",
+            null,
+            facilitatorJoin.Token);
+        var sharedFeedback = await api.SendAsync<List<FeedbackDto>>(
+            HttpMethod.Get,
+            $"/api/retrospectives/{retrospective.Id}/feedback",
+            null,
+            facilitatorJoin.Token);
+
+        // Assert
+        Assert.That(guestFirst.Status, Is.EqualTo(HttpStatusCode.Created));
+        Assert.That(guestSecond.Status, Is.EqualTo(HttpStatusCode.Created));
+        Assert.That(facilitatorDraft.Status, Is.EqualTo(HttpStatusCode.Created));
+        Assert.That(publishAll.Status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(publishAll.Body!.Data!.Select(f => f.Content), Is.EqualTo(new[] { "Guest first", "Guest second" }));
+        Assert.That(guestDrafts.Body!.Data!, Is.Empty);
+        Assert.That(facilitatorDrafts.Body!.Data!.Select(d => d.Id), Is.EqualTo(new[] { facilitatorDraft.Body!.Data!.Id }));
+        Assert.That(sharedFeedback.Status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(sharedFeedback.Body!.Data!.Select(f => f.Content), Is.EqualTo(new[] { "Guest first", "Guest second" }));
+    }
 }

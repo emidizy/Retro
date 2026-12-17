@@ -247,6 +247,138 @@ public class DraftServiceTests
     }
 
     [Test]
+    public async Task PublishAll_PublishesOnlyCallersDraftsAtomicallyAndBroadcasts()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
+        var facilitatorDraft = await TestData.AddDraftAsync(database, seeded, seeded.FacilitatorParticipant, "Facilitator draft");
+        var firstDraft = await TestData.AddDraftAsync(database, seeded, guest, "First draft", seeded.Columns[0].Id);
+        var secondDraft = await TestData.AddDraftAsync(
+            database,
+            seeded,
+            guest,
+            "Second draft",
+            seeded.Columns[1].Id,
+            isAnonymous: true);
+        var notifier = new RecordingNotifier();
+        var service = CreateService(database, notifier);
+
+        // Act
+        var result = await service.PublishAllAsync(TestData.AsParticipant(seeded, guest), seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data!.Select(f => f.Content), Is.EqualTo(new[] { "First draft", "Second draft" }));
+        Assert.That(result.Data!.Select(f => f.ColumnId), Is.EqualTo(new[] { seeded.Columns[0].Id, seeded.Columns[1].Id }));
+        Assert.That(result.Data![1].IsAnonymous, Is.True);
+        Assert.That(result.Data![1].AuthorDisplayName, Is.EqualTo("Anonymous"));
+        Assert.That(await database.Context.FeedbackDrafts.AnyAsync(d => d.Id == firstDraft.Id), Is.False);
+        Assert.That(await database.Context.FeedbackDrafts.AnyAsync(d => d.Id == secondDraft.Id), Is.False);
+        Assert.That(await database.Context.FeedbackDrafts.AnyAsync(d => d.Id == facilitatorDraft.Id), Is.True);
+        Assert.That(
+            await database.Context.FeedbackItems.CountAsync(f => f.RetrospectiveId == seeded.Retrospective.Id),
+            Is.EqualTo(2));
+        var events = notifier.Events.Where(e => e.EventType == "FeedbackCreated").ToList();
+        Assert.That(events, Has.Count.EqualTo(2));
+        Assert.That(events.Select(e => ((FeedbackDto)e.Payload).Content), Is.EqualTo(new[] { "First draft", "Second draft" }));
+    }
+
+    [Test]
+    public async Task PublishAll_IsAllOrNothingOnDuplicateContent()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
+        await TestData.AddFeedbackAsync(database, seeded, guest, "Already posted", seeded.Columns[0].Id);
+        var freshDraft = await TestData.AddDraftAsync(database, seeded, guest, "Fresh idea");
+        var duplicateDraft = await TestData.AddDraftAsync(database, seeded, guest, "  already posted  ");
+        var notifier = new RecordingNotifier();
+        var service = CreateService(database, notifier);
+
+        // Act
+        var result = await service.PublishAllAsync(TestData.AsParticipant(seeded, guest), seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.False);
+        Assert.That(result.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(await database.Context.FeedbackDrafts.AnyAsync(d => d.Id == freshDraft.Id), Is.True);
+        Assert.That(await database.Context.FeedbackDrafts.AnyAsync(d => d.Id == duplicateDraft.Id), Is.True);
+        Assert.That(
+            await database.Context.FeedbackItems.CountAsync(f => f.RetrospectiveId == seeded.Retrospective.Id),
+            Is.EqualTo(1));
+        Assert.That(notifier.Events, Is.Empty);
+    }
+
+    [Test]
+    public async Task PublishAll_RejectsDuplicateContentAcrossDrafts()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
+        var first = await TestData.AddDraftAsync(database, seeded, guest, "Same idea");
+        var second = await TestData.AddDraftAsync(database, seeded, guest, " same idea ");
+        var notifier = new RecordingNotifier();
+        var service = CreateService(database, notifier);
+
+        // Act
+        var result = await service.PublishAllAsync(TestData.AsParticipant(seeded, guest), seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.False);
+        Assert.That(result.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(result.Message, Does.Contain("same content"));
+        Assert.That(await database.Context.FeedbackDrafts.CountAsync(), Is.EqualTo(2));
+        Assert.That(await database.Context.FeedbackItems.CountAsync(), Is.EqualTo(0));
+        Assert.That(notifier.Events, Is.Empty);
+        Assert.That(await database.Context.FeedbackDrafts.AnyAsync(d => d.Id == first.Id), Is.True);
+        Assert.That(await database.Context.FeedbackDrafts.AnyAsync(d => d.Id == second.Id), Is.True);
+    }
+
+    [Test]
+    public async Task PublishAll_RequiresParticipantActiveStageAndUnlockedFeedback()
+    {
+        // Arrange
+        using var draftDatabase = new TestDatabase();
+        var draftSeeded = await TestData.CreateRetroAsync(draftDatabase, RetrospectiveStatus.Draft);
+        await TestData.AddDraftAsync(draftDatabase, draftSeeded, draftSeeded.FacilitatorParticipant, "Early draft");
+        var draftService = CreateService(draftDatabase, new RecordingNotifier());
+
+        using var lockedDatabase = new TestDatabase();
+        var lockedSeeded = await TestData.CreateRetroAsync(lockedDatabase, RetrospectiveStatus.Collecting);
+        lockedSeeded.Retrospective.SetFeedbackLocked(true);
+        await lockedDatabase.Context.SaveChangesAsync();
+        var lockedDraft = await TestData.AddDraftAsync(
+            lockedDatabase,
+            lockedSeeded,
+            lockedSeeded.FacilitatorParticipant,
+            "Locked draft");
+        var outsider = await TestData.AddUserAsync(lockedDatabase, "outsider@test.local", "Outsider");
+        var lockedService = CreateService(lockedDatabase, new RecordingNotifier());
+
+        // Act
+        var draftStage = await draftService.PublishAllAsync(
+            TestData.AsParticipant(draftSeeded, draftSeeded.FacilitatorParticipant),
+            draftSeeded.Retrospective.Id);
+        var denied = await lockedService.PublishAllAsync(
+            new CallerContext(outsider.Id, null, null),
+            lockedSeeded.Retrospective.Id);
+        var locked = await lockedService.PublishAllAsync(
+            TestData.AsParticipant(lockedSeeded, lockedSeeded.FacilitatorParticipant),
+            lockedSeeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(draftStage.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(denied.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(locked.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(locked.Message, Does.Contain("locked"));
+        Assert.That(await lockedDatabase.Context.FeedbackDrafts.AnyAsync(d => d.Id == lockedDraft.Id), Is.True);
+    }
+
+    [Test]
     public async Task CompletedRetrospective_LeavesDraftsReadableButReadOnly()
     {
         // Arrange
@@ -268,6 +400,7 @@ public class DraftServiceTests
             new UpdateDraftRequest { Content = "Late edit", ColumnId = seeded.Columns[0].Id });
         var deleted = await service.DeleteAsync(caller, draft.Id);
         var published = await service.PublishAsync(caller, draft.Id);
+        var publishedAll = await service.PublishAllAsync(caller, seeded.Retrospective.Id);
 
         // Assert
         Assert.That(listed.IsSuccess, Is.True);
@@ -276,6 +409,7 @@ public class DraftServiceTests
         Assert.That(updated.Error, Is.EqualTo(ResultError.Conflict));
         Assert.That(deleted.Error, Is.EqualTo(ResultError.Conflict));
         Assert.That(published.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(publishedAll.Error, Is.EqualTo(ResultError.Conflict));
         Assert.That(await database.Context.FeedbackDrafts.AnyAsync(d => d.Id == draft.Id), Is.True);
     }
 
