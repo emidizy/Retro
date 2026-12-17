@@ -19,7 +19,7 @@ public class JwtTokenServiceTests
         var userId = Guid.NewGuid();
 
         // Act
-        var token = service.CreateUserToken(userId, "user@test.local", "Test User");
+        var token = service.CreateUserToken(userId);
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(token);
 
         // Assert
@@ -27,8 +27,8 @@ public class JwtTokenServiceTests
         Assert.That(jwt.Audiences, Contains.Item("retro-api"));
         Assert.That(jwt.Claims.Single(c => c.Type == JwtRegisteredClaimNames.Sub).Value, Is.EqualTo(userId.ToString()));
         Assert.That(jwt.Claims.Single(c => c.Type == ClaimTypes.NameIdentifier).Value, Is.EqualTo(userId.ToString()));
-        Assert.That(jwt.Claims.Single(c => c.Type == JwtRegisteredClaimNames.Email).Value, Is.EqualTo("user@test.local"));
-        Assert.That(jwt.Claims.Single(c => c.Type == ClaimTypes.Name).Value, Is.EqualTo("Test User"));
+        Assert.That(jwt.Claims.Any(c => c.Type == JwtRegisteredClaimNames.Email), Is.False);
+        Assert.That(jwt.Claims.Any(c => c.Type == ClaimTypes.Name), Is.False);
         Assert.That(jwt.ValidTo, Is.GreaterThan(DateTime.UtcNow));
     }
 
@@ -67,7 +67,7 @@ public class JwtTokenServiceTests
         }));
 
         // Act
-        Action act = () => service.CreateUserToken(Guid.NewGuid(), "user@test.local", "Test User");
+        Action act = () => service.CreateUserToken(Guid.NewGuid());
 
         // Assert
         Assert.That(act, Throws.InvalidOperationException);

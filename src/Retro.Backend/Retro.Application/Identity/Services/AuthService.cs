@@ -65,7 +65,7 @@ public sealed class AuthService(
         metrics.AuthSignedIn(GoogleProvider, isNewUser);
         logger.LogInformation("User {UserId} signed in with {Provider} (new user: {IsNewUser})", user.Id, GoogleProvider, isNewUser);
 
-        var token = jwtTokenService.CreateUserToken(user.Id, user.Email, user.DisplayName);
+        var token = jwtTokenService.CreateUserToken(user.Id);
         return Result<AuthResponse>.Success(new AuthResponse
         {
             Token = token,
@@ -96,7 +96,7 @@ public sealed class AuthService(
         metrics.AuthSignedIn("Dev", isNewUser);
         logger.LogInformation("User {UserId} signed in with {Provider} (new user: {IsNewUser})", user.Id, "Dev", isNewUser);
 
-        var token = jwtTokenService.CreateUserToken(user.Id, user.Email, user.DisplayName);
+        var token = jwtTokenService.CreateUserToken(user.Id);
         return Result<AuthResponse>.Success(new AuthResponse
         {
             Token = token,

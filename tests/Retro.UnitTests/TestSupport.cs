@@ -171,7 +171,7 @@ public sealed class NoopRetroMetrics : IRetroMetrics
 
 public sealed class StubJwtTokenService : IJwtTokenService
 {
-    public string CreateUserToken(Guid userId, string email, string displayName) => $"user-token:{userId}";
+    public string CreateUserToken(Guid userId) => $"user-token:{userId}";
 
     public string CreateParticipantToken(Guid participantId, Guid retrospectiveId, Guid? userId) => $"participant-token:{participantId}";
 }

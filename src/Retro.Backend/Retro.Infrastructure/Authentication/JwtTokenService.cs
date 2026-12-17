@@ -12,15 +12,13 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
 {
     private readonly JwtOptions _options = options.Value;
 
-    public string CreateUserToken(Guid userId, string email, string displayName)
+    public string CreateUserToken(Guid userId)
     {
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new(JwtRegisteredClaimNames.Sub, userId.ToString()),
-            new(ClaimTypes.NameIdentifier, userId.ToString()),
-            new(JwtRegisteredClaimNames.Email, email),
-            new(ClaimTypes.Name, displayName)
+            new(ClaimTypes.NameIdentifier, userId.ToString())
         };
 
         return WriteToken(claims);
