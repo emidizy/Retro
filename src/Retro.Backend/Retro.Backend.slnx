@@ -1,3 +1,10 @@
 <Solution>
-  <Project Path="Retro.WebApi/Retro.WebApi.csproj" />
+  <Folder Name="/Tests/">
+    <Project Path="../../tests/Retro.UnitTests/Retro.UnitTests.csproj" Id="5a4f1e01-0d6c-4c57-9a5d-6f2f0f1c1a01" />
+    <Project Path="../../tests/Retro.IntegrationTests/Retro.IntegrationTests.csproj" Id="5a4f1e01-0d6c-4c57-9a5d-6f2f0f1c1a02" />
+  </Folder>
+  <Project Path="Retro.Domain/Retro.Domain.csproj" Id="5a4f1e01-0d6c-4c57-9a5d-6f2f0f1c1a03" />
+  <Project Path="Retro.Application/Retro.Application.csproj" Id="5a4f1e01-0d6c-4c57-9a5d-6f2f0f1c1a04" />
+  <Project Path="Retro.Infrastructure/Retro.Infrastructure.csproj" Id="5a4f1e01-0d6c-4c57-9a5d-6f2f0f1c1a05" />
+  <Project Path="Retro.WebApi/Retro.WebApi.csproj" Id="5a4f1e01-0d6c-4c57-9a5d-6f2f0f1c1a06" />
 </Solution>

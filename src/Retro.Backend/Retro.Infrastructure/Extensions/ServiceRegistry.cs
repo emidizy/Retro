@@ -1,0 +1,29 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Retro.Application.Common;
+using Retro.Infrastructure.Authentication;
+using Retro.Infrastructure.Persistence;
+
+namespace Retro.Infrastructure.Extensions;
+
+public static class ServiceRegistry
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.Configure<JwtOptions>(configuration.GetSection(JwtOptions.SectionName));
+        services.Configure<GoogleAuthOptions>(configuration.GetSection(GoogleAuthOptions.SectionName));
+
+        var connectionString = configuration.GetConnectionString("DefaultConnection")
+            ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured.");
+
+        services.AddDbContext<RetroDbContext>(options =>
+            options.UseNpgsql(
+                connectionString,
+                npgsql => npgsql.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+        services.AddScoped<IRetroDbContext>(provider => provider.GetRequiredService<RetroDbContext>());
+        services.AddScoped<IGoogleTokenValidator, GoogleTokenValidator>();
+        services.AddScoped<IJwtTokenService, JwtTokenService>();
+        return services;
+    }
+}

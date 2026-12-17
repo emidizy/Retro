@@ -13,6 +13,9 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["Retro.WebApi/Retro.WebApi.csproj", "Retro.WebApi/"]
+COPY ["Retro.Domain/Retro.Domain.csproj", "Retro.Domain/"]
+COPY ["Retro.Application/Retro.Application.csproj", "Retro.Application/"]
+COPY ["Retro.Infrastructure/Retro.Infrastructure.csproj", "Retro.Infrastructure/"]
 RUN dotnet restore "./Retro.WebApi/Retro.WebApi.csproj"
 COPY . .
 WORKDIR "/src/Retro.WebApi"

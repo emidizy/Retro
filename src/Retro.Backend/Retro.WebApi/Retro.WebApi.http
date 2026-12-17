@@ -1,6 +1,21 @@
-@Retro.WebApi_HostAddress = http://localhost:5152
+@Retro_HostAddress = http://localhost:5152
 
-GET {{Retro.WebApi_HostAddress}}/weatherforecast/
+GET {{Retro_HostAddress}}/health
+Accept: text/plain
+
+###
+
+GET {{Retro_HostAddress}}/api/auth/config
 Accept: application/json
+
+###
+
+POST {{Retro_HostAddress}}/api/auth/dev
+Content-Type: application/json
+
+{
+  "email": "you@example.com",
+  "displayName": "Your Name"
+}
 
 ###

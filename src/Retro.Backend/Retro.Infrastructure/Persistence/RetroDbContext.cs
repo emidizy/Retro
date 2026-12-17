@@ -1,0 +1,36 @@
+using Microsoft.EntityFrameworkCore;
+using Retro.Application.Common;
+using Retro.Domain.Entities;
+
+namespace Retro.Infrastructure.Persistence;
+
+public sealed class RetroDbContext(DbContextOptions<RetroDbContext> options) : DbContext(options), IRetroDbContext
+{
+    public DbSet<User> Users => Set<User>();
+
+    public DbSet<Workspace> Workspaces => Set<Workspace>();
+
+    public DbSet<WorkspaceMember> WorkspaceMembers => Set<WorkspaceMember>();
+
+    public DbSet<Team> Teams => Set<Team>();
+
+    public DbSet<Retrospective> Retrospectives => Set<Retrospective>();
+
+    public DbSet<RetrospectiveParticipant> Participants => Set<RetrospectiveParticipant>();
+
+    public DbSet<FeedbackItem> FeedbackItems => Set<FeedbackItem>();
+
+    public DbSet<FeedbackGroup> FeedbackGroups => Set<FeedbackGroup>();
+
+    public DbSet<Reaction> Reactions => Set<Reaction>();
+
+    public DbSet<Vote> Votes => Set<Vote>();
+
+    public DbSet<ActionItem> ActionItems => Set<ActionItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(RetroDbContext).Assembly);
+        base.OnModelCreating(modelBuilder);
+    }
+}
