@@ -5,6 +5,8 @@ namespace Retro.Application.Retrospectives.Dtos;
 
 public sealed class RetrospectiveDetailDto : RetrospectiveDto
 {
+    public IReadOnlyList<RetrospectiveColumnDto> Columns { get; init; } = [];
+
     public IReadOnlyList<ParticipantDto> Participants { get; init; } = [];
 
     public IReadOnlyList<FeedbackDto> Feedback { get; init; } = [];

@@ -110,20 +110,34 @@ public sealed class RetrospectiveParticipantConfiguration : IEntityTypeConfigura
     }
 }
 
+public sealed class RetrospectiveColumnConfiguration : IEntityTypeConfiguration<RetrospectiveColumn>
+{
+    public void Configure(EntityTypeBuilder<RetrospectiveColumn> builder)
+    {
+        builder.ToTable("RetrospectiveColumns");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Title).HasMaxLength(60).IsRequired();
+        builder.Property(x => x.Position).IsRequired();
+        builder.HasOne(x => x.Retrospective).WithMany(r => r.Columns).HasForeignKey(x => x.RetrospectiveId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(x => new { x.RetrospectiveId, x.Position });
+    }
+}
+
 public sealed class FeedbackItemConfiguration : IEntityTypeConfiguration<FeedbackItem>
 {
     public void Configure(EntityTypeBuilder<FeedbackItem> builder)
     {
-        builder.ToTable("FeedbackItems", table =>
-            table.HasCheckConstraint("CK_FeedbackItems_Category", "\"Category\" IN ('WentWell','DidNotGoWell','Improvement','Start','Stop','Continue','Liked','Learned','Lacked','LongedFor')"));
+        builder.ToTable("FeedbackItems");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Content).HasMaxLength(2000).IsRequired();
-        builder.Property(x => x.Category).HasConversion<string>().HasMaxLength(30).IsRequired();
+        builder.Property(x => x.ColumnId).IsRequired();
         builder.Property(x => x.IsAnonymous).IsRequired();
         builder.HasOne(x => x.Retrospective).WithMany(r => r.FeedbackItems).HasForeignKey(x => x.RetrospectiveId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.Participant).WithMany().HasForeignKey(x => x.ParticipantId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Column).WithMany(c => c.FeedbackItems).HasForeignKey(x => x.ColumnId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.Group).WithMany(g => g.FeedbackItems).HasForeignKey(x => x.GroupId).OnDelete(DeleteBehavior.SetNull);
         builder.HasIndex(x => x.RetrospectiveId);
+        builder.HasIndex(x => x.ColumnId);
         builder.HasIndex(x => x.GroupId);
     }
 }

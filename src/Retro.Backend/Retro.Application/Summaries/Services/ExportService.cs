@@ -7,7 +7,6 @@ using Retro.Application.Retrospectives.Interfaces;
 using Retro.Application.Summaries.Dtos;
 using Retro.Application.Summaries.Interfaces;
 using Retro.Application.Workspaces.Interfaces;
-using Retro.Domain.Feedback.Enums;
 
 namespace Retro.Application.Summaries.Services;
 
@@ -95,7 +94,7 @@ public sealed class ExportService(
 
         foreach (var category in summary.Categories)
         {
-            AppendFeedbackSection(builder, CategoryHeading(category.Category), category.Items);
+            AppendFeedbackSection(builder, category.Title, category.Items);
         }
 
         builder.AppendLine("## Discussion Highlights");
@@ -204,26 +203,24 @@ public sealed class ExportService(
         var builder = new StringBuilder();
         builder.AppendLine("RecordType,Id,Content,Category,Group,VoteCount,ReactionCount,Author,ActionItem,Owner,DueDate,Status");
 
-        var allFeedback = summary.Categories
-            .SelectMany(category => category.Items)
-            .GroupBy(f => f.Id)
-            .Select(g => g.First());
-
-        foreach (var item in allFeedback)
+        foreach (var category in summary.Categories)
         {
-            AppendCsvRow(builder,
-                "Feedback",
-                item.Id.ToString(),
-                item.Content,
-                item.Category.ToString(),
+            foreach (var item in category.Items)
+            {
+                AppendCsvRow(builder,
+                    "Feedback",
+                    item.Id.ToString(),
+                    item.Content,
+                    category.Title,
                 item.GroupTitle ?? string.Empty,
-                item.VoteCount.ToString(CultureInfo.InvariantCulture),
-                item.ReactionCount.ToString(CultureInfo.InvariantCulture),
-                item.AuthorDisplayName,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty);
+                    item.VoteCount.ToString(CultureInfo.InvariantCulture),
+                    item.ReactionCount.ToString(CultureInfo.InvariantCulture),
+                    item.AuthorDisplayName,
+                    string.Empty,
+                    string.Empty,
+                    string.Empty,
+                    string.Empty);
+            }
         }
 
         foreach (var action in summary.ActionItems)
@@ -245,22 +242,6 @@ public sealed class ExportService(
 
         return builder.ToString();
     }
-
-    private static string CategoryHeading(FeedbackCategory category)
-        => category switch
-        {
-            FeedbackCategory.WentWell => "What Went Well",
-            FeedbackCategory.DidNotGoWell => "Challenges",
-            FeedbackCategory.Improvement => "Improvement Opportunities",
-            FeedbackCategory.Start => "Start",
-            FeedbackCategory.Stop => "Stop",
-            FeedbackCategory.Continue => "Continue",
-            FeedbackCategory.Liked => "Liked",
-            FeedbackCategory.Learned => "Learned",
-            FeedbackCategory.Lacked => "Lacked",
-            FeedbackCategory.LongedFor => "Longed For",
-            _ => category.ToString()
-        };
 
     private static void AppendCsvRow(StringBuilder builder, params string[] values)
     {

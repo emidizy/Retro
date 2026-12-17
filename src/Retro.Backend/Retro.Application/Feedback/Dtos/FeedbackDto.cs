@@ -1,5 +1,4 @@
 using Retro.Application.Engagement.Dtos;
-using Retro.Domain.Feedback.Enums;
 
 namespace Retro.Application.Feedback.Dtos;
 
@@ -11,7 +10,7 @@ public sealed class FeedbackDto
 
     public required string Content { get; init; }
 
-    public FeedbackCategory Category { get; init; }
+    public Guid ColumnId { get; init; }
 
     public Guid? GroupId { get; init; }
 

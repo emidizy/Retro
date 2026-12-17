@@ -1,5 +1,3 @@
-using Retro.Domain.Feedback.Enums;
-
 namespace Retro.Application.Summaries.Dtos;
 
 public sealed class FeedbackSummaryDto
@@ -8,7 +6,7 @@ public sealed class FeedbackSummaryDto
 
     public required string Content { get; init; }
 
-    public FeedbackCategory Category { get; init; }
+    public Guid ColumnId { get; init; }
 
     public string? GroupTitle { get; init; }
 

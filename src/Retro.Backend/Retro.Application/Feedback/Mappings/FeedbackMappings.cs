@@ -25,7 +25,7 @@ public static class FeedbackMappings
             Id = item.Id,
             RetrospectiveId = item.RetrospectiveId,
             Content = item.Content,
-            Category = item.Category,
+            ColumnId = item.ColumnId,
             GroupId = item.GroupId,
             IsAnonymous = item.IsAnonymous,
             AuthorDisplayName = anonymous ? "Anonymous" : item.Participant?.DisplayName ?? "Unknown",

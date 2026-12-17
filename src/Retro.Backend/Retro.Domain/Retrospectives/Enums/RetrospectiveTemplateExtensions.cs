@@ -1,40 +1,35 @@
-using Retro.Domain.Feedback.Enums;
-
 namespace Retro.Domain.Retrospectives.Enums;
 
 public static class RetrospectiveTemplateExtensions
 {
-    private static readonly FeedbackCategory[] ClassicCategories =
+    private static readonly string[] ClassicColumns =
     [
-        FeedbackCategory.WentWell,
-        FeedbackCategory.DidNotGoWell,
-        FeedbackCategory.Improvement
+        "What went well",
+        "What didn't go well",
+        "Ideas for improvement"
     ];
 
-    private static readonly FeedbackCategory[] StartStopContinueCategories =
+    private static readonly string[] StartStopContinueColumns =
     [
-        FeedbackCategory.Start,
-        FeedbackCategory.Stop,
-        FeedbackCategory.Continue
+        "Start",
+        "Stop",
+        "Continue"
     ];
 
-    private static readonly FeedbackCategory[] FourLsCategories =
+    private static readonly string[] FourLsColumns =
     [
-        FeedbackCategory.Liked,
-        FeedbackCategory.Learned,
-        FeedbackCategory.Lacked,
-        FeedbackCategory.LongedFor
+        "Liked",
+        "Learned",
+        "Lacked",
+        "Longed for"
     ];
 
-    public static IReadOnlyList<FeedbackCategory> GetFeedbackCategories(this RetrospectiveTemplate template)
+    public static IReadOnlyList<string> GetDefaultColumnTitles(this RetrospectiveTemplate template)
         => template switch
         {
-            RetrospectiveTemplate.Classic => ClassicCategories,
-            RetrospectiveTemplate.StartStopContinue => StartStopContinueCategories,
-            RetrospectiveTemplate.FourLs => FourLsCategories,
-            _ => ClassicCategories
+            RetrospectiveTemplate.Classic => ClassicColumns,
+            RetrospectiveTemplate.StartStopContinue => StartStopContinueColumns,
+            RetrospectiveTemplate.FourLs => FourLsColumns,
+            _ => ClassicColumns
         };
-
-    public static bool SupportsCategory(this RetrospectiveTemplate template, FeedbackCategory category)
-        => template.GetFeedbackCategories().Contains(category);
 }

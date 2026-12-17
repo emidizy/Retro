@@ -1,4 +1,5 @@
 using Retro.Domain.Retrospectives.Enums;
+using Retro.Domain.Workspaces.Enums;
 
 namespace Retro.Application.Retrospectives.Dtos;
 
@@ -13,6 +14,8 @@ public class RetrospectiveDto
     public Guid WorkspaceId { get; init; }
 
     public required string WorkspaceName { get; init; }
+
+    public WorkspacePlan WorkspacePlan { get; init; }
 
     public required string Title { get; init; }
 

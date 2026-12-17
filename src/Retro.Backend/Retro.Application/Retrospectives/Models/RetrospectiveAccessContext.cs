@@ -8,7 +8,6 @@ public sealed record RetrospectiveAccessContext(
     Guid WorkspaceId,
     Guid CreatedByUserId,
     RetrospectiveStatus Status,
-    RetrospectiveTemplate TemplateType,
     bool IsFeedbackLocked,
     int VotesPerParticipant,
     Guid? ParticipantId,

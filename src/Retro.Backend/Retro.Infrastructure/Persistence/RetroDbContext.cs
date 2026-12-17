@@ -24,6 +24,8 @@ public sealed class RetroDbContext(DbContextOptions<RetroDbContext> options) : D
 
     public DbSet<RetrospectiveParticipant> Participants => Set<RetrospectiveParticipant>();
 
+    public DbSet<RetrospectiveColumn> RetrospectiveColumns => Set<RetrospectiveColumn>();
+
     public DbSet<FeedbackItem> FeedbackItems => Set<FeedbackItem>();
 
     public DbSet<FeedbackGroup> FeedbackGroups => Set<FeedbackGroup>();

@@ -1,6 +1,5 @@
 using Retro.Domain.Common;
 using Retro.Domain.Engagement.Entities;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Entities;
 
 namespace Retro.Domain.Feedback.Entities;
@@ -11,12 +10,12 @@ public sealed class FeedbackItem : BaseEntity
     {
     }
 
-    public FeedbackItem(Guid retrospectiveId, Guid participantId, string content, FeedbackCategory category, bool isAnonymous)
+    public FeedbackItem(Guid retrospectiveId, Guid participantId, string content, Guid columnId, bool isAnonymous)
     {
         RetrospectiveId = retrospectiveId;
         ParticipantId = participantId;
         Content = content.Trim();
-        Category = category;
+        ColumnId = columnId;
         IsAnonymous = isAnonymous;
     }
 
@@ -26,7 +25,7 @@ public sealed class FeedbackItem : BaseEntity
 
     public string Content { get; private set; } = null!;
 
-    public FeedbackCategory Category { get; private set; }
+    public Guid ColumnId { get; private set; }
 
     public Guid? GroupId { get; private set; }
 
@@ -35,6 +34,8 @@ public sealed class FeedbackItem : BaseEntity
     public Retrospective Retrospective { get; private set; } = null!;
 
     public RetrospectiveParticipant Participant { get; private set; } = null!;
+
+    public RetrospectiveColumn Column { get; private set; } = null!;
 
     public FeedbackGroup? Group { get; private set; }
 
@@ -49,9 +50,9 @@ public sealed class FeedbackItem : BaseEntity
         Touch();
     }
 
-    public void MoveToCategory(FeedbackCategory category)
+    public void MoveToColumn(Guid columnId)
     {
-        Category = category;
+        ColumnId = columnId;
         Touch();
     }
 

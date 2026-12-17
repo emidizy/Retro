@@ -1,10 +1,8 @@
-using Retro.Domain.Feedback.Enums;
-
 namespace Retro.Application.Feedback.Dtos;
 
 public sealed class MoveFeedbackRequest
 {
-    public FeedbackCategory? Category { get; init; }
+    public Guid? ColumnId { get; init; }
 
     public Guid? GroupId { get; init; }
 

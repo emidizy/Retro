@@ -53,6 +53,8 @@ public sealed class Retrospective : BaseEntity
 
     public ICollection<RetrospectiveParticipant> Participants { get; private set; } = new List<RetrospectiveParticipant>();
 
+    public ICollection<RetrospectiveColumn> Columns { get; private set; } = new List<RetrospectiveColumn>();
+
     public ICollection<FeedbackItem> FeedbackItems { get; private set; } = new List<FeedbackItem>();
 
     public ICollection<FeedbackGroup> FeedbackGroups { get; private set; } = new List<FeedbackGroup>();

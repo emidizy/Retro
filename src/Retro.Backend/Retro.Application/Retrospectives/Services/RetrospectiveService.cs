@@ -18,6 +18,7 @@ using Retro.Domain.Retrospectives.Entities;
 using Retro.Domain.Retrospectives.Enums;
 using Retro.Domain.Teams.Entities;
 using Retro.Domain.Workspaces.Entities;
+using Retro.Domain.Workspaces.Enums;
 
 namespace Retro.Application.Retrospectives.Services;
 
@@ -121,6 +122,11 @@ public sealed class RetrospectiveService(
         var creator = await db.Users.AsNoTracking().SingleAsync(u => u.Id == userId, cancellationToken);
         var retrospective = new Retrospective(teamId, request.Title, request.TemplateType, userId);
         await db.Retrospectives.AddAsync(retrospective, cancellationToken);
+        var columns = request.TemplateType
+            .GetDefaultColumnTitles()
+            .Select((title, index) => new RetrospectiveColumn(retrospective.Id, title, index))
+            .ToList();
+        await db.RetrospectiveColumns.AddRangeAsync(columns, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         metrics.RetrospectiveCreated();
 
@@ -145,6 +151,11 @@ public sealed class RetrospectiveService(
             .ThenInclude(t => t.Workspace)
             .Include(r => r.CreatedBy)
             .SingleAsync(r => r.Id == retrospectiveId, cancellationToken);
+        var columns = await db.RetrospectiveColumns
+            .AsNoTracking()
+            .Where(c => c.RetrospectiveId == retrospectiveId)
+            .OrderBy(c => c.Position)
+            .ToListAsync(cancellationToken);
         var participants = await db.Participants
             .AsNoTracking()
             .Where(p => p.RetrospectiveId == retrospectiveId)
@@ -184,6 +195,7 @@ public sealed class RetrospectiveService(
             TeamName = retrospective.Team.Name,
             WorkspaceId = retrospective.Team.WorkspaceId,
             WorkspaceName = retrospective.Team.Workspace?.Name ?? string.Empty,
+            WorkspacePlan = retrospective.Team.Workspace?.Plan ?? WorkspacePlan.Free,
             Title = retrospective.Title,
             TemplateType = retrospective.TemplateType,
             Status = retrospective.Status,
@@ -198,6 +210,7 @@ public sealed class RetrospectiveService(
             FeedbackCount = feedbackItems.Count,
             InvitationExpiresAt = retrospective.InvitationTokenExpiresAt,
             InvitationIsActive = IsInvitationActive(retrospective),
+            Columns = columns.Select(c => c.ToDto()).ToList(),
             Participants = participants
                 .Select(p => p.ToDto(retrospective.CreatedByUserId, currentParticipantId))
                 .ToList(),
@@ -265,6 +278,14 @@ public sealed class RetrospectiveService(
             }
 
             retrospective.ChangeTemplate(request.TemplateType.Value);
+            var existingColumns = await db.RetrospectiveColumns
+                .Where(c => c.RetrospectiveId == retrospectiveId)
+                .ToListAsync(cancellationToken);
+            db.RetrospectiveColumns.RemoveRange(existingColumns);
+            var replacementColumns = request.TemplateType.Value
+                .GetDefaultColumnTitles()
+                .Select((title, index) => new RetrospectiveColumn(retrospectiveId, title, index));
+            await db.RetrospectiveColumns.AddRangeAsync(replacementColumns, cancellationToken);
         }
 
         if (request.VotesPerParticipant.HasValue)
@@ -640,6 +661,7 @@ public sealed class RetrospectiveService(
             TeamName = resolvedTeam?.Name ?? string.Empty,
             WorkspaceId = resolvedTeam?.WorkspaceId ?? Guid.Empty,
             WorkspaceName = resolvedWorkspace?.Name ?? string.Empty,
+            WorkspacePlan = resolvedWorkspace?.Plan ?? WorkspacePlan.Free,
             Title = retrospective.Title,
             TemplateType = retrospective.TemplateType,
             Status = retrospective.Status,

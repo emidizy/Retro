@@ -17,6 +17,18 @@ public sealed class SignalRRetrospectiveNotifier(IHubContext<RetroHub> hubContex
     public Task ParticipantLeftAsync(Guid retrospectiveId, ParticipantDto participant, CancellationToken cancellationToken = default)
         => SendAsync(retrospectiveId, "ParticipantLeft", participant, cancellationToken);
 
+    public Task ColumnCreatedAsync(Guid retrospectiveId, RetrospectiveColumnDto column, CancellationToken cancellationToken = default)
+        => SendAsync(retrospectiveId, "ColumnCreated", column, cancellationToken);
+
+    public Task ColumnUpdatedAsync(Guid retrospectiveId, RetrospectiveColumnDto column, CancellationToken cancellationToken = default)
+        => SendAsync(retrospectiveId, "ColumnUpdated", column, cancellationToken);
+
+    public Task ColumnDeletedAsync(Guid retrospectiveId, ColumnDeletedEvent payload, CancellationToken cancellationToken = default)
+        => SendAsync(retrospectiveId, "ColumnDeleted", payload, cancellationToken);
+
+    public Task ColumnsReorderedAsync(Guid retrospectiveId, IReadOnlyList<RetrospectiveColumnDto> columns, CancellationToken cancellationToken = default)
+        => SendAsync(retrospectiveId, "ColumnsReordered", columns, cancellationToken);
+
     public Task FeedbackCreatedAsync(Guid retrospectiveId, FeedbackDto feedback, CancellationToken cancellationToken = default)
         => SendAsync(retrospectiveId, "FeedbackCreated", feedback, cancellationToken);
 

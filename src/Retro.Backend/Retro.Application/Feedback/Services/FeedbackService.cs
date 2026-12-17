@@ -8,7 +8,6 @@ using Retro.Application.Realtime.Dtos;
 using Retro.Application.Realtime.Interfaces;
 using Retro.Application.Retrospectives.Interfaces;
 using Retro.Domain.Feedback.Entities;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.Application.Feedback.Services;
@@ -62,9 +61,12 @@ public sealed class FeedbackService(
             return Result<FeedbackDto>.Failure(validation);
         }
 
-        if (!accessContext.TemplateType.SupportsCategory(request.Category))
+        var columnExists = await db.RetrospectiveColumns
+            .AsNoTracking()
+            .AnyAsync(c => c.Id == request.ColumnId && c.RetrospectiveId == retrospectiveId, cancellationToken);
+        if (!columnExists)
         {
-            return Result<FeedbackDto>.Failure("A valid feedback category for this retrospective template is required.");
+            return Result<FeedbackDto>.Failure("A valid tab for this retrospective is required.");
         }
 
         if (accessContext.Status is not (RetrospectiveStatus.Collecting or RetrospectiveStatus.Discussing))
@@ -92,7 +94,7 @@ public sealed class FeedbackService(
         }
 
         var isAnonymous = request.IsAnonymous || accessContext.IsParticipantAnonymous;
-        var item = new FeedbackItem(retrospectiveId, participantId, request.Content, request.Category, isAnonymous);
+        var item = new FeedbackItem(retrospectiveId, participantId, request.Content, request.ColumnId, isAnonymous);
         await db.FeedbackItems.AddAsync(item, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         metrics.FeedbackCreated(isAnonymous);
@@ -225,19 +227,22 @@ public sealed class FeedbackService(
             return Result<FeedbackDto>.Failure("Feedback can only be moved during the discussion stage.", ResultError.Conflict);
         }
 
-        if (!request.Category.HasValue && !request.GroupId.HasValue && !request.RemoveFromGroup)
+        if (!request.ColumnId.HasValue && !request.GroupId.HasValue && !request.RemoveFromGroup)
         {
-            return Result<FeedbackDto>.Failure("Specify a category or group to move the feedback to.");
+            return Result<FeedbackDto>.Failure("Specify a tab or group to move the feedback to.");
         }
 
-        if (request.Category.HasValue)
+        if (request.ColumnId.HasValue)
         {
-            if (!accessContext.TemplateType.SupportsCategory(request.Category.Value))
+            var columnExists = await db.RetrospectiveColumns
+                .AsNoTracking()
+                .AnyAsync(c => c.Id == request.ColumnId.Value && c.RetrospectiveId == item.RetrospectiveId, cancellationToken);
+            if (!columnExists)
             {
-                return Result<FeedbackDto>.Failure("A valid feedback category for this retrospective template is required.");
+                return Result<FeedbackDto>.Failure("Tab not found.", ResultError.NotFound);
             }
 
-            item.MoveToCategory(request.Category.Value);
+            item.MoveToColumn(request.ColumnId.Value);
         }
 
         if (request.RemoveFromGroup)

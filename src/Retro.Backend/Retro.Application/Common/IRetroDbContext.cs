@@ -23,6 +23,8 @@ public interface IRetroDbContext
 
     DbSet<RetrospectiveParticipant> Participants { get; }
 
+    DbSet<RetrospectiveColumn> RetrospectiveColumns { get; }
+
     DbSet<FeedbackItem> FeedbackItems { get; }
 
     DbSet<FeedbackGroup> FeedbackGroups { get; }

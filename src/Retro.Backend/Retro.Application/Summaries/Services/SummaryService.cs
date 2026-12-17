@@ -6,7 +6,6 @@ using Retro.Application.Retrospectives.Interfaces;
 using Retro.Application.Summaries.Dtos;
 using Retro.Application.Summaries.Interfaces;
 using Retro.Application.Summaries.Mappings;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.Application.Summaries.Services;
@@ -47,6 +46,11 @@ public sealed class SummaryService(
             })
             .SingleAsync(cancellationToken);
 
+        var columns = await db.RetrospectiveColumns
+            .AsNoTracking()
+            .Where(c => c.RetrospectiveId == retrospectiveId)
+            .OrderBy(c => c.Position)
+            .ToListAsync(cancellationToken);
         var participants = await db.Participants
             .AsNoTracking()
             .Where(p => p.RetrospectiveId == retrospectiveId)
@@ -75,13 +79,14 @@ public sealed class SummaryService(
             f => f.Id,
             f => f.ToSummaryDto(f.GroupId.HasValue ? groupTitles.GetValueOrDefault(f.GroupId.Value) : null));
 
-        var categories = session.TemplateType
-            .GetFeedbackCategories()
-            .Select(category => new SummaryCategoryDto
+        var categories = columns
+            .Select(column => new SummaryCategoryDto
             {
-                Category = category,
+                ColumnId = column.Id,
+                Title = column.Title,
+                Position = column.Position,
                 Items = feedback
-                    .Where(f => f.Category == category)
+                    .Where(f => f.ColumnId == column.Id)
                     .OrderByDescending(f => f.Votes.Count)
                     .ThenBy(f => f.CreatedAt)
                     .Select(f => summaries[f.Id])
