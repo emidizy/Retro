@@ -361,6 +361,18 @@
   gap: 8px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--line);
+  cursor: grab;
+  user-select: none;
+}
+
+.board-column__header form,
+.board-column__header input,
+.board-column__header button:not(.column-grip) {
+  cursor: pointer;
+}
+
+.board-column--dragging .board-column__header {
+  cursor: grabbing;
 }
 
 .board-column__header h2 {

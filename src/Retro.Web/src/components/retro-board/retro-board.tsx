@@ -156,7 +156,7 @@ export class RetroBoard {
     if (this.pendingFocusColumnId) {
       const columnId = this.pendingFocusColumnId;
       this.pendingFocusColumnId = null;
-      this.getColumnGrip(columnId)?.focus();
+      this.getColumnGrip(columnId)?.focus({ preventScroll: true });
     }
   }
 
@@ -576,13 +576,20 @@ export class RetroBoard {
     }
   }
 
-  private onColumnGripPointerDown(event: PointerEvent, columnId: string): void {
+  private onColumnHeaderPointerDown(event: PointerEvent, columnId: string): void {
     if (event.button !== 0 || this.busy || !this.detail || !this.token) {
+      return;
+    }
+
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('.column-menu-button, .board-column__menu, form, input, select, textarea')) {
       return;
     }
 
     event.preventDefault();
     this.openColumnMenuId = null;
+    this.editingColumnId = null;
+    this.getColumnGrip(columnId)?.focus({ preventScroll: true });
     this.removeColumnDragListeners();
     this.columnDrag = {
       columnId,
@@ -1174,7 +1181,14 @@ export class RetroBoard {
                 aria-label={column.title}
                 key={column.id}
               >
-                <header class="board-column__header">
+                <header
+                  class="board-column__header"
+                  onPointerDown={
+                    canReorderColumns
+                      ? (event) => this.onColumnHeaderPointerDown(event, column.id)
+                      : undefined
+                  }
+                >
                   {isEditingColumn ? (
                     <form
                       class="column-title-form"
@@ -1213,7 +1227,6 @@ export class RetroBoard {
                         aria-label={`Reorder ${column.title} tab. Use left and right arrow keys.`}
                         title="Drag or use arrow keys to reorder"
                         disabled={this.busy}
-                        onPointerDown={(event) => this.onColumnGripPointerDown(event, column.id)}
                         onKeyDown={(event) => this.onColumnGripKeyDown(event, column.id)}
                       >
                         ⋮⋮
