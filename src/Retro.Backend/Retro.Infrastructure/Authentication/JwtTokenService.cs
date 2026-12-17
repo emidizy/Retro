@@ -3,8 +3,8 @@ using System.Security.Claims;
 using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
-using Retro.Application.Common;
 using Retro.Application.Identity.Interfaces;
+using Retro.Application.Identity.Options;
 
 namespace Retro.Infrastructure.Authentication;
 

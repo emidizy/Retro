@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Retro.Application.Common;
 using Retro.Application.Identity.Interfaces;
+using Retro.Application.Identity.Options;
 using Retro.Infrastructure.Authentication;
 using Retro.Infrastructure.Persistence;
 

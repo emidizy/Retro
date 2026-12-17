@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Retro.Application.Common;
 using Retro.Application.Identity.Interfaces;
 using Retro.Application.Identity.Models;
+using Retro.Application.Identity.Options;
 
 namespace Retro.Infrastructure.Authentication;
 

@@ -1,4 +1,4 @@
-namespace Retro.Application.Common;
+namespace Retro.Application.Identity.Options;
 
 public sealed class JwtOptions
 {
@@ -13,11 +13,4 @@ public sealed class JwtOptions
     public int ClockSkewMinutes { get; init; } = 1;
 
     public int ExpiryHours { get; init; } = 24;
-}
-
-public sealed class GoogleAuthOptions
-{
-    public const string SectionName = "Authentication:Google";
-
-    public string ClientId { get; init; } = string.Empty;
 }

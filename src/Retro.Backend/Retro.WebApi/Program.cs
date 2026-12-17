@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using Retro.Application.Common;
+using Retro.Application.Identity.Options;
 using Retro.Application.Realtime.Interfaces;
 using Retro.Infrastructure.Extensions;
 using Retro.WebApi.Hubs;

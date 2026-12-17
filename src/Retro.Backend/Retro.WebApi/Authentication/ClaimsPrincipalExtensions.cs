@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Retro.Application.Common;
+using Retro.Application.Identity.Options;
 
 namespace Retro.WebApi.Authentication;
 

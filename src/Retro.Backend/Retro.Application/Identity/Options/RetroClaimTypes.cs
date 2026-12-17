@@ -1,4 +1,4 @@
-namespace Retro.Application.Common;
+namespace Retro.Application.Identity.Options;
 
 public static class RetroClaimTypes
 {
