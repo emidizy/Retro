@@ -4,7 +4,6 @@ using Retro.Application.Common;
 using Retro.Application.Feedback.Dtos;
 using Retro.Application.Feedback.Services;
 using Retro.Application.Retrospectives.Services;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.UnitTests.Feedback.Services;
@@ -95,7 +94,7 @@ public class GroupServiceTests
         var service = CreateService(database, notifier);
         var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
         var group = await TestData.AddGroupAsync(database, seeded, "Process");
-        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Note", FeedbackCategory.Improvement);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Note", seeded.Columns[2].Id);
         item.AssignGroup(group.Id);
         await database.Context.SaveChangesAsync();
 
@@ -121,7 +120,7 @@ public class GroupServiceTests
         var service = CreateService(database, notifier);
         var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
         var group = await TestData.AddGroupAsync(database, seeded, "Process");
-        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Note", FeedbackCategory.Improvement);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Note", seeded.Columns[2].Id);
 
         // Act
         var missingGroup = await service.AddFeedbackAsync(caller, Guid.NewGuid(), new AddFeedbackToGroupRequest { FeedbackItemId = item.Id });

@@ -4,7 +4,6 @@ using Retro.Application.Engagement.Dtos;
 using Retro.Application.Engagement.Services;
 using Retro.Application.Retrospectives.Services;
 using Retro.Domain.Engagement.Enums;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.UnitTests.Engagement.Services;
@@ -20,7 +19,7 @@ public class ReactionServiceTests
         var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
         var notifier = new RecordingNotifier();
         var service = new ReactionService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier, NoopRetroMetrics.Instance);
-        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "One", FeedbackCategory.WentWell);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "One", seeded.Columns[0].Id);
 
         // Act
         var added = await service.AddAsync(caller, item.Id, new AddReactionRequest { ReactionType = ReactionType.Heart });
@@ -50,7 +49,7 @@ public class ReactionServiceTests
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
         var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
         var service = new ReactionService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
-        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "One", FeedbackCategory.WentWell);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "One", seeded.Columns[0].Id);
 
         // Act
         var result = await service.AddAsync(caller, item.Id, new AddReactionRequest { ReactionType = ReactionType.Heart });

@@ -1,5 +1,4 @@
 using NUnit.Framework;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.UnitTests.Retrospectives.Enums;
@@ -7,53 +6,46 @@ namespace Retro.UnitTests.Retrospectives.Enums;
 public class RetrospectiveTemplateExtensionsTests
 {
     [Test]
-    public void GetFeedbackCategories_ReturnsTemplateSpecificCategories()
+    public void GetDefaultColumnTitles_ReturnsTemplateSpecificTitles()
     {
         // Arrange
-        var classic = RetrospectiveTemplate.Classic.GetFeedbackCategories();
-        var startStopContinue = RetrospectiveTemplate.StartStopContinue.GetFeedbackCategories();
-        var fourLs = RetrospectiveTemplate.FourLs.GetFeedbackCategories();
-
-        // Act
-        var result = new[] { classic, startStopContinue, fourLs };
+        var classic = RetrospectiveTemplate.Classic.GetDefaultColumnTitles();
+        var startStopContinue = RetrospectiveTemplate.StartStopContinue.GetDefaultColumnTitles();
+        var fourLs = RetrospectiveTemplate.FourLs.GetDefaultColumnTitles();
 
         // Assert
         Assert.That(classic, Is.EqualTo(new[]
         {
-            FeedbackCategory.WentWell,
-            FeedbackCategory.DidNotGoWell,
-            FeedbackCategory.Improvement
+            "What went well",
+            "What didn't go well",
+            "Ideas for improvement"
         }));
         Assert.That(startStopContinue, Is.EqualTo(new[]
         {
-            FeedbackCategory.Start,
-            FeedbackCategory.Stop,
-            FeedbackCategory.Continue
+            "Start",
+            "Stop",
+            "Continue"
         }));
         Assert.That(fourLs, Is.EqualTo(new[]
         {
-            FeedbackCategory.Liked,
-            FeedbackCategory.Learned,
-            FeedbackCategory.Lacked,
-            FeedbackCategory.LongedFor
+            "Liked",
+            "Learned",
+            "Lacked",
+            "Longed for"
         }));
-        Assert.That(result, Has.All.Not.Empty);
     }
 
     [Test]
-    public void SupportsCategory_MatchesOnlyCategoriesOfTheTemplate()
+    public void GetDefaultColumnTitles_AreUniqueAndNonEmptyForEveryTemplate()
     {
         // Arrange
+        var templates = Enum.GetValues<RetrospectiveTemplate>();
+
         // Act
-        var classicSupportsStart = RetrospectiveTemplate.Classic.SupportsCategory(FeedbackCategory.Start);
-        var startSupportsStart = RetrospectiveTemplate.StartStopContinue.SupportsCategory(FeedbackCategory.Start);
-        var fourLsSupportsLongedFor = RetrospectiveTemplate.FourLs.SupportsCategory(FeedbackCategory.LongedFor);
-        var fourLsSupportsWentWell = RetrospectiveTemplate.FourLs.SupportsCategory(FeedbackCategory.WentWell);
+        var titles = templates.Select(template => template.GetDefaultColumnTitles()).ToList();
 
         // Assert
-        Assert.That(classicSupportsStart, Is.False);
-        Assert.That(startSupportsStart, Is.True);
-        Assert.That(fourLsSupportsLongedFor, Is.True);
-        Assert.That(fourLsSupportsWentWell, Is.False);
+        Assert.That(titles, Has.All.Not.Empty);
+        Assert.That(titles, Has.All.Matches<string[]>(list => list.Distinct(StringComparer.OrdinalIgnoreCase).Count() == list.Length));
     }
 }

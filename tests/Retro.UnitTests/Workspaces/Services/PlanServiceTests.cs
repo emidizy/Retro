@@ -148,6 +148,23 @@ public class PlanServiceTests
     }
 
     [Test]
+    public void CustomColumns_AreAllowedOnlyOnProPlan()
+    {
+        // Arrange
+        var service = new PlanService(null!);
+
+        // Act
+        var free = service.EnsureCustomColumnsAllowed(WorkspacePlan.Free);
+        var pro = service.EnsureCustomColumnsAllowed(WorkspacePlan.Pro);
+
+        // Assert
+        Assert.That(free.IsSuccess, Is.False);
+        Assert.That(free.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(free.Message, Does.Contain("Pro plan"));
+        Assert.That(pro.IsSuccess, Is.True);
+    }
+
+    [Test]
     public void HistoryCutoff_IsOnlyAppliedToFreePlan()
     {
         // Arrange

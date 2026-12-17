@@ -9,7 +9,6 @@ using Retro.Application.Summaries.Dtos;
 using Retro.Application.Teams.Dtos;
 using Retro.Application.Workspaces.Dtos;
 using Retro.Domain.Engagement.Enums;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Enums;
 using Retro.Domain.Workspaces.Enums;
 
@@ -92,6 +91,12 @@ public class AuthorizationAndFlowTests
         var team = await api.CreateTeamAsync(facilitator.Token, workspace.Id, "Product Team");
         var created = await api.CreateRetrospectiveAsync(facilitator.Token, team.Id, "Sprint 1 Retro");
         var facilitatorJoin = await api.JoinFacilitatorAsync(facilitator.Token, created.Id);
+        var detail = await api.SendAsync<RetrospectiveDetailDto>(
+            HttpMethod.Get,
+            $"/api/retrospectives/{created.Id}",
+            null,
+            facilitatorJoin.Token);
+        var columnId = detail.Body!.Data!.Columns[0].Id;
 
         // Act
         var start = await api.SendAsync<RetrospectiveDto>(
@@ -113,7 +118,7 @@ public class AuthorizationAndFlowTests
         var feedback = await api.SendAsync<FeedbackDto>(
             HttpMethod.Post,
             $"/api/retrospectives/{created.Id}/feedback",
-            new CreateFeedbackRequest { Content = "Pairing helped the team", Category = FeedbackCategory.WentWell, IsAnonymous = true },
+            new CreateFeedbackRequest { Content = "Pairing helped the team", ColumnId = columnId, IsAnonymous = true },
             guest.Token);
         var feedbackData = feedback.Body!.Data!;
         var discuss = await api.SendAsync<RetrospectiveDto>(
@@ -166,7 +171,7 @@ public class AuthorizationAndFlowTests
         var lateFeedback = await api.SendAsync<FeedbackDto>(
             HttpMethod.Post,
             $"/api/retrospectives/{created.Id}/feedback",
-            new CreateFeedbackRequest { Content = "Too late", Category = FeedbackCategory.WentWell },
+            new CreateFeedbackRequest { Content = "Too late", ColumnId = columnId },
             guest.Token);
         var summary = await api.SendAsync<RetrospectiveSummaryDto>(
             HttpMethod.Get,
@@ -215,7 +220,7 @@ public class AuthorizationAndFlowTests
         Assert.That(lateFeedback.Status, Is.EqualTo(HttpStatusCode.Conflict));
         Assert.That(summary.Status, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(
-            summary.Body!.Data!.Categories.Single(c => c.Category == Retro.Domain.Feedback.Enums.FeedbackCategory.WentWell).Items,
+            summary.Body!.Data!.Categories.Single(c => c.ColumnId == columnId).Items,
             Has.Count.EqualTo(1));
         Assert.That(summary.Body.Data.Statistics.TotalVotes, Is.EqualTo(1));
         Assert.That(summary.Body.Data.ActionItems, Has.Count.EqualTo(1));

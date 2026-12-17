@@ -5,7 +5,6 @@ using Retro.Application.Common;
 using Retro.Application.Retrospectives.Dtos;
 using Retro.Application.Retrospectives.Services;
 using Retro.Application.Workspaces.Services;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Enums;
 using Retro.Domain.Workspaces.Enums;
 
@@ -67,6 +66,14 @@ public class RetrospectiveServiceTests
         Assert.That(success.Data.TeamName, Is.EqualTo("Test Team"));
         Assert.That(success.Data.WorkspaceName, Is.EqualTo("Test Workspace"));
         Assert.That(await database.Context.Retrospectives.CountAsync(r => r.TeamId == seeded.Team.Id), Is.EqualTo(2));
+        var createdRetro = await database.Context.Retrospectives.SingleAsync(r => r.Title == "New Retro");
+        var columns = await database.Context.RetrospectiveColumns
+            .AsNoTracking()
+            .Where(c => c.RetrospectiveId == createdRetro.Id)
+            .OrderBy(c => c.Position)
+            .ToListAsync();
+        Assert.That(columns.Select(c => c.Title), Is.EqualTo(RetrospectiveTemplate.Classic.GetDefaultColumnTitles()));
+        Assert.That(columns.Select(c => c.Position), Is.EqualTo(new[] { 0, 1, 2 }));
     }
 
     [Test]
@@ -76,7 +83,7 @@ public class RetrospectiveServiceTests
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
         var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: true);
-        await TestData.AddFeedbackAsync(database, seeded, guest, "Live note", FeedbackCategory.WentWell, isAnonymous: true);
+        await TestData.AddFeedbackAsync(database, seeded, guest, "Live note", seeded.Columns[0].Id, isAnonymous: true);
         var outsider = await TestData.AddUserAsync(database, "outsider@test.local", "Outsider");
         var service = CreateService(database, new RecordingNotifier());
 
@@ -89,6 +96,9 @@ public class RetrospectiveServiceTests
         Assert.That(success.Data!.FeedbackCount, Is.EqualTo(1));
         Assert.That(success.Data.ParticipantCount, Is.EqualTo(2));
         Assert.That(success.Data.IsFacilitator, Is.True);
+        Assert.That(success.Data.WorkspacePlan, Is.EqualTo(WorkspacePlan.Free));
+        Assert.That(success.Data.Columns.Select(c => c.Title), Is.EqualTo(RetrospectiveTemplate.Classic.GetDefaultColumnTitles()));
+        Assert.That(success.Data.Feedback![0].ColumnId, Is.EqualTo(seeded.Columns[0].Id));
         Assert.That(success.Data.Feedback![0].AuthorDisplayName, Is.EqualTo("Anonymous"));
         Assert.That(denied.IsSuccess, Is.False);
         Assert.That(denied.Error, Is.EqualTo(ResultError.Forbidden));
@@ -135,6 +145,38 @@ public class RetrospectiveServiceTests
         Assert.That(success.Data!.Title, Is.EqualTo("Renamed"));
         Assert.That(success.Data.TemplateType, Is.EqualTo(RetrospectiveTemplate.Classic));
         Assert.That(success.Data.VotesPerParticipant, Is.EqualTo(5));
+        var columns = await database.Context.RetrospectiveColumns
+            .AsNoTracking()
+            .Where(c => c.RetrospectiveId == seeded.Retrospective.Id)
+            .OrderBy(c => c.Position)
+            .ToListAsync();
+        Assert.That(columns.Select(c => c.Title), Is.EqualTo(RetrospectiveTemplate.Classic.GetDefaultColumnTitles()));
+    }
+
+    [Test]
+    public async Task Update_TemplateChangeReplacesColumnsWithDefaults()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Draft, WorkspacePlan.Pro);
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var result = await service.UpdateAsync(
+            seeded.Facilitator.Id,
+            seeded.Retrospective.Id,
+            new UpdateRetrospectiveRequest { TemplateType = RetrospectiveTemplate.FourLs });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data!.TemplateType, Is.EqualTo(RetrospectiveTemplate.FourLs));
+        var columns = await database.Context.RetrospectiveColumns
+            .AsNoTracking()
+            .Where(c => c.RetrospectiveId == seeded.Retrospective.Id)
+            .OrderBy(c => c.Position)
+            .ToListAsync();
+        Assert.That(columns.Select(c => c.Title), Is.EqualTo(RetrospectiveTemplate.FourLs.GetDefaultColumnTitles()));
+        Assert.That(columns.Select(c => c.Id), Has.None.EqualTo(seeded.Columns[0].Id));
     }
 
     [Test]

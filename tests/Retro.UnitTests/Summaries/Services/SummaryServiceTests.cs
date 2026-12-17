@@ -6,7 +6,6 @@ using Retro.Domain.ActionItems.Entities;
 using Retro.Domain.Engagement.Entities;
 using Retro.Domain.Engagement.Enums;
 using Retro.Domain.Feedback.Entities;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Entities;
 using Retro.Domain.Retrospectives.Enums;
 using Retro.Domain.Workspaces.Enums;
@@ -25,9 +24,9 @@ public class SummaryServiceTests
         var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: true);
         var named = await TestData.AddParticipantAsync(database, seeded, "Alice", isAnonymous: false);
 
-        var wentWell = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Great pairing", FeedbackCategory.WentWell);
-        var challenge = await TestData.AddFeedbackAsync(database, seeded, named, "Flaky CI", FeedbackCategory.DidNotGoWell);
-        await TestData.AddFeedbackAsync(database, seeded, guest, "Anonymous idea", FeedbackCategory.Improvement, isAnonymous: true);
+        var wentWell = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Great pairing", seeded.Columns[0].Id);
+        var challenge = await TestData.AddFeedbackAsync(database, seeded, named, "Flaky CI", seeded.Columns[1].Id);
+        await TestData.AddFeedbackAsync(database, seeded, guest, "Anonymous idea", seeded.Columns[2].Id, isAnonymous: true);
 
         var group = new FeedbackGroup(seeded.Retrospective.Id, "Tooling", seeded.FacilitatorParticipant.Id);
         await db.FeedbackGroups.AddAsync(group);
@@ -51,9 +50,9 @@ public class SummaryServiceTests
         var summary = result.Data!;
         Assert.That(summary.TemplateType, Is.EqualTo(RetrospectiveTemplate.Classic));
         Assert.That(summary.Categories, Has.Count.EqualTo(3));
-        var wentWellItems = summary.Categories.Single(c => c.Category == FeedbackCategory.WentWell).Items;
-        var challengeItems = summary.Categories.Single(c => c.Category == FeedbackCategory.DidNotGoWell).Items;
-        var improvementItems = summary.Categories.Single(c => c.Category == FeedbackCategory.Improvement).Items;
+        var wentWellItems = summary.Categories.Single(c => c.ColumnId == seeded.Columns[0].Id).Items;
+        var challengeItems = summary.Categories.Single(c => c.ColumnId == seeded.Columns[1].Id).Items;
+        var improvementItems = summary.Categories.Single(c => c.ColumnId == seeded.Columns[2].Id).Items;
         Assert.That(wentWellItems, Has.Count.EqualTo(1));
         Assert.That(wentWellItems[0].VoteCount, Is.EqualTo(2));
         Assert.That(wentWellItems[0].ReactionCount, Is.EqualTo(2));
@@ -75,7 +74,7 @@ public class SummaryServiceTests
     }
 
     [Test]
-    public async Task Summary_UsesTemplateCategories()
+    public async Task Summary_UsesTemplateColumns()
     {
         // Arrange
         using var database = new TestDatabase();
@@ -84,9 +83,9 @@ public class SummaryServiceTests
             RetrospectiveStatus.Completed,
             WorkspacePlan.Pro,
             template: RetrospectiveTemplate.StartStopContinue);
-        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Start pairing", FeedbackCategory.Start);
-        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Stop late scope", FeedbackCategory.Stop);
-        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Continue demos", FeedbackCategory.Continue);
+        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Start pairing", seeded.Columns[0].Id);
+        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Stop late scope", seeded.Columns[1].Id);
+        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Continue demos", seeded.Columns[2].Id);
         var service = new SummaryService(database.Context, new RetrospectiveAccessPolicy(database.Context), NoopRetroMetrics.Instance);
 
         // Act
@@ -96,14 +95,47 @@ public class SummaryServiceTests
         Assert.That(result.IsSuccess, Is.True);
         var summary = result.Data!;
         Assert.That(summary.TemplateType, Is.EqualTo(RetrospectiveTemplate.StartStopContinue));
-        Assert.That(summary.Categories.Select(c => c.Category), Is.EqualTo(new[]
+        Assert.That(summary.Categories.Select(c => c.Title), Is.EqualTo(new[]
         {
-            FeedbackCategory.Start,
-            FeedbackCategory.Stop,
-            FeedbackCategory.Continue
+            "Start",
+            "Stop",
+            "Continue"
         }));
-        Assert.That(summary.Categories.Single(c => c.Category == FeedbackCategory.Start).Items, Has.Count.EqualTo(1));
-        Assert.That(summary.Categories.Single(c => c.Category == FeedbackCategory.Continue).Items[0].Content, Is.EqualTo("Continue demos"));
+        Assert.That(summary.Categories.Select(c => c.ColumnId), Is.EqualTo(seeded.Columns.Select(c => c.Id)));
+        Assert.That(summary.Categories.Single(c => c.ColumnId == seeded.Columns[0].Id).Items, Has.Count.EqualTo(1));
+        Assert.That(summary.Categories.Single(c => c.ColumnId == seeded.Columns[2].Id).Items[0].Content, Is.EqualTo("Continue demos"));
+    }
+
+    [Test]
+    public async Task Summary_UsesRenamedAndCustomColumnTitles()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Completed, WorkspacePlan.Pro);
+        var db = database.Context;
+        var highlights = seeded.Columns[0];
+        highlights.Rename("Highlights");
+        var custom = new RetrospectiveColumn(seeded.Retrospective.Id, "Shout-outs", 3);
+        await db.RetrospectiveColumns.AddAsync(custom);
+        await db.SaveChangesAsync();
+        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Great pairing", highlights.Id);
+        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Thank you", custom.Id);
+        var service = new SummaryService(db, new RetrospectiveAccessPolicy(db), NoopRetroMetrics.Instance);
+
+        // Act
+        var result = await service.GenerateAsync(new CallerContext(seeded.Facilitator.Id, null, null), seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        var summary = result.Data!;
+        Assert.That(summary.Categories.Select(c => c.Title), Is.EqualTo(new[]
+        {
+            "Highlights",
+            "What didn't go well",
+            "Ideas for improvement",
+            "Shout-outs"
+        }));
+        Assert.That(summary.Categories.Single(c => c.ColumnId == custom.Id).Items[0].Content, Is.EqualTo("Thank you"));
     }
 
     [Test]

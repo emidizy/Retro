@@ -2,7 +2,6 @@ using NUnit.Framework;
 using Retro.Application.Common;
 using Retro.Application.Engagement.Services;
 using Retro.Application.Retrospectives.Services;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.UnitTests.Engagement.Services;
@@ -18,9 +17,9 @@ public class VoteServiceTests
         var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
         var notifier = new RecordingNotifier();
         var service = new VoteService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier, NoopRetroMetrics.Instance);
-        var first = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "One", FeedbackCategory.WentWell);
-        var second = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Two", FeedbackCategory.WentWell);
-        var third = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Three", FeedbackCategory.WentWell);
+        var first = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "One", seeded.Columns[0].Id);
+        var second = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Two", seeded.Columns[0].Id);
+        var third = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Three", seeded.Columns[0].Id);
 
         // Act
         var v1 = await service.AddAsync(caller, first.Id);
@@ -42,7 +41,7 @@ public class VoteServiceTests
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
         var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
         var service = new VoteService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
-        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "One", FeedbackCategory.WentWell);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "One", seeded.Columns[0].Id);
 
         // Act
         var added = await service.AddAsync(caller, item.Id);
@@ -66,7 +65,7 @@ public class VoteServiceTests
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
         var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
         var service = new VoteService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
-        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "One", FeedbackCategory.WentWell);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "One", seeded.Columns[0].Id);
 
         // Act
         var result = await service.AddAsync(caller, item.Id);
