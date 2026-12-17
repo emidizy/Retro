@@ -115,7 +115,7 @@ public sealed class FeedbackItemConfiguration : IEntityTypeConfiguration<Feedbac
     public void Configure(EntityTypeBuilder<FeedbackItem> builder)
     {
         builder.ToTable("FeedbackItems", table =>
-            table.HasCheckConstraint("CK_FeedbackItems_Category", "\"Category\" IN ('WentWell','DidNotGoWell','Improvement')"));
+            table.HasCheckConstraint("CK_FeedbackItems_Category", "\"Category\" IN ('WentWell','DidNotGoWell','Improvement','Start','Stop','Continue','Liked','Learned','Lacked','LongedFor')"));
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Content).HasMaxLength(2000).IsRequired();
         builder.Property(x => x.Category).HasConversion<string>().HasMaxLength(30).IsRequired();

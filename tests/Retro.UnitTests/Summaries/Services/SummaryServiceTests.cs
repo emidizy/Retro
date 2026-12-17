@@ -49,12 +49,17 @@ public class SummaryServiceTests
         // Assert
         Assert.That(result.IsSuccess, Is.True);
         var summary = result.Data!;
-        Assert.That(summary.WhatWentWell, Has.Count.EqualTo(1));
-        Assert.That(summary.WhatWentWell[0].VoteCount, Is.EqualTo(2));
-        Assert.That(summary.WhatWentWell[0].ReactionCount, Is.EqualTo(2));
-        Assert.That(summary.WhatWentWell[0].GroupTitle, Is.EqualTo("Tooling"));
-        Assert.That(summary.Challenges[0].AuthorDisplayName, Is.EqualTo("Alice"));
-        Assert.That(summary.ImprovementOpportunities[0].AuthorDisplayName, Is.EqualTo("Anonymous"));
+        Assert.That(summary.TemplateType, Is.EqualTo(RetrospectiveTemplate.Classic));
+        Assert.That(summary.Categories, Has.Count.EqualTo(3));
+        var wentWellItems = summary.Categories.Single(c => c.Category == FeedbackCategory.WentWell).Items;
+        var challengeItems = summary.Categories.Single(c => c.Category == FeedbackCategory.DidNotGoWell).Items;
+        var improvementItems = summary.Categories.Single(c => c.Category == FeedbackCategory.Improvement).Items;
+        Assert.That(wentWellItems, Has.Count.EqualTo(1));
+        Assert.That(wentWellItems[0].VoteCount, Is.EqualTo(2));
+        Assert.That(wentWellItems[0].ReactionCount, Is.EqualTo(2));
+        Assert.That(wentWellItems[0].GroupTitle, Is.EqualTo("Tooling"));
+        Assert.That(challengeItems[0].AuthorDisplayName, Is.EqualTo("Alice"));
+        Assert.That(improvementItems[0].AuthorDisplayName, Is.EqualTo("Anonymous"));
         Assert.That(summary.DiscussionHighlights.MostVoted[0].Content, Is.EqualTo("Great pairing"));
         Assert.That(summary.DiscussionHighlights.MostReacted[0].Content, Is.EqualTo("Great pairing"));
         Assert.That(summary.DiscussionHighlights.Groups, Has.Count.EqualTo(1));
@@ -67,6 +72,38 @@ public class SummaryServiceTests
         Assert.That(summary.Statistics.GroupCount, Is.EqualTo(1));
         Assert.That(summary.Statistics.ActionItemCount, Is.EqualTo(1));
         Assert.That(summary.Statistics.ParticipantCount, Is.EqualTo(3));
+    }
+
+    [Test]
+    public async Task Summary_UsesTemplateCategories()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(
+            database,
+            RetrospectiveStatus.Completed,
+            WorkspacePlan.Pro,
+            template: RetrospectiveTemplate.StartStopContinue);
+        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Start pairing", FeedbackCategory.Start);
+        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Stop late scope", FeedbackCategory.Stop);
+        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Continue demos", FeedbackCategory.Continue);
+        var service = new SummaryService(database.Context, new RetrospectiveAccessPolicy(database.Context), NoopRetroMetrics.Instance);
+
+        // Act
+        var result = await service.GenerateAsync(new CallerContext(seeded.Facilitator.Id, null, null), seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        var summary = result.Data!;
+        Assert.That(summary.TemplateType, Is.EqualTo(RetrospectiveTemplate.StartStopContinue));
+        Assert.That(summary.Categories.Select(c => c.Category), Is.EqualTo(new[]
+        {
+            FeedbackCategory.Start,
+            FeedbackCategory.Stop,
+            FeedbackCategory.Continue
+        }));
+        Assert.That(summary.Categories.Single(c => c.Category == FeedbackCategory.Start).Items, Has.Count.EqualTo(1));
+        Assert.That(summary.Categories.Single(c => c.Category == FeedbackCategory.Continue).Items[0].Content, Is.EqualTo("Continue demos"));
     }
 
     [Test]

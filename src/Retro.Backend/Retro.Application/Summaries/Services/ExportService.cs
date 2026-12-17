@@ -7,6 +7,7 @@ using Retro.Application.Retrospectives.Interfaces;
 using Retro.Application.Summaries.Dtos;
 using Retro.Application.Summaries.Interfaces;
 using Retro.Application.Workspaces.Interfaces;
+using Retro.Domain.Feedback.Enums;
 
 namespace Retro.Application.Summaries.Services;
 
@@ -92,9 +93,10 @@ public sealed class ExportService(
         builder.AppendLine($"**Participants:** {summary.Session.ParticipantCount}");
         builder.AppendLine();
 
-        AppendFeedbackSection(builder, "What Went Well", summary.WhatWentWell);
-        AppendFeedbackSection(builder, "Challenges", summary.Challenges);
-        AppendFeedbackSection(builder, "Improvement Opportunities", summary.ImprovementOpportunities);
+        foreach (var category in summary.Categories)
+        {
+            AppendFeedbackSection(builder, CategoryHeading(category.Category), category.Items);
+        }
 
         builder.AppendLine("## Discussion Highlights");
         builder.AppendLine();
@@ -202,9 +204,8 @@ public sealed class ExportService(
         var builder = new StringBuilder();
         builder.AppendLine("RecordType,Id,Content,Category,Group,VoteCount,ReactionCount,Author,ActionItem,Owner,DueDate,Status");
 
-        var allFeedback = summary.WhatWentWell
-            .Concat(summary.Challenges)
-            .Concat(summary.ImprovementOpportunities)
+        var allFeedback = summary.Categories
+            .SelectMany(category => category.Items)
             .GroupBy(f => f.Id)
             .Select(g => g.First());
 
@@ -244,6 +245,22 @@ public sealed class ExportService(
 
         return builder.ToString();
     }
+
+    private static string CategoryHeading(FeedbackCategory category)
+        => category switch
+        {
+            FeedbackCategory.WentWell => "What Went Well",
+            FeedbackCategory.DidNotGoWell => "Challenges",
+            FeedbackCategory.Improvement => "Improvement Opportunities",
+            FeedbackCategory.Start => "Start",
+            FeedbackCategory.Stop => "Stop",
+            FeedbackCategory.Continue => "Continue",
+            FeedbackCategory.Liked => "Liked",
+            FeedbackCategory.Learned => "Learned",
+            FeedbackCategory.Lacked => "Lacked",
+            FeedbackCategory.LongedFor => "Longed For",
+            _ => category.ToString()
+        };
 
     private static void AppendCsvRow(StringBuilder builder, params string[] values)
     {

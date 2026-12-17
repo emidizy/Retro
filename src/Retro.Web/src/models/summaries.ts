@@ -1,5 +1,6 @@
 import type { ActionItem } from './action-items';
 import type { FeedbackCategory } from './feedback';
+import type { RetrospectiveTemplate } from './retrospectives';
 
 export interface FeedbackSummaryItem {
   id: string;
@@ -34,6 +35,11 @@ export interface SummaryStatistics {
   participantCount: number;
 }
 
+export interface SummaryCategory {
+  category: FeedbackCategory;
+  items: FeedbackSummaryItem[];
+}
+
 export interface RetrospectiveSummary {
   session: {
     teamName: string;
@@ -41,9 +47,8 @@ export interface RetrospectiveSummary {
     date: string;
     participantCount: number;
   };
-  whatWentWell: FeedbackSummaryItem[];
-  challenges: FeedbackSummaryItem[];
-  improvementOpportunities: FeedbackSummaryItem[];
+  templateType: RetrospectiveTemplate;
+  categories: SummaryCategory[];
   discussionHighlights: DiscussionHighlights;
   actionItems: ActionItem[];
   statistics: SummaryStatistics;

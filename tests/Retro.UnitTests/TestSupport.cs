@@ -202,7 +202,8 @@ public static class TestData
         TestDatabase database,
         RetrospectiveStatus status = RetrospectiveStatus.Collecting,
         WorkspacePlan plan = WorkspacePlan.Free,
-        int votesPerParticipant = 3)
+        int votesPerParticipant = 3,
+        RetrospectiveTemplate template = RetrospectiveTemplate.Classic)
     {
         var db = database.Context;
         var facilitator = new User("facilitator@test.local", "Facilitator", null, "Dev", "facilitator@test.local");
@@ -214,7 +215,7 @@ public static class TestData
 
         var membership = new WorkspaceMember(workspace.Id, facilitator.Id, WorkspaceRole.Owner);
         var team = new Team(workspace.Id, "Test Team");
-        var retrospective = new Retrospective(team.Id, "Sprint Test", RetrospectiveTemplate.Classic, facilitator.Id);
+        var retrospective = new Retrospective(team.Id, "Sprint Test", template, facilitator.Id);
         retrospective.SetVotesPerParticipant(votesPerParticipant);
 
         if (status is RetrospectiveStatus.Collecting or RetrospectiveStatus.Discussing or RetrospectiveStatus.Completed)

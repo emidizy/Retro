@@ -20,9 +20,25 @@ export const categoryMeta: Record<FeedbackCategory, { label: string; short: stri
   WentWell: { label: 'What went well', short: 'Went well', className: 'went-well' },
   DidNotGoWell: { label: "What didn't go well", short: "Didn't go well", className: 'did-not' },
   Improvement: { label: 'Ideas for improvement', short: 'Improvement', className: 'improve' },
+  Start: { label: 'Start', short: 'Start', className: 'went-well' },
+  Stop: { label: 'Stop', short: 'Stop', className: 'did-not' },
+  Continue: { label: 'Continue', short: 'Continue', className: 'improve' },
+  Liked: { label: 'Liked', short: 'Liked', className: 'went-well' },
+  Learned: { label: 'Learned', short: 'Learned', className: 'improve' },
+  Lacked: { label: 'Lacked', short: 'Lacked', className: 'did-not' },
+  LongedFor: { label: 'Longed for', short: 'Longed for', className: 'improve' },
 };
 
-export const categoryOrder: FeedbackCategory[] = ['WentWell', 'DidNotGoWell', 'Improvement'];
+export function categoriesForTemplate(template: RetrospectiveTemplate): FeedbackCategory[] {
+  switch (template) {
+    case 'StartStopContinue':
+      return ['Start', 'Stop', 'Continue'];
+    case 'FourLs':
+      return ['Liked', 'Learned', 'Lacked', 'LongedFor'];
+    default:
+      return ['WentWell', 'DidNotGoWell', 'Improvement'];
+  }
+}
 
 export const reactionMeta: { type: ReactionType; emoji: string; label: string }[] = [
   { type: 'ThumbsUp', emoji: '👍', label: 'Thumbs up' },

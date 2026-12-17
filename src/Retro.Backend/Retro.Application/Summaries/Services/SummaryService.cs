@@ -41,6 +41,7 @@ public sealed class SummaryService(
             {
                 r.Title,
                 TeamName = r.Team.Name,
+                r.TemplateType,
                 r.CompletedAt,
                 r.CreatedAt
             })
@@ -74,23 +75,18 @@ public sealed class SummaryService(
             f => f.Id,
             f => f.ToSummaryDto(f.GroupId.HasValue ? groupTitles.GetValueOrDefault(f.GroupId.Value) : null));
 
-        var byCategory = feedback
-            .Where(f => f.Category == FeedbackCategory.WentWell)
-            .OrderByDescending(f => f.Votes.Count)
-            .ThenBy(f => f.CreatedAt)
-            .Select(f => summaries[f.Id])
-            .ToList();
-        var challenges = feedback
-            .Where(f => f.Category == FeedbackCategory.DidNotGoWell)
-            .OrderByDescending(f => f.Votes.Count)
-            .ThenBy(f => f.CreatedAt)
-            .Select(f => summaries[f.Id])
-            .ToList();
-        var improvements = feedback
-            .Where(f => f.Category == FeedbackCategory.Improvement)
-            .OrderByDescending(f => f.Votes.Count)
-            .ThenBy(f => f.CreatedAt)
-            .Select(f => summaries[f.Id])
+        var categories = session.TemplateType
+            .GetFeedbackCategories()
+            .Select(category => new SummaryCategoryDto
+            {
+                Category = category,
+                Items = feedback
+                    .Where(f => f.Category == category)
+                    .OrderByDescending(f => f.Votes.Count)
+                    .ThenBy(f => f.CreatedAt)
+                    .Select(f => summaries[f.Id])
+                    .ToList()
+            })
             .ToList();
 
         var mostVoted = summaries.Values
@@ -128,9 +124,8 @@ public sealed class SummaryService(
                 Date = session.CompletedAt ?? session.CreatedAt,
                 ParticipantCount = participants.Count
             },
-            WhatWentWell = byCategory,
-            Challenges = challenges,
-            ImprovementOpportunities = improvements,
+            TemplateType = session.TemplateType,
+            Categories = categories,
             DiscussionHighlights = new DiscussionHighlightsDto
             {
                 MostVoted = mostVoted,

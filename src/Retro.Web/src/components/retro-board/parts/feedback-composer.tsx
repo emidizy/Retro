@@ -1,12 +1,13 @@
 import { h } from '@stencil/core';
 import type { FeedbackCategory } from '../../../models/feedback';
 import type { RetrospectiveDetail } from '../../../models/retrospectives';
-import { categoryMeta, categoryOrder } from '../../../utils/format';
+import { categoryMeta } from '../../../utils/format';
 
 export interface FeedbackComposerProps {
   detail: RetrospectiveDetail;
   hasParticipant: boolean;
   busy: boolean;
+  categories: FeedbackCategory[];
   category: FeedbackCategory;
   content: string;
   anonymous: boolean;
@@ -21,6 +22,7 @@ export function renderFeedbackComposer({
   detail,
   hasParticipant,
   busy,
+  categories,
   category,
   content,
   anonymous,
@@ -67,7 +69,7 @@ export function renderFeedbackComposer({
   return (
     <form class="composer" onSubmit={onSubmit}>
       <div class="composer__categories" role="group" aria-label="Feedback category">
-        {categoryOrder.map((entry) => (
+        {categories.map((entry) => (
           <button
             class={{
               'category-tab': true,

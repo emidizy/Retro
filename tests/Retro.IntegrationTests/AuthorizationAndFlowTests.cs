@@ -214,7 +214,9 @@ public class AuthorizationAndFlowTests
         Assert.That(complete.Body!.Data!.Status, Is.EqualTo(RetrospectiveStatus.Completed));
         Assert.That(lateFeedback.Status, Is.EqualTo(HttpStatusCode.Conflict));
         Assert.That(summary.Status, Is.EqualTo(HttpStatusCode.OK));
-        Assert.That(summary.Body!.Data!.WhatWentWell, Has.Count.EqualTo(1));
+        Assert.That(
+            summary.Body!.Data!.Categories.Single(c => c.Category == Retro.Domain.Feedback.Enums.FeedbackCategory.WentWell).Items,
+            Has.Count.EqualTo(1));
         Assert.That(summary.Body.Data.Statistics.TotalVotes, Is.EqualTo(1));
         Assert.That(summary.Body.Data.ActionItems, Has.Count.EqualTo(1));
         Assert.That(markdown.Status, Is.EqualTo(HttpStatusCode.OK));

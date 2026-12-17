@@ -1,6 +1,16 @@
 import type { ReactionSummary } from './engagement';
 
-export type FeedbackCategory = 'WentWell' | 'DidNotGoWell' | 'Improvement';
+export type FeedbackCategory =
+  | 'WentWell'
+  | 'DidNotGoWell'
+  | 'Improvement'
+  | 'Start'
+  | 'Stop'
+  | 'Continue'
+  | 'Liked'
+  | 'Learned'
+  | 'Lacked'
+  | 'LongedFor';
 
 export interface FeedbackItem {
   id: string;

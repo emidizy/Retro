@@ -29,7 +29,7 @@ import {
 import { connectRetroRealtime } from '../../services/realtime';
 import { getRetroSession, getSession, setRetroSession } from '../../services/session';
 import { navigate } from '../../services/router';
-import { categoryMeta, categoryOrder, describeError } from '../../utils/format';
+import { categoriesForTemplate, categoryMeta, describeError } from '../../utils/format';
 import {
   applyFeedbackUpsert as upsertFeedback,
   applyRealtimeEvent,
@@ -192,6 +192,10 @@ export class RetroBoard {
     const detail = await getRetrospective(this.retrospectiveId, this.token);
     this.detail = detail;
     this.ownFeedbackIds = new Set(detail.feedback.filter((item) => item.isOwn).map((item) => item.id));
+    const categories = categoriesForTemplate(detail.templateType);
+    if (!categories.includes(this.newFeedbackCategory)) {
+      this.newFeedbackCategory = categories[0];
+    }
   }
 
   private async connectRealtime(): Promise<void> {
@@ -649,6 +653,7 @@ export class RetroBoard {
     const isFacilitator = detail.isFacilitator || !!this.retroSession?.isFacilitator;
     const currentParticipantId = detail.currentParticipantId ?? this.retroSession?.participantId ?? null;
     const votesRemaining = remainingVotes(detail);
+    const categories = categoriesForTemplate(detail.templateType);
     const viewSummary = () => navigate(`/retrospectives/${this.retrospectiveId}/summary`);
 
     return (
@@ -699,6 +704,7 @@ export class RetroBoard {
             detail,
             hasParticipant,
             busy: this.busy,
+            categories,
             category: this.newFeedbackCategory,
             content: this.newFeedbackContent,
             anonymous: this.newFeedbackAnonymous,
@@ -718,8 +724,8 @@ export class RetroBoard {
           })}
         </div>
 
-        <div class="board-columns">
-          {categoryOrder.map((category) => {
+        <div class={{ 'board-columns': true, 'board-columns--four': categories.length >= 4 }}>
+          {categories.map((category) => {
             const meta = categoryMeta[category];
             const items = feedbackForCategory(detail, category);
             return (
@@ -741,6 +747,7 @@ export class RetroBoard {
                         hasParticipant,
                         isFacilitator,
                         busy: this.busy,
+                        categories,
                         editing: this.editingFeedbackId === item.id,
                         editContent: this.editContent,
                         editAnonymous: this.editAnonymous,

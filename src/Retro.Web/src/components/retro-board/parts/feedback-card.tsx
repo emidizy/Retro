@@ -2,7 +2,7 @@ import { Fragment, h } from '@stencil/core';
 import type { ReactionType } from '../../../models/engagement';
 import type { FeedbackCategory, FeedbackItem } from '../../../models/feedback';
 import type { RetrospectiveDetail } from '../../../models/retrospectives';
-import { categoryMeta, categoryOrder, reactionMeta } from '../../../utils/format';
+import { categoryMeta, reactionMeta } from '../../../utils/format';
 import { groupTitle } from '../retro-board-state';
 
 export interface FeedbackCardProps {
@@ -11,6 +11,7 @@ export interface FeedbackCardProps {
   hasParticipant: boolean;
   isFacilitator: boolean;
   busy: boolean;
+  categories: FeedbackCategory[];
   editing: boolean;
   editContent: string;
   editAnonymous: boolean;
@@ -33,6 +34,7 @@ export function renderFeedbackCard({
   hasParticipant,
   isFacilitator,
   busy,
+  categories,
   editing,
   editContent,
   editAnonymous,
@@ -145,7 +147,7 @@ export function renderFeedbackCard({
                     disabled={busy}
                     onChange={(event) => onChangeCategory(item, (event.target as HTMLSelectElement).value as FeedbackCategory)}
                   >
-                    {categoryOrder.map((category) => (
+                    {categories.map((category) => (
                       <option value={category} selected={item.category === category}>
                         {categoryMeta[category].short}
                       </option>

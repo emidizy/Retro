@@ -4,5 +4,12 @@ public enum FeedbackCategory
 {
     WentWell,
     DidNotGoWell,
-    Improvement
+    Improvement,
+    Start,
+    Stop,
+    Continue,
+    Liked,
+    Learned,
+    Lacked,
+    LongedFor
 }

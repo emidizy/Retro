@@ -56,6 +56,35 @@ public class FeedbackServiceTests
     }
 
     [Test]
+    public async Task Create_RejectsCategoryOutsideTemplate()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(
+            database,
+            RetrospectiveStatus.Collecting,
+            Retro.Domain.Workspaces.Enums.WorkspacePlan.Pro,
+            template: RetrospectiveTemplate.StartStopContinue);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
+
+        // Act
+        var invalid = await service.CreateAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            seeded.Retrospective.Id,
+            new CreateFeedbackRequest { Content = "Wrong template category", Category = FeedbackCategory.WentWell });
+        var valid = await service.CreateAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            seeded.Retrospective.Id,
+            new CreateFeedbackRequest { Content = "Start doing this", Category = FeedbackCategory.Start });
+
+        // Assert
+        Assert.That(invalid.IsSuccess, Is.False);
+        Assert.That(invalid.Error, Is.EqualTo(ResultError.Invalid));
+        Assert.That(valid.IsSuccess, Is.True);
+        Assert.That(valid.Data!.Category, Is.EqualTo(FeedbackCategory.Start));
+    }
+
+    [Test]
     public async Task Create_DuplicateContentBySameParticipant_IsRejected()
     {
         // Arrange

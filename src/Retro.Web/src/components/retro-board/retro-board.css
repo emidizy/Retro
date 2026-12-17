@@ -267,6 +267,10 @@
   align-items: start;
 }
 
+.board-columns--four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .board-column {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -587,6 +591,12 @@
 
 .action-note {
   font-size: 12px;
+}
+
+@media (max-width: 1140px) {
+  .board-columns--four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 980px) {

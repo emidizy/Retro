@@ -124,6 +124,7 @@ public sealed class RetrospectiveAccessPolicy(IRetroDbContext db) : IRetrospecti
                 r.Team.WorkspaceId,
                 r.CreatedByUserId,
                 r.Status,
+                r.TemplateType,
                 r.IsFeedbackLocked,
                 r.VotesPerParticipant))
             .SingleOrDefaultAsync(cancellationToken);
@@ -139,6 +140,7 @@ public sealed class RetrospectiveAccessPolicy(IRetroDbContext db) : IRetrospecti
             retrospective.WorkspaceId,
             retrospective.CreatedByUserId,
             retrospective.Status,
+            retrospective.TemplateType,
             retrospective.IsFeedbackLocked,
             retrospective.VotesPerParticipant,
             participantId,
@@ -151,6 +153,7 @@ public sealed class RetrospectiveAccessPolicy(IRetroDbContext db) : IRetrospecti
         Guid WorkspaceId,
         Guid CreatedByUserId,
         RetrospectiveStatus Status,
+        RetrospectiveTemplate TemplateType,
         bool IsFeedbackLocked,
         int VotesPerParticipant);
 }

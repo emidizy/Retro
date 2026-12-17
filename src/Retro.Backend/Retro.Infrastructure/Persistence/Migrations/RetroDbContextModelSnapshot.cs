@@ -210,7 +210,7 @@ namespace Retro.Infrastructure.Persistence.Migrations
 
                     b.ToTable("FeedbackItems", null, t =>
                         {
-                            t.HasCheckConstraint("CK_FeedbackItems_Category", "\"Category\" IN ('WentWell','DidNotGoWell','Improvement')");
+                            t.HasCheckConstraint("CK_FeedbackItems_Category", "\"Category\" IN ('WentWell','DidNotGoWell','Improvement','Start','Stop','Continue','Liked','Learned','Lacked','LongedFor')");
                         });
                 });
 

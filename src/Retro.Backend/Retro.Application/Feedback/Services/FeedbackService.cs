@@ -62,9 +62,9 @@ public sealed class FeedbackService(
             return Result<FeedbackDto>.Failure(validation);
         }
 
-        if (!Enum.IsDefined(request.Category))
+        if (!accessContext.TemplateType.SupportsCategory(request.Category))
         {
-            return Result<FeedbackDto>.Failure("A valid feedback category is required.");
+            return Result<FeedbackDto>.Failure("A valid feedback category for this retrospective template is required.");
         }
 
         if (accessContext.Status is not (RetrospectiveStatus.Collecting or RetrospectiveStatus.Discussing))
@@ -232,9 +232,9 @@ public sealed class FeedbackService(
 
         if (request.Category.HasValue)
         {
-            if (!Enum.IsDefined(request.Category.Value))
+            if (!accessContext.TemplateType.SupportsCategory(request.Category.Value))
             {
-                return Result<FeedbackDto>.Failure("A valid feedback category is required.");
+                return Result<FeedbackDto>.Failure("A valid feedback category for this retrospective template is required.");
             }
 
             item.MoveToCategory(request.Category.Value);

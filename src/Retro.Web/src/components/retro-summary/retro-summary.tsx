@@ -3,7 +3,7 @@ import type { FeedbackSummaryItem, RetrospectiveSummary } from '../../models/sum
 import { downloadCsv, downloadMarkdown, getSummary } from '../../services/summaries';
 import { getRetroSession, getToken } from '../../services/session';
 import { navigate } from '../../services/router';
-import { actionStatusLabel, describeError, formatDate } from '../../utils/format';
+import { actionStatusLabel, categoryMeta, describeError, formatDate, templateLabel } from '../../utils/format';
 
 @Component({
   tag: 'retro-summary',
@@ -175,23 +175,22 @@ export class RetroSummary {
                 <dt>Participants</dt>
                 <dd>{summary.session.participantCount}</dd>
               </div>
+              <div>
+                <dt>Template</dt>
+                <dd>{templateLabel(summary.templateType)}</dd>
+              </div>
             </dl>
           </header>
 
-          <section class="summary-section summary-section--went-well">
-            <h2>What went well</h2>
-            {this.renderFeedbackList(summary.whatWentWell)}
-          </section>
-
-          <section class="summary-section summary-section--did-not">
-            <h2>Challenges</h2>
-            {this.renderFeedbackList(summary.challenges)}
-          </section>
-
-          <section class="summary-section summary-section--improve">
-            <h2>Improvement opportunities</h2>
-            {this.renderFeedbackList(summary.improvementOpportunities)}
-          </section>
+          {summary.categories.map((category) => {
+            const meta = categoryMeta[category.category];
+            return (
+              <section class={`summary-section summary-section--${meta.className}`} key={category.category}>
+                <h2>{meta.label}</h2>
+                {this.renderFeedbackList(category.items)}
+              </section>
+            );
+          })}
 
           <section class="summary-section">
             <h2>Discussion highlights</h2>
