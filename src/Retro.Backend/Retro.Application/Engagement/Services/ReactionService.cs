@@ -2,12 +2,12 @@ using Microsoft.EntityFrameworkCore;
 using Retro.Application.Common;
 using Retro.Application.Engagement.Dtos;
 using Retro.Application.Engagement.Interfaces;
+using Retro.Application.Observability.Interfaces;
 using Retro.Application.Realtime.Dtos;
 using Retro.Application.Realtime.Interfaces;
 using Retro.Application.Retrospectives.Interfaces;
 using Retro.Domain.Engagement.Entities;
 using Retro.Domain.Engagement.Enums;
-using Retro.Domain.Feedback.Entities;
 using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.Application.Engagement.Services;
@@ -15,7 +15,8 @@ namespace Retro.Application.Engagement.Services;
 public sealed class ReactionService(
     IRetroDbContext db,
     IRetrospectiveAccessPolicy accessPolicy,
-    IRetrospectiveNotifier notifier) : IReactionService
+    IRetrospectiveNotifier notifier,
+    IRetroMetrics metrics) : IReactionService
 {
     public async Task<Result<ReactionSummaryDto>> AddAsync(
         CallerContext caller,
@@ -74,6 +75,7 @@ public sealed class ReactionService(
             },
             cancellationToken);
 
+        metrics.ReactionAdded();
         return Result<ReactionSummaryDto>.Success(new ReactionSummaryDto
         {
             ReactionType = request.ReactionType,
@@ -137,6 +139,7 @@ public sealed class ReactionService(
             },
             cancellationToken);
 
+        metrics.ReactionRemoved();
         return Result<ReactionSummaryDto>.Success(new ReactionSummaryDto
         {
             ReactionType = reactionType,

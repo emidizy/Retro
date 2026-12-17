@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using Retro.Application.Common;
 using Retro.Application.Identity.Dtos;
@@ -17,7 +18,7 @@ public class AuthServiceTests
         // Arrange
         using var database = new TestDatabase();
         var validator = new StubGoogleTokenValidator();
-        var service = new AuthService(database.Context, validator, new StubJwtTokenService());
+        var service = new AuthService(database.Context, validator, new StubJwtTokenService(), NullLogger<AuthService>.Instance, NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.GoogleSignInAsync(new GoogleSignInRequest { IdToken = string.Empty });
@@ -36,7 +37,7 @@ public class AuthServiceTests
         {
             NextResult = Result<GoogleUserInfo>.Failure("Invalid Google token.", ResultError.Unauthorized)
         };
-        var service = new AuthService(database.Context, validator, new StubJwtTokenService());
+        var service = new AuthService(database.Context, validator, new StubJwtTokenService(), NullLogger<AuthService>.Instance, NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.GoogleSignInAsync(new GoogleSignInRequest { IdToken = "token" });
@@ -57,7 +58,7 @@ public class AuthServiceTests
             NextResult = Result<GoogleUserInfo>.Success(
                 new GoogleUserInfo("google-sub", "alice@test.local", "Alice", "https://picture.test/alice.png"))
         };
-        var service = new AuthService(database.Context, validator, new StubJwtTokenService());
+        var service = new AuthService(database.Context, validator, new StubJwtTokenService(), NullLogger<AuthService>.Instance, NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.GoogleSignInAsync(new GoogleSignInRequest { IdToken = "token" });
@@ -88,7 +89,7 @@ public class AuthServiceTests
             NextResult = Result<GoogleUserInfo>.Success(
                 new GoogleUserInfo("google-sub", "alice@test.local", "New Name", "https://picture.test/new.png"))
         };
-        var service = new AuthService(database.Context, validator, new StubJwtTokenService());
+        var service = new AuthService(database.Context, validator, new StubJwtTokenService(), NullLogger<AuthService>.Instance, NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.GoogleSignInAsync(new GoogleSignInRequest { IdToken = "token" });
@@ -116,7 +117,7 @@ public class AuthServiceTests
             NextResult = Result<GoogleUserInfo>.Success(
                 new GoogleUserInfo("google-sub", "alice@test.local", "Alice Updated", null))
         };
-        var service = new AuthService(database.Context, validator, new StubJwtTokenService());
+        var service = new AuthService(database.Context, validator, new StubJwtTokenService(), NullLogger<AuthService>.Instance, NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.GoogleSignInAsync(new GoogleSignInRequest { IdToken = "token" });
@@ -133,7 +134,7 @@ public class AuthServiceTests
     {
         // Arrange
         using var database = new TestDatabase();
-        var service = new AuthService(database.Context, new StubGoogleTokenValidator(), new StubJwtTokenService());
+        var service = new AuthService(database.Context, new StubGoogleTokenValidator(), new StubJwtTokenService(), NullLogger<AuthService>.Instance, NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.DevSignInAsync(new DevSignInRequest { Email = "", DisplayName = "Dev" });
@@ -147,7 +148,7 @@ public class AuthServiceTests
     {
         // Arrange
         using var database = new TestDatabase();
-        var service = new AuthService(database.Context, new StubGoogleTokenValidator(), new StubJwtTokenService());
+        var service = new AuthService(database.Context, new StubGoogleTokenValidator(), new StubJwtTokenService(), NullLogger<AuthService>.Instance, NoopRetroMetrics.Instance);
 
         // Act
         var first = await service.DevSignInAsync(new DevSignInRequest { Email = "dev@test.local", DisplayName = "Dev User" });
@@ -168,7 +169,7 @@ public class AuthServiceTests
         // Arrange
         using var database = new TestDatabase();
         var user = await TestData.AddUserAsync(database, "me@test.local", "Me");
-        var service = new AuthService(database.Context, new StubGoogleTokenValidator(), new StubJwtTokenService());
+        var service = new AuthService(database.Context, new StubGoogleTokenValidator(), new StubJwtTokenService(), NullLogger<AuthService>.Instance, NoopRetroMetrics.Instance);
 
         // Act
         var found = await service.GetMeAsync(user.Id);

@@ -3,6 +3,7 @@ using Retro.Application.ActionItems.Dtos;
 using Retro.Application.ActionItems.Interfaces;
 using Retro.Application.ActionItems.Mappings;
 using Retro.Application.Common;
+using Retro.Application.Observability.Interfaces;
 using Retro.Application.Realtime.Dtos;
 using Retro.Application.Realtime.Interfaces;
 using Retro.Application.Retrospectives.Interfaces;
@@ -17,7 +18,8 @@ namespace Retro.Application.ActionItems.Services;
 public sealed class ActionItemService(
     IRetroDbContext db,
     IRetrospectiveAccessPolicy accessPolicy,
-    IRetrospectiveNotifier notifier) : IActionItemService
+    IRetrospectiveNotifier notifier,
+    IRetroMetrics metrics) : IActionItemService
 {
     private const int MaxDescriptionLength = 1000;
 
@@ -99,6 +101,7 @@ public sealed class ActionItemService(
 
         var dto = BuildDto(action, assignedTo);
         await notifier.ActionItemCreatedAsync(retrospectiveId, dto, cancellationToken);
+        metrics.ActionItemCreated();
         return Result<ActionItemDto>.Success(dto);
     }
 
@@ -156,6 +159,7 @@ public sealed class ActionItemService(
 
         var dto = BuildDto(action, assignedTo);
         await notifier.ActionItemUpdatedAsync(action.RetrospectiveId, dto, cancellationToken);
+        metrics.ActionItemUpdated();
         return Result<ActionItemDto>.Success(dto);
     }
 
@@ -187,6 +191,7 @@ public sealed class ActionItemService(
             retrospectiveId,
             new ActionItemDeletedEvent { ActionItemId = actionId, RetrospectiveId = retrospectiveId },
             cancellationToken);
+        metrics.ActionItemDeleted();
 
         return Result<bool>.Success(true);
     }

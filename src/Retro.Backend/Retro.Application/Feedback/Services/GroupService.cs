@@ -3,6 +3,7 @@ using Retro.Application.Common;
 using Retro.Application.Feedback.Dtos;
 using Retro.Application.Feedback.Interfaces;
 using Retro.Application.Feedback.Mappings;
+using Retro.Application.Observability.Interfaces;
 using Retro.Application.Realtime.Dtos;
 using Retro.Application.Realtime.Interfaces;
 using Retro.Application.Retrospectives.Interfaces;
@@ -14,7 +15,8 @@ namespace Retro.Application.Feedback.Services;
 public sealed class GroupService(
     IRetroDbContext db,
     IRetrospectiveAccessPolicy accessPolicy,
-    IRetrospectiveNotifier notifier) : IGroupService
+    IRetrospectiveNotifier notifier,
+    IRetroMetrics metrics) : IGroupService
 {
     private const int MaxTitleLength = 200;
 
@@ -45,6 +47,7 @@ public sealed class GroupService(
         var group = new FeedbackGroup(retrospectiveId, request.Title, accessContext.ParticipantId!.Value);
         await db.FeedbackGroups.AddAsync(group, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.FeedbackGroupCreated();
 
         var dto = group.ToDto(0);
         await notifier.FeedbackGroupCreatedAsync(retrospectiveId, dto, cancellationToken);
@@ -84,6 +87,7 @@ public sealed class GroupService(
 
         group.Rename(request.Title);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.FeedbackGroupUpdated();
 
         var dto = group.ToDto(group.FeedbackItems.Count);
         await notifier.FeedbackGroupUpdatedAsync(group.RetrospectiveId, dto, cancellationToken);
@@ -119,6 +123,7 @@ public sealed class GroupService(
 
         db.FeedbackGroups.Remove(group);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.FeedbackGroupDeleted();
 
         await notifier.FeedbackGroupDeletedAsync(
             retrospectiveId,
@@ -165,6 +170,7 @@ public sealed class GroupService(
 
         item.AssignGroup(group.Id);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.FeedbackGrouped();
         var response = item.ToDto(accessContext.ParticipantId);
         await notifier.FeedbackMovedAsync(item.RetrospectiveId, item.ToDto(null), cancellationToken);
 

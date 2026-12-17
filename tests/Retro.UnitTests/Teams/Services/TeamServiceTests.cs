@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using Retro.Application.Common;
 using Retro.Application.Teams.Dtos;
@@ -150,7 +151,11 @@ public class TeamServiceTests
     private static TeamService CreateService(TestDatabase database)
     {
         var planService = new PlanService(database.Context);
-        var workspaceService = new WorkspaceService(database.Context, planService);
-        return new TeamService(database.Context, workspaceService, planService);
+        var workspaceService = new WorkspaceService(
+            database.Context,
+            planService,
+            NullLogger<WorkspaceService>.Instance,
+            NoopRetroMetrics.Instance);
+        return new TeamService(database.Context, workspaceService, planService, NoopRetroMetrics.Instance);
     }
 }

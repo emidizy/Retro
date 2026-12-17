@@ -161,5 +161,5 @@ public class GroupServiceTests
     }
 
     private static GroupService CreateService(TestDatabase database, RecordingNotifier notifier)
-        => new(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier);
+        => new(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier, NoopRetroMetrics.Instance);
 }

@@ -195,5 +195,5 @@ public class ActionItemServiceTests
     };
 
     private static ActionItemService CreateService(TestDatabase database, RecordingNotifier notifier)
-        => new(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier);
+        => new(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier, NoopRetroMetrics.Instance);
 }

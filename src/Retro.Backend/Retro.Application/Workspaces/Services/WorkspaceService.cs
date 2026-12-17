@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Retro.Application.Common;
+using Retro.Application.Observability.Interfaces;
 using Retro.Application.Workspaces.Dtos;
 using Retro.Application.Workspaces.Interfaces;
 using Retro.Domain.Workspaces.Entities;
@@ -7,7 +9,11 @@ using Retro.Domain.Workspaces.Enums;
 
 namespace Retro.Application.Workspaces.Services;
 
-public sealed class WorkspaceService(IRetroDbContext db, IPlanService planService) : IWorkspaceService
+public sealed class WorkspaceService(
+    IRetroDbContext db,
+    IPlanService planService,
+    ILogger<WorkspaceService> logger,
+    IRetroMetrics metrics) : IWorkspaceService
 {
     public async Task<Result<List<WorkspaceDto>>> ListWorkspacesAsync(Guid userId, CancellationToken cancellationToken = default)
     {
@@ -54,6 +60,7 @@ public sealed class WorkspaceService(IRetroDbContext db, IPlanService planServic
         await db.Workspaces.AddAsync(workspace, cancellationToken);
         await db.WorkspaceMembers.AddAsync(membership, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.WorkspaceCreated();
 
         return Result<WorkspaceDto>.Success(Map(workspace, WorkspaceRole.Owner, 1, 0));
     }
@@ -144,6 +151,7 @@ public sealed class WorkspaceService(IRetroDbContext db, IPlanService planServic
         var member = new WorkspaceMember(workspaceId, targetUser.Id, request.Role);
         await db.WorkspaceMembers.AddAsync(member, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.WorkspaceMemberAdded();
 
         return Result<WorkspaceMemberDto>.Success(new WorkspaceMemberDto
         {
@@ -178,6 +186,7 @@ public sealed class WorkspaceService(IRetroDbContext db, IPlanService planServic
 
         db.WorkspaceMembers.Remove(member);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.WorkspaceMemberRemoved();
         return Result<bool>.Success(true);
     }
 
@@ -201,6 +210,8 @@ public sealed class WorkspaceService(IRetroDbContext db, IPlanService planServic
         var workspace = await db.Workspaces.SingleAsync(w => w.Id == workspaceId, cancellationToken);
         workspace.ChangePlan(request.Plan);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.WorkspacePlanChanged(request.Plan.ToString());
+        logger.LogInformation("Workspace {WorkspaceId} plan changed to {Plan}", workspaceId, request.Plan);
 
         var memberCount = await db.WorkspaceMembers.CountAsync(m => m.WorkspaceId == workspaceId, cancellationToken);
         var teamCount = await db.Teams.CountAsync(t => t.WorkspaceId == workspaceId, cancellationToken);

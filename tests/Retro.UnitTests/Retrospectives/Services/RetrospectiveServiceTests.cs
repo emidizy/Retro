@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using Retro.Application.Common;
 using Retro.Application.Retrospectives.Dtos;
@@ -507,7 +508,11 @@ public class RetrospectiveServiceTests
     private static RetrospectiveService CreateService(TestDatabase database, RecordingNotifier notifier)
     {
         var planService = new PlanService(database.Context);
-        var workspaceService = new WorkspaceService(database.Context, planService);
+        var workspaceService = new WorkspaceService(
+            database.Context,
+            planService,
+            NullLogger<WorkspaceService>.Instance,
+            NoopRetroMetrics.Instance);
         var accessPolicy = new RetrospectiveAccessPolicy(database.Context);
         return new RetrospectiveService(
             database.Context,
@@ -515,6 +520,8 @@ public class RetrospectiveServiceTests
             planService,
             accessPolicy,
             new StubJwtTokenService(),
-            notifier);
+            notifier,
+            NullLogger<RetrospectiveService>.Instance,
+            NoopRetroMetrics.Instance);
     }
 }

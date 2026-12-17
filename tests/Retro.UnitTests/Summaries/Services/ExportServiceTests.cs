@@ -19,8 +19,8 @@ public class ExportServiceTests
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Completed);
         await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Great demo", FeedbackCategory.WentWell);
         var access = new RetrospectiveAccessPolicy(database.Context);
-        var summaryService = new SummaryService(database.Context, access);
-        var exportService = new ExportService(database.Context, access, summaryService, new PlanService(database.Context));
+        var summaryService = new SummaryService(database.Context, access, NoopRetroMetrics.Instance);
+        var exportService = new ExportService(database.Context, access, summaryService, new PlanService(database.Context), NoopRetroMetrics.Instance);
 
         // Act
         var result = await exportService.ExportMarkdownAsync(
@@ -43,8 +43,8 @@ public class ExportServiceTests
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Completed, WorkspacePlan.Free);
         await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Comma, \"quote\" and newline\nhere", FeedbackCategory.WentWell);
         var access = new RetrospectiveAccessPolicy(database.Context);
-        var summaryService = new SummaryService(database.Context, access);
-        var exportService = new ExportService(database.Context, access, summaryService, new PlanService(database.Context));
+        var summaryService = new SummaryService(database.Context, access, NoopRetroMetrics.Instance);
+        var exportService = new ExportService(database.Context, access, summaryService, new PlanService(database.Context), NoopRetroMetrics.Instance);
 
         // Act
         var result = await exportService.ExportCsvAsync(
@@ -64,8 +64,8 @@ public class ExportServiceTests
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Completed, WorkspacePlan.Pro);
         await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Comma, \"quote\" and newline\nhere", FeedbackCategory.WentWell);
         var access = new RetrospectiveAccessPolicy(database.Context);
-        var summaryService = new SummaryService(database.Context, access);
-        var exportService = new ExportService(database.Context, access, summaryService, new PlanService(database.Context));
+        var summaryService = new SummaryService(database.Context, access, NoopRetroMetrics.Instance);
+        var exportService = new ExportService(database.Context, access, summaryService, new PlanService(database.Context), NoopRetroMetrics.Instance);
 
         // Act
         var result = await exportService.ExportCsvAsync(

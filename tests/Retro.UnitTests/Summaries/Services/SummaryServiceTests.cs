@@ -41,7 +41,7 @@ public class SummaryServiceTests
         await db.ActionItems.AddAsync(new ActionItem(seeded.Retrospective.Id, "Stabilise CI", challenge.Id, named.Id, new DateOnly(2027, 1, 15)));
         await db.SaveChangesAsync();
 
-        var service = new SummaryService(db, new RetrospectiveAccessPolicy(db));
+        var service = new SummaryService(db, new RetrospectiveAccessPolicy(db), NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.GenerateAsync(new CallerContext(seeded.Facilitator.Id, null, null), seeded.Retrospective.Id);
@@ -75,7 +75,7 @@ public class SummaryServiceTests
         // Arrange
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
-        var service = new SummaryService(database.Context, new RetrospectiveAccessPolicy(database.Context));
+        var service = new SummaryService(database.Context, new RetrospectiveAccessPolicy(database.Context), NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.GenerateAsync(new CallerContext(seeded.Facilitator.Id, null, null), seeded.Retrospective.Id);

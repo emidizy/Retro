@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Retro.Application.Common;
+using Retro.Application.Observability.Interfaces;
 using Retro.Application.Realtime;
 using Retro.Application.Realtime.Interfaces;
 using Retro.Application.Retrospectives.Interfaces;
@@ -18,7 +19,8 @@ public sealed class RetroHub(
     IRetrospectiveNotifier notifier,
     IRetroDbContext db,
     RetroConnectionRegistry connections,
-    ILogger<RetroHub> logger) : Hub
+    ILogger<RetroHub> logger,
+    IRetroMetrics metrics) : Hub
 {
     public async Task JoinRetrospective(Guid retrospectiveId)
     {
@@ -47,6 +49,7 @@ public sealed class RetroHub(
         }
 
         connections.AddOrUpdate(Context.ConnectionId, retrospectiveId, caller.IsParticipantOf(retrospectiveId) ? caller.ParticipantId : null);
+        metrics.SignalRConnected();
 
         if (participantDto is not null)
         {
@@ -57,27 +60,31 @@ public sealed class RetroHub(
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         var info = connections.Remove(Context.ConnectionId);
-        if (info?.ParticipantId is Guid participantId)
+        if (info is not null)
         {
-            var hasOtherConnection = connections.HasOtherConnectionForParticipant(participantId, info.RetrospectiveId, Context.ConnectionId);
-            if (!hasOtherConnection)
+            metrics.SignalRDisconnected();
+            if (info.ParticipantId is Guid participantId)
             {
-                try
+                var hasOtherConnection = connections.HasOtherConnectionForParticipant(participantId, info.RetrospectiveId, Context.ConnectionId);
+                if (!hasOtherConnection)
                 {
-                    var participant = await db.Participants
-                        .AsNoTracking()
-                        .Include(p => p.Retrospective)
-                        .SingleOrDefaultAsync(p => p.Id == participantId && p.RetrospectiveId == info.RetrospectiveId);
-                    if (participant is not null)
+                    try
                     {
-                        await notifier.ParticipantLeftAsync(
-                            info.RetrospectiveId,
-                            participant.ToDto(participant.Retrospective.CreatedByUserId, null));
+                        var participant = await db.Participants
+                            .AsNoTracking()
+                            .Include(p => p.Retrospective)
+                            .SingleOrDefaultAsync(p => p.Id == participantId && p.RetrospectiveId == info.RetrospectiveId);
+                        if (participant is not null)
+                        {
+                            await notifier.ParticipantLeftAsync(
+                                info.RetrospectiveId,
+                                participant.ToDto(participant.Retrospective.CreatedByUserId, null));
+                        }
                     }
-                }
-                catch (Exception ex)
-                {
-                    logger.LogWarning(ex, "Failed to broadcast participant leave for retrospective {RetrospectiveId}", info.RetrospectiveId);
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex, "Failed to broadcast participant leave for retrospective {RetrospectiveId}", info.RetrospectiveId);
+                    }
                 }
             }
         }

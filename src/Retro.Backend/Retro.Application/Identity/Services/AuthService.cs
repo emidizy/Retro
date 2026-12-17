@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Retro.Application.Common;
 using Retro.Application.Identity.Dtos;
 using Retro.Application.Identity.Interfaces;
 using Retro.Application.Identity.Mappings;
+using Retro.Application.Observability.Interfaces;
 using Retro.Domain.Identity.Entities;
 using Retro.Domain.Workspaces.Entities;
 using Retro.Domain.Workspaces.Enums;
@@ -12,7 +14,9 @@ namespace Retro.Application.Identity.Services;
 public sealed class AuthService(
     IRetroDbContext db,
     IGoogleTokenValidator googleTokenValidator,
-    IJwtTokenService jwtTokenService) : IAuthService
+    IJwtTokenService jwtTokenService,
+    ILogger<AuthService> logger,
+    IRetroMetrics metrics) : IAuthService
 {
     private const string GoogleProvider = "Google";
 
@@ -33,6 +37,7 @@ public sealed class AuthService(
         var email = googleUser.Email.Trim();
         var user = await db.Users
             .SingleOrDefaultAsync(u => u.ExternalProvider == GoogleProvider && u.ExternalProviderId == googleUser.Subject, cancellationToken);
+        var isNewUser = false;
 
         if (user is null)
         {
@@ -42,6 +47,7 @@ public sealed class AuthService(
             {
                 user = new User(email, googleUser.Name, googleUser.PictureUrl, GoogleProvider, googleUser.Subject);
                 await db.Users.AddAsync(user, cancellationToken);
+                isNewUser = true;
             }
             else
             {
@@ -56,6 +62,8 @@ public sealed class AuthService(
 
         await EnsurePersonalWorkspaceAsync(user, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.AuthSignedIn(GoogleProvider, isNewUser);
+        logger.LogInformation("User {UserId} signed in with {Provider} (new user: {IsNewUser})", user.Id, GoogleProvider, isNewUser);
 
         var token = jwtTokenService.CreateUserToken(user.Id, user.Email, user.DisplayName);
         return Result<AuthResponse>.Success(new AuthResponse
@@ -75,14 +83,18 @@ public sealed class AuthService(
         var email = request.Email.Trim();
         var user = await db.Users
             .SingleOrDefaultAsync(u => u.ExternalProvider == "Dev" && u.ExternalProviderId == email.ToLower(), cancellationToken);
+        var isNewUser = false;
         if (user is null)
         {
             user = new User(email, request.DisplayName, null, "Dev", email.ToLower());
             await db.Users.AddAsync(user, cancellationToken);
+            isNewUser = true;
         }
 
         await EnsurePersonalWorkspaceAsync(user, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.AuthSignedIn("Dev", isNewUser);
+        logger.LogInformation("User {UserId} signed in with {Provider} (new user: {IsNewUser})", user.Id, "Dev", isNewUser);
 
         var token = jwtTokenService.CreateUserToken(user.Id, user.Email, user.DisplayName);
         return Result<AuthResponse>.Success(new AuthResponse

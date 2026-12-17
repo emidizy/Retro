@@ -18,7 +18,7 @@ public class FeedbackServiceTests
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database);
         var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: true);
-        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.CreateAsync(
@@ -40,7 +40,7 @@ public class FeedbackServiceTests
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database);
         var notifier = new RecordingNotifier();
-        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier, NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.CreateAsync(
@@ -61,7 +61,7 @@ public class FeedbackServiceTests
         // Arrange
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database);
-        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
         var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
         var request = new CreateFeedbackRequest { Content = "Same note", Category = FeedbackCategory.Improvement };
 
@@ -83,7 +83,7 @@ public class FeedbackServiceTests
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
         var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
         var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Original", FeedbackCategory.WentWell);
-        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
 
         // Act
         var byOther = await service.UpdateAsync(
@@ -111,7 +111,7 @@ public class FeedbackServiceTests
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
         var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: true);
         var item = await TestData.AddFeedbackAsync(database, seeded, guest, "Guest note", FeedbackCategory.DidNotGoWell);
-        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.DeleteAsync(TestData.AsParticipant(seeded, seeded.FacilitatorParticipant), item.Id);
@@ -127,7 +127,7 @@ public class FeedbackServiceTests
         // Arrange
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
-        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
         var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
         var request = new CreateFeedbackRequest { Content = "Note", Category = FeedbackCategory.Improvement };
         seeded.Retrospective.SetFeedbackLocked(true);
@@ -147,7 +147,7 @@ public class FeedbackServiceTests
         // Arrange
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Completed);
-        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.CreateAsync(
@@ -167,7 +167,7 @@ public class FeedbackServiceTests
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
         await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Existing note", FeedbackCategory.WentWell);
-        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.GetFeedbackAsync(
@@ -190,7 +190,7 @@ public class FeedbackServiceTests
         var group = await TestData.AddGroupAsync(database, seeded, "Process");
         var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Move me", FeedbackCategory.WentWell);
         var notifier = new RecordingNotifier();
-        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier, NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.MoveAsync(
@@ -212,7 +212,7 @@ public class FeedbackServiceTests
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
         var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Move me", FeedbackCategory.WentWell);
-        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.MoveAsync(
@@ -233,7 +233,7 @@ public class FeedbackServiceTests
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
         var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
         var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Protected", FeedbackCategory.WentWell);
-        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
 
         // Act
         var result = await service.DeleteAsync(TestData.AsParticipant(seeded, guest), item.Id);

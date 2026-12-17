@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Retro.Application.Common;
+using Retro.Application.Observability.Interfaces;
 using Retro.Application.Teams.Dtos;
 using Retro.Application.Teams.Interfaces;
 using Retro.Application.Workspaces.Interfaces;
@@ -8,7 +9,11 @@ using Retro.Domain.Workspaces.Entities;
 
 namespace Retro.Application.Teams.Services;
 
-public sealed class TeamService(IRetroDbContext db, IWorkspaceService workspaceService, IPlanService planService) : ITeamService
+public sealed class TeamService(
+    IRetroDbContext db,
+    IWorkspaceService workspaceService,
+    IPlanService planService,
+    IRetroMetrics metrics) : ITeamService
 {
     public async Task<Result<List<TeamDto>>> ListTeamsAsync(Guid userId, CancellationToken cancellationToken = default)
     {
@@ -52,6 +57,7 @@ public sealed class TeamService(IRetroDbContext db, IWorkspaceService workspaceS
         var team = new Team(request.WorkspaceId, request.Name);
         await db.Teams.AddAsync(team, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.TeamCreated();
 
         return Result<TeamDto>.Success(Map(team, workspace));
     }
@@ -98,6 +104,7 @@ public sealed class TeamService(IRetroDbContext db, IWorkspaceService workspaceS
 
         team.Rename(request.Name);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.TeamUpdated();
         return Result<TeamDto>.Success(Map(team));
     }
 
@@ -117,6 +124,7 @@ public sealed class TeamService(IRetroDbContext db, IWorkspaceService workspaceS
 
         db.Teams.Remove(team);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.TeamDeleted();
         return Result<bool>.Success(true);
     }
 

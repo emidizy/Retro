@@ -4,7 +4,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Retro.Application.Common;
 using Retro.Application.Identity.Interfaces;
 using Retro.Application.Identity.Options;
+using Retro.Application.Observability.Interfaces;
 using Retro.Infrastructure.Authentication;
+using Retro.Infrastructure.Observability.Services;
 using Retro.Infrastructure.Persistence;
 
 namespace Retro.Infrastructure.Extensions;
@@ -26,6 +28,8 @@ public static class ServiceRegistry
         services.AddScoped<IRetroDbContext>(provider => provider.GetRequiredService<RetroDbContext>());
         services.AddScoped<IGoogleTokenValidator, GoogleTokenValidator>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
+        services.AddSingleton<RetroMetrics>();
+        services.AddSingleton<IRetroMetrics>(provider => provider.GetRequiredService<RetroMetrics>());
         return services;
     }
 }

@@ -19,7 +19,7 @@ public class ReactionServiceTests
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
         var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
         var notifier = new RecordingNotifier();
-        var service = new ReactionService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier);
+        var service = new ReactionService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier, NoopRetroMetrics.Instance);
         var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "One", FeedbackCategory.WentWell);
 
         // Act
@@ -49,7 +49,7 @@ public class ReactionServiceTests
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
         var caller = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
-        var service = new ReactionService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier());
+        var service = new ReactionService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
         var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "One", FeedbackCategory.WentWell);
 
         // Act

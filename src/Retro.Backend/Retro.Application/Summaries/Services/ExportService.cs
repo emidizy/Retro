@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Retro.Application.Common;
+using Retro.Application.Observability.Interfaces;
 using Retro.Application.Retrospectives.Interfaces;
 using Retro.Application.Summaries.Dtos;
 using Retro.Application.Summaries.Interfaces;
@@ -13,7 +14,8 @@ public sealed class ExportService(
     IRetroDbContext db,
     IRetrospectiveAccessPolicy accessPolicy,
     ISummaryService summaryService,
-    IPlanService planService) : IExportService
+    IPlanService planService,
+    IRetroMetrics metrics) : IExportService
 {
     public async Task<Result<string>> ExportMarkdownAsync(
         CallerContext caller,
@@ -32,6 +34,7 @@ public sealed class ExportService(
             return Result<string>.Failure(summaryResult.Message, summaryResult.Error);
         }
 
+        metrics.ExportGenerated("markdown");
         return Result<string>.Success(BuildMarkdown(summaryResult.Data!));
     }
 
@@ -52,6 +55,7 @@ public sealed class ExportService(
             return Result<string>.Failure(summaryResult.Message, summaryResult.Error);
         }
 
+        metrics.ExportGenerated("csv");
         return Result<string>.Success(BuildCsv(summaryResult.Data!));
     }
 

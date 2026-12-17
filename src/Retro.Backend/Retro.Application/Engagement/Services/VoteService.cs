@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Retro.Application.Common;
 using Retro.Application.Engagement.Interfaces;
+using Retro.Application.Observability.Interfaces;
 using Retro.Application.Realtime.Dtos;
 using Retro.Application.Realtime.Interfaces;
 using Retro.Application.Retrospectives.Interfaces;
@@ -12,7 +13,8 @@ namespace Retro.Application.Engagement.Services;
 public sealed class VoteService(
     IRetroDbContext db,
     IRetrospectiveAccessPolicy accessPolicy,
-    IRetrospectiveNotifier notifier) : IVoteService
+    IRetrospectiveNotifier notifier,
+    IRetroMetrics metrics) : IVoteService
 {
     public async Task<Result<int>> AddAsync(CallerContext caller, Guid feedbackId, CancellationToken cancellationToken = default)
     {
@@ -68,6 +70,7 @@ public sealed class VoteService(
                 VoteCount = voteCount
             },
             cancellationToken);
+        metrics.VoteAdded();
 
         return Result<int>.Success(voteCount);
     }
@@ -114,6 +117,7 @@ public sealed class VoteService(
                 VoteCount = voteCount
             },
             cancellationToken);
+        metrics.VoteRemoved();
 
         return Result<int>.Success(voteCount);
     }

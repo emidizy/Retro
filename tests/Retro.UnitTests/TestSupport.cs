@@ -4,6 +4,7 @@ using Retro.Application.Common;
 using Retro.Application.Feedback.Dtos;
 using Retro.Application.Identity.Interfaces;
 using Retro.Application.Identity.Models;
+using Retro.Application.Observability.Interfaces;
 using Retro.Application.Realtime.Interfaces;
 using Retro.Application.Realtime.Dtos;
 using Retro.Application.Retrospectives.Dtos;
@@ -95,6 +96,77 @@ public sealed class RecordingNotifier : IRetrospectiveNotifier
         Events.Add((retrospectiveId, eventName, payload));
         return Task.CompletedTask;
     }
+}
+
+public sealed class NoopRetroMetrics : IRetroMetrics
+{
+    public static readonly NoopRetroMetrics Instance = new();
+
+    public void AuthSignedIn(string provider, bool isNewUser) { }
+
+    public void WorkspaceCreated() { }
+
+    public void WorkspaceMemberAdded() { }
+
+    public void WorkspaceMemberRemoved() { }
+
+    public void WorkspacePlanChanged(string plan) { }
+
+    public void TeamCreated() { }
+
+    public void TeamUpdated() { }
+
+    public void TeamDeleted() { }
+
+    public void RetrospectiveCreated() { }
+
+    public void RetrospectiveStatusChanged(string status) { }
+
+    public void InvitationGenerated() { }
+
+    public void InvitationRevoked() { }
+
+    public void ParticipantJoined(bool isFacilitator, bool isAnonymous) { }
+
+    public void FeedbackCreated(bool isAnonymous) { }
+
+    public void FeedbackUpdated() { }
+
+    public void FeedbackDeleted() { }
+
+    public void FeedbackMoved() { }
+
+    public void FeedbackGrouped() { }
+
+    public void FeedbackGroupCreated() { }
+
+    public void FeedbackGroupUpdated() { }
+
+    public void FeedbackGroupDeleted() { }
+
+    public void ReactionAdded() { }
+
+    public void ReactionRemoved() { }
+
+    public void VoteAdded() { }
+
+    public void VoteRemoved() { }
+
+    public void ActionItemCreated() { }
+
+    public void ActionItemUpdated() { }
+
+    public void ActionItemDeleted() { }
+
+    public void SummaryGenerated() { }
+
+    public void ExportGenerated(string format) { }
+
+    public void HttpRequestCompleted(string method, string endpoint, int statusCode, double durationMilliseconds) { }
+
+    public void SignalRConnected() { }
+
+    public void SignalRDisconnected() { }
 }
 
 public sealed class StubJwtTokenService : IJwtTokenService

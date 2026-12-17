@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Retro.Application.ActionItems.Mappings;
 using Retro.Application.Common;
+using Retro.Application.Observability.Interfaces;
 using Retro.Application.Retrospectives.Interfaces;
 using Retro.Application.Summaries.Dtos;
 using Retro.Application.Summaries.Interfaces;
@@ -10,7 +11,10 @@ using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.Application.Summaries.Services;
 
-public sealed class SummaryService(IRetroDbContext db, IRetrospectiveAccessPolicy accessPolicy) : ISummaryService
+public sealed class SummaryService(
+    IRetroDbContext db,
+    IRetrospectiveAccessPolicy accessPolicy,
+    IRetroMetrics metrics) : ISummaryService
 {
     public async Task<Result<RetrospectiveSummaryDto>> GenerateAsync(
         CallerContext caller,
@@ -145,6 +149,7 @@ public sealed class SummaryService(IRetroDbContext db, IRetrospectiveAccessPolic
             }
         };
 
+        metrics.SummaryGenerated();
         return Result<RetrospectiveSummaryDto>.Success(summary);
     }
 }

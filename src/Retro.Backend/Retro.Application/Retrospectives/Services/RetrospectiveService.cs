@@ -1,8 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Retro.Application.ActionItems.Mappings;
 using Retro.Application.Common;
+using Retro.Application.Observability.Interfaces;
 using Retro.Application.Feedback.Mappings;
 using Retro.Application.Identity.Interfaces;
 using Retro.Application.Realtime.Dtos;
@@ -25,7 +27,9 @@ public sealed class RetrospectiveService(
     IPlanService planService,
     IRetrospectiveAccessPolicy accessPolicy,
     IJwtTokenService jwtTokenService,
-    IRetrospectiveNotifier notifier) : IRetrospectiveService
+    IRetrospectiveNotifier notifier,
+    ILogger<RetrospectiveService> logger,
+    IRetroMetrics metrics) : IRetrospectiveService
 {
     private const int InvitationLifetimeDays = 7;
     private const int MaxTitleLength = 300;
@@ -118,6 +122,7 @@ public sealed class RetrospectiveService(
         var retrospective = new Retrospective(teamId, request.Title, request.TemplateType, userId);
         await db.Retrospectives.AddAsync(retrospective, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.RetrospectiveCreated();
 
         return Result<RetrospectiveDto>.Success(Map(retrospective, team, team.Workspace, creator, 0, 0));
     }
@@ -313,6 +318,7 @@ public sealed class RetrospectiveService(
 
         await db.SaveChangesAsync(cancellationToken);
         await NotifyStatusAsync(retrospective, cancellationToken);
+        logger.LogInformation("Retrospective {RetrospectiveId} feedback lock set to {IsLocked}", retrospective.Id, retrospective.IsFeedbackLocked);
         return Result<RetrospectiveDto>.Success(await MapWithCountsAsync(retrospective, cancellationToken));
     }
 
@@ -362,6 +368,8 @@ public sealed class RetrospectiveService(
         var expiresAt = DateTime.UtcNow.AddDays(InvitationLifetimeDays);
         retrospective.SetInvitation(HashToken(token), expiresAt);
         await db.SaveChangesAsync(cancellationToken);
+        metrics.InvitationGenerated();
+        logger.LogInformation("Invitation generated for retrospective {RetrospectiveId}", retrospectiveId);
 
         return Result<InvitationResponse>.Success(new InvitationResponse
         {
@@ -383,6 +391,8 @@ public sealed class RetrospectiveService(
 
         facilitatorCheck.Data!.RevokeInvitation();
         await db.SaveChangesAsync(cancellationToken);
+        metrics.InvitationRevoked();
+        logger.LogInformation("Invitation revoked for retrospective {RetrospectiveId}", retrospectiveId);
         return Result<bool>.Success(true);
     }
 
@@ -438,6 +448,7 @@ public sealed class RetrospectiveService(
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        metrics.ParticipantJoined(retrospective.CreatedByUserId == userId, participant.IsAnonymous);
         var token = jwtTokenService.CreateParticipantToken(participant.Id, retrospectiveId, userId);
         return Result<JoinRetrospectiveResponse>.Success(new JoinRetrospectiveResponse
         {
@@ -508,6 +519,9 @@ public sealed class RetrospectiveService(
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        metrics.ParticipantJoined(
+            participant.UserId.HasValue && participant.UserId.Value == retrospective.CreatedByUserId,
+            participant.IsAnonymous);
         var jwt = jwtTokenService.CreateParticipantToken(participant.Id, retrospective.Id, participant.UserId);
         return Result<JoinRetrospectiveResponse>.Success(new JoinRetrospectiveResponse
         {
@@ -552,6 +566,8 @@ public sealed class RetrospectiveService(
 
         await db.SaveChangesAsync(cancellationToken);
         await NotifyStatusAsync(retrospective, cancellationToken);
+        metrics.RetrospectiveStatusChanged(retrospective.Status.ToString());
+        logger.LogInformation("Retrospective {RetrospectiveId} moved to {Status}", retrospective.Id, retrospective.Status);
         return Result<RetrospectiveDto>.Success(await MapWithCountsAsync(retrospective, cancellationToken));
     }
 

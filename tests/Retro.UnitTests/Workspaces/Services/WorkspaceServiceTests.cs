@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using Retro.Application.Common;
 using Retro.Application.Workspaces.Dtos;
@@ -15,7 +16,7 @@ public class WorkspaceServiceTests
         // Arrange
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database);
-        var service = new WorkspaceService(database.Context, new PlanService(database.Context));
+        var service = CreateService(database);
 
         // Act
         var result = await service.ListWorkspacesAsync(seeded.Facilitator.Id);
@@ -34,7 +35,7 @@ public class WorkspaceServiceTests
         // Arrange
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, plan: WorkspacePlan.Pro);
-        var service = new WorkspaceService(database.Context, new PlanService(database.Context));
+        var service = CreateService(database);
 
         // Act
         var result = await service.CreateWorkspaceAsync(seeded.Facilitator.Id, new CreateWorkspaceRequest { Name = " " });
@@ -49,7 +50,7 @@ public class WorkspaceServiceTests
         // Arrange
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database);
-        var service = new WorkspaceService(database.Context, new PlanService(database.Context));
+        var service = CreateService(database);
 
         // Act
         var result = await service.CreateWorkspaceAsync(
@@ -67,7 +68,7 @@ public class WorkspaceServiceTests
         // Arrange
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, plan: WorkspacePlan.Pro);
-        var service = new WorkspaceService(database.Context, new PlanService(database.Context));
+        var service = CreateService(database);
 
         // Act
         var result = await service.CreateWorkspaceAsync(
@@ -90,7 +91,7 @@ public class WorkspaceServiceTests
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database);
         var outsider = await TestData.AddUserAsync(database, "outsider@test.local", "Outsider");
-        var service = new WorkspaceService(database.Context, new PlanService(database.Context));
+        var service = CreateService(database);
 
         // Act
         var found = await service.GetWorkspaceAsync(seeded.Facilitator.Id, seeded.Workspace.Id);
@@ -112,7 +113,7 @@ public class WorkspaceServiceTests
         var member = await TestData.AddUserAsync(database, "member@test.local", "Member");
         await TestData.AddWorkspaceMemberAsync(database, seeded, member);
         var outsider = await TestData.AddUserAsync(database, "outsider@test.local", "Outsider");
-        var service = new WorkspaceService(database.Context, new PlanService(database.Context));
+        var service = CreateService(database);
 
         // Act
         var result = await service.GetMembersAsync(seeded.Facilitator.Id, seeded.Workspace.Id);
@@ -134,7 +135,7 @@ public class WorkspaceServiceTests
         var member = await TestData.AddUserAsync(database, "member@test.local", "Member");
         await TestData.AddWorkspaceMemberAsync(database, seeded, member);
         var target = await TestData.AddUserAsync(database, "target@test.local", "Target");
-        var service = new WorkspaceService(database.Context, new PlanService(database.Context));
+        var service = CreateService(database);
 
         // Act
         var nonAdmin = await service.AddMemberAsync(
@@ -180,7 +181,7 @@ public class WorkspaceServiceTests
         var membership = await TestData.AddWorkspaceMemberAsync(database, seeded, member);
         var ownerMembership = await database.Context.WorkspaceMembers
             .SingleAsync(m => m.WorkspaceId == seeded.Workspace.Id && m.UserId == seeded.Facilitator.Id);
-        var service = new WorkspaceService(database.Context, new PlanService(database.Context));
+        var service = CreateService(database);
 
         // Act
         var removeOwner = await service.RemoveMemberAsync(
@@ -212,7 +213,7 @@ public class WorkspaceServiceTests
         var seeded = await TestData.CreateRetroAsync(database);
         var admin = await TestData.AddUserAsync(database, "admin@test.local", "Admin");
         await TestData.AddWorkspaceMemberAsync(database, seeded, admin, WorkspaceRole.Admin);
-        var service = new WorkspaceService(database.Context, new PlanService(database.Context));
+        var service = CreateService(database);
 
         // Act
         var denied = await service.UpdatePlanAsync(
@@ -243,7 +244,7 @@ public class WorkspaceServiceTests
         var outsider = await TestData.AddUserAsync(database, "outsider@test.local", "Outsider");
         await TestData.AddWorkspaceMemberAsync(database, seeded, admin, WorkspaceRole.Admin);
         await TestData.AddWorkspaceMemberAsync(database, seeded, member, WorkspaceRole.Member);
-        var service = new WorkspaceService(database.Context, new PlanService(database.Context));
+        var service = CreateService(database);
 
         // Act
         var membership = await service.FindMembershipAsync(seeded.Facilitator.Id, seeded.Workspace.Id);
@@ -259,4 +260,11 @@ public class WorkspaceServiceTests
         Assert.That(memberResult.Error, Is.EqualTo(ResultError.Forbidden));
         Assert.That(outsiderResult.Error, Is.EqualTo(ResultError.NotFound));
     }
+
+    private static WorkspaceService CreateService(TestDatabase database)
+        => new(
+            database.Context,
+            new PlanService(database.Context),
+            NullLogger<WorkspaceService>.Instance,
+            NoopRetroMetrics.Instance);
 }
