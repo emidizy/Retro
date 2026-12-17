@@ -1,12 +1,15 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Retro.Application.Common;
 using Retro.Application.Identity.Dtos;
 using Retro.Application.Identity.Interfaces;
+using Retro.WebApi.RateLimiting;
 
 namespace Retro.WebApi.Controllers;
 
 [Route("api/auth")]
+[EnableRateLimiting(RateLimitPolicies.Auth)]
 public sealed class AuthController(
     IAuthService authService,
     IConfiguration configuration,

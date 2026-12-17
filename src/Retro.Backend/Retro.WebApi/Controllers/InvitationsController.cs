@@ -1,11 +1,14 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Retro.Application.Retrospectives.Dtos;
 using Retro.Application.Retrospectives.Interfaces;
+using Retro.WebApi.RateLimiting;
 
 namespace Retro.WebApi.Controllers;
 
 [Route("api/invitations")]
+[EnableRateLimiting(RateLimitPolicies.InvitationJoin)]
 public sealed class InvitationsController(IRetrospectiveService retrospectiveService) : BaseController
 {
     [AllowAnonymous]

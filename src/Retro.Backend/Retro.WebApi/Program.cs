@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
@@ -13,6 +14,7 @@ using Retro.Infrastructure.Observability.Services;
 using Retro.WebApi.Hubs;
 using Retro.WebApi.Middleware;
 using Retro.WebApi.Authorization;
+using Retro.WebApi.RateLimiting;
 using Retro.WebApi.Realtime;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -46,6 +48,38 @@ builder.Services.AddSingleton<RetroConnectionRegistry>();
 builder.Services.AddScoped<IRetrospectiveNotifier, SignalRRetrospectiveNotifier>();
 builder.Services.AddExceptionHandler<ExceptionHandler>();
 builder.Services.AddHealthChecks();
+builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(RateLimitPolicies.Auth, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = RateLimitPolicies.AuthPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.AddPolicy(RateLimitPolicies.InvitationJoin, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = RateLimitPolicies.InvitationPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+    options.AddPolicy(RateLimitPolicies.HubConnections, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = RateLimitPolicies.HubConnectionPermitLimit,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
 
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
     ?? throw new InvalidOperationException($"Missing configuration for {JwtOptions.SectionName}.");
@@ -124,21 +158,24 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseMiddleware<RequestMetricsMiddleware>();
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseExceptionHandler("/error");
 
 if (!app.Environment.IsDevelopment())
 {
+    app.UseHsts();
     app.UseHttpsRedirection();
 }
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseCors("Default");
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHub<RetroHub>("/hubs/retrospectives");
+app.MapHub<RetroHub>("/hubs/retrospectives").RequireRateLimiting(RateLimitPolicies.HubConnections);
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapGet("/metrics", (HttpContext context, RetroMetrics metrics) =>
 {
