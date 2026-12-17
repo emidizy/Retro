@@ -24,3 +24,10 @@ export const deleteDraft = (draftId: string, token: string) =>
 
 export const publishDraft = (draftId: string, token: string) =>
   api<FeedbackItem>(`/drafts/${draftId}/publish`, { method: 'POST' }, token);
+
+export const publishAllDrafts = (retrospectiveId: string, token: string) =>
+  api<FeedbackItem[]>(
+    `/retrospectives/${retrospectiveId}/drafts/publish-all`,
+    { method: 'POST' },
+    token,
+  );

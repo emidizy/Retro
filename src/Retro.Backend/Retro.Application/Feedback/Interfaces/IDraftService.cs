@@ -31,4 +31,9 @@ public interface IDraftService
         CallerContext caller,
         Guid draftId,
         CancellationToken cancellationToken = default);
+
+    Task<Result<List<FeedbackDto>>> PublishAllAsync(
+        CallerContext caller,
+        Guid retrospectiveId,
+        CancellationToken cancellationToken = default);
 }

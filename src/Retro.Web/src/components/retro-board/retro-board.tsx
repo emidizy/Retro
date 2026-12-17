@@ -8,7 +8,7 @@ import type { RetrospectiveColumn, RetrospectiveDetail, RetroSession } from '../
 import { ApiError } from '../../services/api';
 import { createAction, deleteAction, updateAction } from '../../services/action-items';
 import { createColumn, deleteColumn, reorderColumns, updateColumn } from '../../services/columns';
-import { createDraft, deleteDraft, listDrafts, publishDraft, updateDraft } from '../../services/drafts';
+import { createDraft, deleteDraft, listDrafts, publishAllDrafts, publishDraft, updateDraft } from '../../services/drafts';
 import { addReaction, addVote, removeReaction, removeVote } from '../../services/engagement';
 import {
   createFeedback,
@@ -896,6 +896,27 @@ export class RetroBoard {
     }, 'Could not post the draft.');
   }
 
+  private async publishAllDraftItems(): Promise<void> {
+    if (!this.token || this.drafts.length === 0) {
+      return;
+    }
+
+    const count = this.drafts.length;
+    if (!window.confirm(`Post all ${count} drafts to the board? They will become visible to everyone.`)) {
+      return;
+    }
+
+    await this.run(async () => {
+      const published = await publishAllDrafts(this.retrospectiveId, this.token!);
+      this.drafts = [];
+      this.cancelEditDraft();
+      for (const item of published) {
+        this.ownFeedbackIds.add(item.id);
+        this.applyFeedbackUpsert(item);
+      }
+    }, 'Could not post all drafts.');
+  }
+
   private async submitGroup(event: Event): Promise<void> {
     event.preventDefault();
     const title = this.newGroupTitle.trim();
@@ -1256,6 +1277,9 @@ export class RetroBoard {
               },
               onPublish: (draft) => {
                 void this.publishDraftItem(draft);
+              },
+              onPublishAll: () => {
+                void this.publishAllDraftItems();
               },
             })}
           </div>

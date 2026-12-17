@@ -47,4 +47,11 @@ public sealed class DraftsController(IDraftService draftService) : BaseControlle
         var result = await draftService.PublishAsync(Caller, draftId, cancellationToken);
         return result.IsSuccess ? Created(result) : Failure(result);
     }
+
+    [HttpPost("retrospectives/{retrospectiveId:guid}/drafts/publish-all")]
+    public async Task<IActionResult> PublishAllDrafts(Guid retrospectiveId, CancellationToken cancellationToken)
+    {
+        var result = await draftService.PublishAllAsync(Caller, retrospectiveId, cancellationToken);
+        return result.IsSuccess ? Ok(result) : Failure(result);
+    }
 }

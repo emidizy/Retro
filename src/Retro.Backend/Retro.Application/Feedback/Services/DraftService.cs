@@ -249,6 +249,125 @@ public sealed class DraftService(
         return Result<FeedbackDto>.Success(saved.ToDto(participantId));
     }
 
+    public async Task<Result<List<FeedbackDto>>> PublishAllAsync(
+        CallerContext caller,
+        Guid retrospectiveId,
+        CancellationToken cancellationToken = default)
+    {
+        var participantResult = await accessPolicy.RequireParticipantAsync(caller, retrospectiveId, cancellationToken);
+        if (!participantResult.IsSuccess)
+        {
+            return Result<List<FeedbackDto>>.Failure(participantResult.Message, participantResult.Error);
+        }
+
+        var accessContext = participantResult.Data!;
+        if (accessContext.Status is not (RetrospectiveStatus.Collecting or RetrospectiveStatus.Discussing))
+        {
+            return Result<List<FeedbackDto>>.Failure("Drafts can only be published while the retrospective is active.", ResultError.Conflict);
+        }
+
+        if (accessContext.IsFeedbackLocked)
+        {
+            return Result<List<FeedbackDto>>.Failure("Feedback submissions are locked.", ResultError.Conflict);
+        }
+
+        var participantId = accessContext.ParticipantId!.Value;
+        var drafts = await db.FeedbackDrafts
+            .Where(d => d.RetrospectiveId == retrospectiveId && d.ParticipantId == participantId)
+            .OrderBy(d => d.CreatedAt)
+            .ToListAsync(cancellationToken);
+        if (drafts.Count == 0)
+        {
+            return Result<List<FeedbackDto>>.Success([]);
+        }
+
+        var invalidContent = drafts.FirstOrDefault(d => ValidateContent(d.Content) is not null);
+        if (invalidContent is not null)
+        {
+            return Result<List<FeedbackDto>>.Failure(ValidateContent(invalidContent.Content)!);
+        }
+
+        var columnIds = drafts.Select(d => d.ColumnId).Distinct().ToList();
+        var validColumnIds = await db.RetrospectiveColumns
+            .AsNoTracking()
+            .Where(c => c.RetrospectiveId == retrospectiveId && columnIds.Contains(c.Id))
+            .Select(c => c.Id)
+            .ToListAsync(cancellationToken);
+        if (drafts.Any(d => !validColumnIds.Contains(d.ColumnId)))
+        {
+            return Result<List<FeedbackDto>>.Failure("A draft references a tab that no longer exists. Update it before posting.");
+        }
+
+        if (drafts
+            .GroupBy(d => d.Content.Trim().ToLowerInvariant())
+            .Any(entries => entries.Count() > 1))
+        {
+            return Result<List<FeedbackDto>>.Failure(
+                "Two drafts have the same content. Edit or delete one before posting.",
+                ResultError.Conflict);
+        }
+
+        var normalizedContents = drafts.Select(d => d.Content.Trim().ToLower()).ToList();
+        var existingDuplicate = await db.FeedbackItems
+            .AsNoTracking()
+            .AnyAsync(
+                f => f.RetrospectiveId == retrospectiveId &&
+                     f.ParticipantId == participantId &&
+                     normalizedContents.Contains(f.Content.ToLower()),
+                cancellationToken);
+        if (existingDuplicate)
+        {
+            return Result<List<FeedbackDto>>.Failure(
+                "One of your drafts matches feedback already posted. Edit or delete it before posting.",
+                ResultError.Conflict);
+        }
+
+        var createdItems = new List<FeedbackItem>();
+        foreach (var draft in drafts)
+        {
+            var item = new FeedbackItem(
+                retrospectiveId,
+                participantId,
+                draft.Content,
+                draft.ColumnId,
+                draft.IsAnonymous || accessContext.IsParticipantAnonymous);
+            await db.FeedbackItems.AddAsync(item, cancellationToken);
+            db.FeedbackDrafts.Remove(draft);
+            createdItems.Add(item);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        foreach (var item in createdItems)
+        {
+            metrics.FeedbackCreated(item.IsAnonymous);
+        }
+
+        var itemIds = createdItems.Select(item => item.Id).ToList();
+        var savedItems = await db.FeedbackItems
+            .AsNoTracking()
+            .Include(f => f.Participant)
+            .Include(f => f.Reactions)
+            .Include(f => f.Votes)
+            .Where(f => itemIds.Contains(f.Id))
+            .ToListAsync(cancellationToken);
+        var savedById = savedItems.ToDictionary(item => item.Id);
+        var orderedSaved = createdItems
+            .Where(item => savedById.ContainsKey(item.Id))
+            .Select(item => savedById[item.Id])
+            .ToList();
+        if (orderedSaved.Count != createdItems.Count)
+        {
+            return Result<List<FeedbackDto>>.Failure("Feedback could not be loaded after publishing.");
+        }
+
+        foreach (var saved in orderedSaved)
+        {
+            await notifier.FeedbackCreatedAsync(retrospectiveId, saved.ToDto(null), cancellationToken);
+        }
+
+        return Result<List<FeedbackDto>>.Success(orderedSaved.Select(f => f.ToDto(participantId)).ToList());
+    }
+
     private static string? ValidateContent(string? content)
     {
         if (string.IsNullOrWhiteSpace(content))

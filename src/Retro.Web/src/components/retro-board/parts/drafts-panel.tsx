@@ -22,6 +22,7 @@ export interface DraftsPanelProps {
   onSave: (draft: FeedbackDraft) => void;
   onDelete: (draft: FeedbackDraft) => void;
   onPublish: (draft: FeedbackDraft) => void;
+  onPublishAll: () => void;
 }
 
 export function renderDraftsPanel({
@@ -42,6 +43,7 @@ export function renderDraftsPanel({
   onSave,
   onDelete,
   onPublish,
+  onPublishAll,
 }: DraftsPanelProps) {
   const columnTitle = (columnId: string) =>
     columns.find((column) => column.id === columnId)?.title ?? 'Unknown tab';
@@ -56,6 +58,17 @@ export function renderDraftsPanel({
         <div class="drafts-panel__meta">
           <span class="badge drafts-panel__privacy">Only you can see these</span>
           <span class="badge">{drafts.length}</span>
+          {drafts.length > 1 ? (
+            <button
+              class="btn btn--primary btn--small"
+              type="button"
+              disabled={busy || !canPublish}
+              title={!canPublish ? 'Submissions are locked' : undefined}
+              onClick={onPublishAll}
+            >
+              Post all drafts
+            </button>
+          ) : null}
         </div>
       </div>
       <div class="panel__body">
