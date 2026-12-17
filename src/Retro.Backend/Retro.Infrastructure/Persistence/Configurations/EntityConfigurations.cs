@@ -1,0 +1,184 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Retro.Domain.ActionItems.Entities;
+using Retro.Domain.Engagement.Entities;
+using Retro.Domain.Feedback.Entities;
+using Retro.Domain.Identity.Entities;
+using Retro.Domain.Retrospectives.Entities;
+using Retro.Domain.Teams.Entities;
+using Retro.Domain.Workspaces.Entities;
+
+namespace Retro.Infrastructure.Persistence.Configurations;
+
+public sealed class UserConfiguration : IEntityTypeConfiguration<User>
+{
+    public void Configure(EntityTypeBuilder<User> builder)
+    {
+        builder.ToTable("Users");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Reference).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.Email).HasMaxLength(320).IsRequired();
+        builder.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.ProfileImageUrl).HasMaxLength(1000);
+        builder.Property(x => x.ExternalProvider).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.ExternalProviderId).HasMaxLength(255).IsRequired();
+        builder.Property(x => x.CreatedAt).IsRequired();
+        builder.HasIndex(x => x.Reference).IsUnique();
+        builder.HasIndex(x => x.Email).IsUnique();
+        builder.HasIndex(x => new { x.ExternalProvider, x.ExternalProviderId }).IsUnique();
+    }
+}
+
+public sealed class WorkspaceConfiguration : IEntityTypeConfiguration<Workspace>
+{
+    public void Configure(EntityTypeBuilder<Workspace> builder)
+    {
+        builder.ToTable("Workspaces", table =>
+            table.HasCheckConstraint("CK_Workspaces_Plan", "\"Plan\" IN ('Free','Pro')"));
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Plan).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.CreatedAt).IsRequired();
+        builder.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class WorkspaceMemberConfiguration : IEntityTypeConfiguration<WorkspaceMember>
+{
+    public void Configure(EntityTypeBuilder<WorkspaceMember> builder)
+    {
+        builder.ToTable("WorkspaceMembers", table =>
+            table.HasCheckConstraint("CK_WorkspaceMembers_Role", "\"Role\" IN ('Owner','Admin','Member')"));
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Role).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.JoinedAt).IsRequired();
+        builder.HasOne(x => x.Workspace).WithMany(w => w.Members).HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.WorkspaceId, x.UserId }).IsUnique();
+    }
+}
+
+public sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
+{
+    public void Configure(EntityTypeBuilder<Team> builder)
+    {
+        builder.ToTable("Teams");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        builder.HasOne(x => x.Workspace).WithMany(w => w.Teams).HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class RetrospectiveConfiguration : IEntityTypeConfiguration<Retrospective>
+{
+    public void Configure(EntityTypeBuilder<Retrospective> builder)
+    {
+        builder.ToTable("Retrospectives", table =>
+        {
+            table.HasCheckConstraint("CK_Retrospectives_Status", "\"Status\" IN ('Draft','Collecting','Discussing','Completed')");
+            table.HasCheckConstraint("CK_Retrospectives_TemplateType", "\"TemplateType\" IN ('Classic','StartStopContinue','FourLs')");
+        });
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Title).HasMaxLength(300).IsRequired();
+        builder.Property(x => x.TemplateType).HasConversion<string>().HasMaxLength(30).IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.InvitationTokenHash).HasMaxLength(64);
+        builder.Property(x => x.VotesPerParticipant).IsRequired();
+        builder.Property(x => x.IsFeedbackLocked).IsRequired();
+        builder.HasOne(x => x.Team).WithMany(t => t.Retrospectives).HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.InvitationTokenHash).IsUnique();
+        builder.HasIndex(x => x.TeamId);
+    }
+}
+
+public sealed class RetrospectiveParticipantConfiguration : IEntityTypeConfiguration<RetrospectiveParticipant>
+{
+    public void Configure(EntityTypeBuilder<RetrospectiveParticipant> builder)
+    {
+        builder.ToTable("RetrospectiveParticipants");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.IsAnonymous).IsRequired();
+        builder.Property(x => x.JoinedAt).IsRequired();
+        builder.Property(x => x.LastSeenAt).IsRequired();
+        builder.HasOne(x => x.Retrospective).WithMany(r => r.Participants).HasForeignKey(x => x.RetrospectiveId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(x => new { x.RetrospectiveId, x.UserId })
+            .IsUnique()
+            .HasFilter("\"UserId\" IS NOT NULL");
+    }
+}
+
+public sealed class FeedbackItemConfiguration : IEntityTypeConfiguration<FeedbackItem>
+{
+    public void Configure(EntityTypeBuilder<FeedbackItem> builder)
+    {
+        builder.ToTable("FeedbackItems", table =>
+            table.HasCheckConstraint("CK_FeedbackItems_Category", "\"Category\" IN ('WentWell','DidNotGoWell','Improvement')"));
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Content).HasMaxLength(2000).IsRequired();
+        builder.Property(x => x.Category).HasConversion<string>().HasMaxLength(30).IsRequired();
+        builder.Property(x => x.IsAnonymous).IsRequired();
+        builder.HasOne(x => x.Retrospective).WithMany(r => r.FeedbackItems).HasForeignKey(x => x.RetrospectiveId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.Participant).WithMany().HasForeignKey(x => x.ParticipantId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Group).WithMany(g => g.FeedbackItems).HasForeignKey(x => x.GroupId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(x => x.RetrospectiveId);
+        builder.HasIndex(x => x.GroupId);
+    }
+}
+
+public sealed class FeedbackGroupConfiguration : IEntityTypeConfiguration<FeedbackGroup>
+{
+    public void Configure(EntityTypeBuilder<FeedbackGroup> builder)
+    {
+        builder.ToTable("FeedbackGroups");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Title).HasMaxLength(200).IsRequired();
+        builder.HasOne(x => x.Retrospective).WithMany(r => r.FeedbackGroups).HasForeignKey(x => x.RetrospectiveId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.CreatedByParticipant).WithMany().HasForeignKey(x => x.CreatedByParticipantId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.RetrospectiveId);
+    }
+}
+
+public sealed class ReactionConfiguration : IEntityTypeConfiguration<Reaction>
+{
+    public void Configure(EntityTypeBuilder<Reaction> builder)
+    {
+        builder.ToTable("Reactions", table =>
+            table.HasCheckConstraint("CK_Reactions_Type", "\"ReactionType\" IN ('ThumbsUp','Heart','Eyes','PartyPopper')"));
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.ReactionType).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.HasOne(x => x.FeedbackItem).WithMany(f => f.Reactions).HasForeignKey(x => x.FeedbackItemId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.Participant).WithMany().HasForeignKey(x => x.ParticipantId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.FeedbackItemId, x.ParticipantId, x.ReactionType }).IsUnique();
+    }
+}
+
+public sealed class VoteConfiguration : IEntityTypeConfiguration<Vote>
+{
+    public void Configure(EntityTypeBuilder<Vote> builder)
+    {
+        builder.ToTable("Votes");
+        builder.HasKey(x => x.Id);
+        builder.HasOne(x => x.FeedbackItem).WithMany(f => f.Votes).HasForeignKey(x => x.FeedbackItemId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.Participant).WithMany().HasForeignKey(x => x.ParticipantId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.FeedbackItemId, x.ParticipantId }).IsUnique();
+    }
+}
+
+public sealed class ActionItemConfiguration : IEntityTypeConfiguration<ActionItem>
+{
+    public void Configure(EntityTypeBuilder<ActionItem> builder)
+    {
+        builder.ToTable("ActionItems", table =>
+            table.HasCheckConstraint("CK_ActionItems_Status", "\"Status\" IN ('Open','InProgress','Completed')"));
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Description).HasMaxLength(1000).IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.HasOne(x => x.Retrospective).WithMany(r => r.ActionItems).HasForeignKey(x => x.RetrospectiveId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.FeedbackItem).WithMany().HasForeignKey(x => x.FeedbackItemId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(x => x.AssignedToParticipant).WithMany().HasForeignKey(x => x.AssignedToParticipantId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(x => x.RetrospectiveId);
+    }
+}

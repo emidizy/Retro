@@ -1,0 +1,165 @@
+.signin {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 48px 22px 72px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+  gap: 48px;
+  align-items: center;
+}
+
+.signin__hero {
+  max-width: 580px;
+}
+
+.signin__title {
+  font-size: clamp(42px, 6vw, 70px);
+  line-height: 0.98;
+  margin: 14px 0 18px;
+  letter-spacing: -0.035em;
+  max-width: 10ch;
+}
+
+.signin__lede {
+  font-size: 18px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+  max-width: 46ch;
+}
+
+.signin__board {
+  margin: 34px 0 26px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+  transform: rotate(-1deg);
+}
+
+.preview-column {
+  border-radius: var(--radius);
+  padding: 10px;
+  background: var(--surface-muted);
+  border-top: 4px solid var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preview-column--went {
+  border-top-color: var(--went-well);
+  background: var(--went-well-soft);
+}
+
+.preview-column--miss {
+  border-top-color: var(--did-not);
+  background: var(--did-not-soft);
+}
+
+.preview-column--try {
+  border-top-color: var(--improve);
+  background: var(--improve-soft);
+}
+
+.preview-column__label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-soft);
+}
+
+.preview-note {
+  display: block;
+  height: 28px;
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(27, 34, 51, 0.12);
+}
+
+.preview-note--a {
+  width: 88%;
+}
+
+.preview-note--b {
+  width: 65%;
+}
+
+.preview-note--c {
+  width: 78%;
+}
+
+.signin__points {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-soft);
+  display: grid;
+  gap: 6px;
+}
+
+.signin__card {
+  padding: 26px;
+  display: grid;
+  gap: 16px;
+}
+
+.signin__card h2 {
+  font-size: 28px;
+}
+
+.signin__card-lede {
+  margin-top: -8px;
+}
+
+.signin__google {
+  min-height: 44px;
+}
+
+.signin__divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-faint);
+  font-size: 12px;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 6px 0 14px;
+}
+
+.signin__divider::before,
+.signin__divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.signin__dev form {
+  display: grid;
+  gap: 12px;
+}
+
+.signin__submit {
+  width: 100%;
+}
+
+@media (max-width: 880px) {
+  .signin {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    padding-top: 32px;
+  }
+
+  .signin__hero {
+    max-width: none;
+  }
+
+  .signin__title {
+    max-width: 14ch;
+  }
+}

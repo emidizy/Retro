@@ -1,0 +1,14 @@
+{
+  "name": "retro-web",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Retro web app for real-time team retrospectives.",
+  "scripts": {
+    "build": "stencil build",
+    "start": "stencil build --dev --watch --serve"
+  },
+  "dependencies": {
+    "@microsoft/signalr": "^11.0.0",
+    "@stencil/core": "^4.45.6"
+  }
+}

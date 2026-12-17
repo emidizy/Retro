@@ -1,0 +1,527 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+using Retro.Application.Common;
+using Retro.Application.Retrospectives.Dtos;
+using Retro.Application.Retrospectives.Services;
+using Retro.Application.Workspaces.Services;
+using Retro.Domain.Feedback.Enums;
+using Retro.Domain.Retrospectives.Enums;
+using Retro.Domain.Workspaces.Enums;
+
+namespace Retro.UnitTests.Retrospectives.Services;
+
+public class RetrospectiveServiceTests
+{
+    [Test]
+    public async Task ListByTeam_ReturnsTeamRetrospectivesAndHidesMissingOrForeignTeams()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var outsider = await TestData.AddUserAsync(database, "outsider@test.local", "Outsider");
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var success = await service.ListByTeamAsync(seeded.Facilitator.Id, seeded.Team.Id);
+        var missingTeam = await service.ListByTeamAsync(seeded.Facilitator.Id, Guid.NewGuid());
+        var nonMember = await service.ListByTeamAsync(outsider.Id, seeded.Team.Id);
+
+        // Assert
+        Assert.That(success.IsSuccess, Is.True);
+        Assert.That(success.Data, Has.Count.EqualTo(1));
+        Assert.That(success.Data![0].Title, Is.EqualTo("Sprint Test"));
+        Assert.That(missingTeam.Error, Is.EqualTo(ResultError.NotFound));
+        Assert.That(nonMember.Error, Is.EqualTo(ResultError.NotFound));
+    }
+
+    [Test]
+    public async Task Create_ValidatesTitleTeamMembershipAndTemplatePlan()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var outsider = await TestData.AddUserAsync(database, "outsider@test.local", "Outsider");
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var invalidTitle = await service.CreateAsync(seeded.Facilitator.Id, seeded.Team.Id, new CreateRetrospectiveRequest { Title = " " });
+        var missingTeam = await service.CreateAsync(seeded.Facilitator.Id, Guid.NewGuid(), new CreateRetrospectiveRequest { Title = "Retro" });
+        var nonMember = await service.CreateAsync(outsider.Id, seeded.Team.Id, new CreateRetrospectiveRequest { Title = "Retro" });
+        var proTemplate = await service.CreateAsync(
+            seeded.Facilitator.Id,
+            seeded.Team.Id,
+            new CreateRetrospectiveRequest { Title = "Retro", TemplateType = RetrospectiveTemplate.FourLs });
+        var success = await service.CreateAsync(
+            seeded.Facilitator.Id,
+            seeded.Team.Id,
+            new CreateRetrospectiveRequest { Title = "New Retro", TemplateType = RetrospectiveTemplate.Classic });
+
+        // Assert
+        Assert.That(invalidTitle.IsSuccess, Is.False);
+        Assert.That(missingTeam.Error, Is.EqualTo(ResultError.NotFound));
+        Assert.That(nonMember.Error, Is.EqualTo(ResultError.NotFound));
+        Assert.That(proTemplate.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(success.IsSuccess, Is.True);
+        Assert.That(success.Data!.Title, Is.EqualTo("New Retro"));
+        Assert.That(success.Data.TeamName, Is.EqualTo("Test Team"));
+        Assert.That(success.Data.WorkspaceName, Is.EqualTo("Test Workspace"));
+        Assert.That(await database.Context.Retrospectives.CountAsync(r => r.TeamId == seeded.Team.Id), Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task GetAsync_ReturnsDetailAndDeniesForeignUser()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: true);
+        await TestData.AddFeedbackAsync(database, seeded, guest, "Live note", FeedbackCategory.WentWell, isAnonymous: true);
+        var outsider = await TestData.AddUserAsync(database, "outsider@test.local", "Outsider");
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var success = await service.GetAsync(TestData.AsParticipant(seeded, seeded.FacilitatorParticipant), seeded.Retrospective.Id);
+        var denied = await service.GetAsync(new CallerContext(outsider.Id, null, null), seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(success.IsSuccess, Is.True);
+        Assert.That(success.Data!.FeedbackCount, Is.EqualTo(1));
+        Assert.That(success.Data.ParticipantCount, Is.EqualTo(2));
+        Assert.That(success.Data.IsFacilitator, Is.True);
+        Assert.That(success.Data.Feedback![0].AuthorDisplayName, Is.EqualTo("Anonymous"));
+        Assert.That(denied.IsSuccess, Is.False);
+        Assert.That(denied.Error, Is.EqualTo(ResultError.Forbidden));
+    }
+
+    [Test]
+    public async Task Update_ValidatesFacilitatorTitleTemplateVotesAndMissingRetrospective()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Draft);
+        var guest = await TestData.AddUserAsync(database, "guest@test.local", "Guest");
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var missing = await service.UpdateAsync(seeded.Facilitator.Id, Guid.NewGuid(), new UpdateRetrospectiveRequest { Title = "Renamed" });
+        var nonFacilitator = await service.UpdateAsync(guest.Id, seeded.Retrospective.Id, new UpdateRetrospectiveRequest { Title = "Renamed" });
+        var invalidTitle = await service.UpdateAsync(seeded.Facilitator.Id, seeded.Retrospective.Id, new UpdateRetrospectiveRequest { Title = " " });
+        var proTemplate = await service.UpdateAsync(
+            seeded.Facilitator.Id,
+            seeded.Retrospective.Id,
+            new UpdateRetrospectiveRequest { TemplateType = RetrospectiveTemplate.FourLs });
+        var invalidVotes = await service.UpdateAsync(
+            seeded.Facilitator.Id,
+            seeded.Retrospective.Id,
+            new UpdateRetrospectiveRequest { VotesPerParticipant = 0 });
+        var success = await service.UpdateAsync(
+            seeded.Facilitator.Id,
+            seeded.Retrospective.Id,
+            new UpdateRetrospectiveRequest
+            {
+                Title = "Renamed",
+                TemplateType = RetrospectiveTemplate.Classic,
+                VotesPerParticipant = 5
+            });
+
+        // Assert
+        Assert.That(missing.Error, Is.EqualTo(ResultError.NotFound));
+        Assert.That(nonFacilitator.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(invalidTitle.IsSuccess, Is.False);
+        Assert.That(proTemplate.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(invalidVotes.IsSuccess, Is.False);
+        Assert.That(success.IsSuccess, Is.True);
+        Assert.That(success.Data!.Title, Is.EqualTo("Renamed"));
+        Assert.That(success.Data.TemplateType, Is.EqualTo(RetrospectiveTemplate.Classic));
+        Assert.That(success.Data.VotesPerParticipant, Is.EqualTo(5));
+    }
+
+    [Test]
+    public async Task Update_NonDraftRetrospectiveRejectsRenameAndTemplateChange()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var rename = await service.UpdateAsync(
+            seeded.Facilitator.Id,
+            seeded.Retrospective.Id,
+            new UpdateRetrospectiveRequest { Title = "Renamed" });
+        var template = await service.UpdateAsync(
+            seeded.Facilitator.Id,
+            seeded.Retrospective.Id,
+            new UpdateRetrospectiveRequest { TemplateType = RetrospectiveTemplate.StartStopContinue });
+
+        // Assert
+        Assert.That(rename.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(template.Error, Is.EqualTo(ResultError.Conflict));
+    }
+
+    [Test]
+    public async Task Transitions_RequireFacilitatorAndValidStage()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Draft);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
+        var notifier = new RecordingNotifier();
+        var service = CreateService(database, notifier);
+        var facilitator = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+
+        // Act
+        var deniedStart = await service.StartAsync(TestData.AsParticipant(seeded, guest), seeded.Retrospective.Id);
+        var start = await service.StartAsync(facilitator, seeded.Retrospective.Id);
+        var discuss = await service.MoveToDiscussionAsync(facilitator, seeded.Retrospective.Id);
+        var complete = await service.CompleteAsync(facilitator, seeded.Retrospective.Id);
+        var invalidStart = await service.StartAsync(facilitator, seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(deniedStart.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(start.IsSuccess, Is.True);
+        Assert.That(start.Data!.Status, Is.EqualTo(RetrospectiveStatus.Collecting));
+        Assert.That(discuss.Data!.Status, Is.EqualTo(RetrospectiveStatus.Discussing));
+        Assert.That(complete.Data!.Status, Is.EqualTo(RetrospectiveStatus.Completed));
+        Assert.That(complete.Data.IsFeedbackLocked, Is.True);
+        Assert.That(invalidStart.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(notifier.Events.Count(e => e.EventType == "RetrospectiveStatusChanged"), Is.EqualTo(3));
+    }
+
+    [Test]
+    public async Task SetFeedbackLocked_RequiresFacilitatorAndRejectsCompletedRetrospective()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
+        var completed = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Completed);
+        var notifier = new RecordingNotifier();
+        var service = CreateService(database, notifier);
+        var facilitator = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+
+        // Act
+        var denied = await service.SetFeedbackLockedAsync(TestData.AsParticipant(seeded, guest), seeded.Retrospective.Id, true);
+        var success = await service.SetFeedbackLockedAsync(facilitator, seeded.Retrospective.Id, true);
+        var completedLock = await service.SetFeedbackLockedAsync(
+            TestData.AsParticipant(completed, completed.FacilitatorParticipant),
+            completed.Retrospective.Id,
+            false);
+
+        // Assert
+        Assert.That(denied.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(success.IsSuccess, Is.True);
+        Assert.That(success.Data!.IsFeedbackLocked, Is.True);
+        Assert.That(completedLock.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(notifier.Events.Any(e => e.EventType == "RetrospectiveStatusChanged"), Is.True);
+    }
+
+    [Test]
+    public async Task GetParticipants_ReturnsParticipantsForAccessibleRetrospective()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: true);
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var result = await service.GetParticipantsAsync(TestData.AsParticipant(seeded, seeded.FacilitatorParticipant), seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data, Has.Count.EqualTo(2));
+        Assert.That(result.Data!.Any(p => p.Id == guest.Id && p.DisplayName == "Anonymous"), Is.True);
+        Assert.That(result.Data!.Any(p => p.IsCurrentParticipant), Is.True);
+    }
+
+    [Test]
+    public async Task GenerateInvitation_RequiresFacilitatorAndPersistsHash()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
+        var service = CreateService(database, new RecordingNotifier());
+        var facilitator = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+
+        // Act
+        var denied = await service.GenerateInvitationAsync(TestData.AsParticipant(seeded, guest), seeded.Retrospective.Id);
+        var generated = await service.GenerateInvitationAsync(facilitator, seeded.Retrospective.Id);
+        var stored = await database.Context.Retrospectives.FindAsync(seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(denied.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(generated.IsSuccess, Is.True);
+        Assert.That(generated.Data!.Token, Is.Not.Empty);
+        Assert.That(generated.Data.ExpiresAt, Is.GreaterThan(DateTime.UtcNow));
+        Assert.That(stored!.InvitationTokenHash, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task RevokeInvitation_RequiresFacilitatorAndClearsToken()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
+        var service = CreateService(database, new RecordingNotifier());
+        var facilitator = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+        await service.GenerateInvitationAsync(facilitator, seeded.Retrospective.Id);
+
+        // Act
+        var denied = await service.RevokeInvitationAsync(TestData.AsParticipant(seeded, guest), seeded.Retrospective.Id);
+        var revoked = await service.RevokeInvitationAsync(facilitator, seeded.Retrospective.Id);
+        var stored = await database.Context.Retrospectives.FindAsync(seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(denied.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(revoked.IsSuccess, Is.True);
+        Assert.That(stored!.InvitationTokenHash, Is.Null);
+        Assert.That(stored.InvitationRevokedAt, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task GenerateInvitation_CompletedRetrospectiveReturnsConflict()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Completed);
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var result = await service.GenerateInvitationAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.False);
+        Assert.That(result.Error, Is.EqualTo(ResultError.Conflict));
+    }
+
+    [Test]
+    public async Task Join_RequiresAuthenticationMembershipAndActiveRetrospective()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Draft);
+        var outsider = await TestData.AddUserAsync(database, "outsider@test.local", "Outsider");
+        var member = await TestData.AddUserAsync(database, "member@test.local", "Member");
+        await TestData.AddWorkspaceMemberAsync(database, seeded, member);
+        var service = CreateService(database, new RecordingNotifier());
+        var request = new JoinRetrospectiveRequest { DisplayName = "Member", IsAnonymous = false };
+
+        // Act
+        var anonymous = await service.JoinAsync(CallerContext.Anonymous, seeded.Retrospective.Id, request);
+        var missingRetro = await service.JoinAsync(new CallerContext(member.Id, null, null), Guid.NewGuid(), request);
+        var nonMember = await service.JoinAsync(new CallerContext(outsider.Id, null, null), seeded.Retrospective.Id, request);
+        var draftGuest = await service.JoinAsync(new CallerContext(member.Id, null, null), seeded.Retrospective.Id, request);
+
+        // Assert
+        Assert.That(anonymous.Error, Is.EqualTo(ResultError.Unauthorized));
+        Assert.That(missingRetro.Error, Is.EqualTo(ResultError.NotFound));
+        Assert.That(nonMember.Error, Is.EqualTo(ResultError.NotFound));
+        Assert.That(draftGuest.Error, Is.EqualTo(ResultError.Conflict));
+    }
+
+    [Test]
+    public async Task Join_CreatesAndReusesParticipantForWorkspaceMember()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var member = await TestData.AddUserAsync(database, "member@test.local", "Member");
+        await TestData.AddWorkspaceMemberAsync(database, seeded, member);
+        var service = CreateService(database, new RecordingNotifier());
+        var caller = new CallerContext(member.Id, null, null);
+
+        // Act
+        var first = await service.JoinAsync(
+            caller,
+            seeded.Retrospective.Id,
+            new JoinRetrospectiveRequest { DisplayName = "Custom Name", IsAnonymous = false });
+        var second = await service.JoinAsync(
+            caller,
+            seeded.Retrospective.Id,
+            new JoinRetrospectiveRequest { DisplayName = "Ignored", IsAnonymous = true });
+
+        // Assert
+        Assert.That(first.IsSuccess, Is.True);
+        Assert.That(first.Data!.DisplayName, Is.EqualTo("Custom Name"));
+        Assert.That(first.Data.IsFacilitator, Is.False);
+        Assert.That(first.Data.Token, Is.EqualTo($"participant-token:{first.Data.ParticipantId}"));
+        Assert.That(second.IsSuccess, Is.True);
+        Assert.That(second.Data!.ParticipantId, Is.EqualTo(first.Data.ParticipantId));
+        Assert.That(await database.Context.Participants.CountAsync(p => p.RetrospectiveId == seeded.Retrospective.Id && p.UserId == member.Id), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task JoinFacilitator_DraftRetrospective_ReturnsFacilitatorParticipant()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Draft);
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var result = await service.JoinAsync(
+            new CallerContext(seeded.Facilitator.Id, null, null),
+            seeded.Retrospective.Id,
+            new JoinRetrospectiveRequest { DisplayName = "Ignored", IsAnonymous = false });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data!.ParticipantId, Is.EqualTo(seeded.FacilitatorParticipant.Id));
+        Assert.That(result.Data.IsFacilitator, Is.True);
+    }
+
+    [Test]
+    public async Task Join_CompletedRetrospectiveReturnsConflict()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Completed);
+        var member = await TestData.AddUserAsync(database, "member@test.local", "Member");
+        await TestData.AddWorkspaceMemberAsync(database, seeded, member);
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var result = await service.JoinAsync(
+            new CallerContext(member.Id, null, null),
+            seeded.Retrospective.Id,
+            new JoinRetrospectiveRequest { DisplayName = "Member" });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.False);
+        Assert.That(result.Error, Is.EqualTo(ResultError.Conflict));
+    }
+
+    [Test]
+    public async Task JoinByInvitation_CreatesAnonymousGuestAndValidatesToken()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var service = CreateService(database, new RecordingNotifier());
+        var invitation = await service.GenerateInvitationAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            seeded.Retrospective.Id);
+
+        // Act
+        var empty = await service.JoinByInvitationAsync(
+            CallerContext.Anonymous,
+            string.Empty,
+            new JoinRetrospectiveRequest());
+        var invalid = await service.JoinByInvitationAsync(
+            CallerContext.Anonymous,
+            "invalid-token",
+            new JoinRetrospectiveRequest());
+        var success = await service.JoinByInvitationAsync(
+            CallerContext.Anonymous,
+            invitation.Data!.Token,
+            new JoinRetrospectiveRequest());
+
+        // Assert
+        Assert.That(empty.IsSuccess, Is.False);
+        Assert.That(invalid.Error, Is.EqualTo(ResultError.NotFound));
+        Assert.That(success.IsSuccess, Is.True);
+        Assert.That(success.Data!.DisplayName, Is.EqualTo("Anonymous"));
+        Assert.That(success.Data.IsAnonymous, Is.True);
+        Assert.That(success.Data.IsFacilitator, Is.False);
+        Assert.That(await database.Context.Participants.AnyAsync(p => p.Id == success.Data.ParticipantId && p.UserId == null), Is.True);
+    }
+
+    [Test]
+    public async Task JoinByInvitation_AuthenticatedMemberCreatesOrReusesParticipant()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var member = await TestData.AddUserAsync(database, "member@test.local", "Member");
+        await TestData.AddWorkspaceMemberAsync(database, seeded, member);
+        var service = CreateService(database, new RecordingNotifier());
+        var invitation = await service.GenerateInvitationAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            seeded.Retrospective.Id);
+        var caller = new CallerContext(member.Id, null, null);
+
+        // Act
+        var first = await service.JoinByInvitationAsync(
+            caller,
+            invitation.Data!.Token,
+            new JoinRetrospectiveRequest { DisplayName = "Member Override", IsAnonymous = false });
+        var second = await service.JoinByInvitationAsync(
+            caller,
+            invitation.Data.Token,
+            new JoinRetrospectiveRequest { DisplayName = "Ignored", IsAnonymous = true });
+
+        // Assert
+        Assert.That(first.IsSuccess, Is.True);
+        Assert.That(first.Data!.DisplayName, Is.EqualTo("Member Override"));
+        Assert.That(second.Data!.ParticipantId, Is.EqualTo(first.Data.ParticipantId));
+        Assert.That(await database.Context.Participants.CountAsync(p => p.RetrospectiveId == seeded.Retrospective.Id && p.UserId == member.Id), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task JoinByInvitation_RejectsDraftRetrospective()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Draft);
+        var service = CreateService(database, new RecordingNotifier());
+        var invitation = await service.GenerateInvitationAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            seeded.Retrospective.Id);
+
+        // Act
+        var result = await service.JoinByInvitationAsync(
+            CallerContext.Anonymous,
+            invitation.Data!.Token,
+            new JoinRetrospectiveRequest());
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.False);
+        Assert.That(result.Error, Is.EqualTo(ResultError.Conflict));
+    }
+
+    [Test]
+    public async Task CanAccess_DelegatesToAccessPolicy()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var outsider = await TestData.AddUserAsync(database, "outsider@test.local", "Outsider");
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var allowed = await service.CanAccessAsync(TestData.AsParticipant(seeded, seeded.FacilitatorParticipant), seeded.Retrospective.Id);
+        var denied = await service.CanAccessAsync(new CallerContext(outsider.Id, null, null), seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(allowed.IsSuccess, Is.True);
+        Assert.That(allowed.Data, Is.True);
+        Assert.That(denied.IsSuccess, Is.False);
+        Assert.That(denied.Error, Is.EqualTo(ResultError.Forbidden));
+    }
+
+    private static RetrospectiveService CreateService(TestDatabase database, RecordingNotifier notifier)
+    {
+        var planService = new PlanService(database.Context);
+        var workspaceService = new WorkspaceService(
+            database.Context,
+            planService,
+            NullLogger<WorkspaceService>.Instance,
+            NoopRetroMetrics.Instance);
+        var accessPolicy = new RetrospectiveAccessPolicy(database.Context);
+        return new RetrospectiveService(
+            database.Context,
+            workspaceService,
+            planService,
+            accessPolicy,
+            new StubJwtTokenService(),
+            notifier,
+            NullLogger<RetrospectiveService>.Instance,
+            NoopRetroMetrics.Instance);
+    }
+}

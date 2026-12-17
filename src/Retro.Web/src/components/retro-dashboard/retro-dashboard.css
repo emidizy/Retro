@@ -1,0 +1,162 @@
+.dashboard__head {
+  margin-bottom: 22px;
+}
+
+.dashboard__head h1 {
+  font-size: clamp(32px, 4vw, 46px);
+  margin: 8px 0 6px;
+}
+
+.dashboard__grid {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.dashboard__workspaces {
+  position: sticky;
+  top: 76px;
+}
+
+.workspace-list {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.workspace-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  padding: 10px;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  gap: 6px;
+}
+
+.workspace-item:hover {
+  background: var(--surface-muted);
+}
+
+.workspace-item--active {
+  background: var(--cobalt-soft);
+  border-color: #b6c5ef;
+}
+
+.workspace-item__name {
+  font-weight: 600;
+}
+
+.workspace-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.dashboard__form {
+  display: grid;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+}
+
+.dashboard__form .inline-form .input {
+  min-width: 0;
+}
+
+.dashboard__hint {
+  font-size: 12px;
+}
+
+.dashboard__detail {
+  display: grid;
+  gap: 18px;
+}
+
+.dashboard__summary {
+  padding: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.dashboard__summary-main {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.dashboard__summary h2 {
+  font-size: 26px;
+  margin: 6px 0 2px;
+}
+
+.dashboard__badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dashboard__summary-actions {
+  font-size: 13px;
+}
+
+.team-list,
+.member-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.team-row,
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+
+.team-row {
+  justify-content: space-between;
+}
+
+.team-row p {
+  font-size: 13px;
+}
+
+.member-row__identity {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+
+.member-row__identity .muted {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .dashboard__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dashboard__workspaces {
+    position: static;
+  }
+}

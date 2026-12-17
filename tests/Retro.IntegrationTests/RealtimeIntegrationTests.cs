@@ -1,0 +1,132 @@
+using System.Net;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using NUnit.Framework;
+using Retro.Application.Feedback.Dtos;
+using Retro.Application.Identity.Dtos;
+using Retro.Application.Retrospectives.Dtos;
+using Retro.Domain.Feedback.Enums;
+
+namespace Retro.IntegrationTests;
+
+public class RealtimeIntegrationTests
+{
+    [Test]
+    public async Task FeedbackCreated_IsDeliveredToConnectedParticipants()
+    {
+        // Arrange
+        using var api = new TestApi();
+        var facilitator = await api.SignInAsync("realtime-fac@test.local", "Facilitator");
+        var workspace = await api.GetFirstWorkspaceAsync(facilitator.Token);
+        var team = await api.CreateTeamAsync(facilitator.Token, workspace.Id, "Realtime Team");
+        var active = await CreateActiveRetroAsync(api, facilitator, team.Id, "Realtime Retro");
+        await using var facilitatorConnection = await ConnectAsync(api, active.FacilitatorToken, active.RetrospectiveId);
+        await using var guestConnection = await ConnectAsync(api, active.GuestToken, active.RetrospectiveId);
+        var facilitatorReceived = new TaskCompletionSource<FeedbackDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var guestReceived = new TaskCompletionSource<FeedbackDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        facilitatorConnection.On<FeedbackDto>("FeedbackCreated", dto => facilitatorReceived.TrySetResult(dto));
+        guestConnection.On<FeedbackDto>("FeedbackCreated", dto => guestReceived.TrySetResult(dto));
+
+        // Act
+        var created = await api.SendAsync<FeedbackDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{active.RetrospectiveId}/feedback",
+            new CreateFeedbackRequest { Content = "Live note", Category = FeedbackCategory.WentWell, IsAnonymous = true },
+            active.GuestToken);
+        var facilitatorEvent = await facilitatorReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var guestEvent = await guestReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.That(created.Status, Is.EqualTo(HttpStatusCode.Created));
+        Assert.That(facilitatorEvent.Content, Is.EqualTo("Live note"));
+        Assert.That(facilitatorEvent.AuthorDisplayName, Is.EqualTo("Anonymous"));
+        Assert.That(guestEvent.Content, Is.EqualTo("Live note"));
+    }
+
+    [Test]
+    public async Task Events_DoNotLeakBetweenRetrospectives()
+    {
+        // Arrange
+        using var api = new TestApi();
+        var facilitator = await api.SignInAsync("isolation-fac@test.local", "Facilitator");
+        var workspace = await api.GetFirstWorkspaceAsync(facilitator.Token);
+        var team = await api.CreateTeamAsync(facilitator.Token, workspace.Id, "Isolation Team");
+        var first = await CreateActiveRetroAsync(api, facilitator, team.Id, "Retro One");
+        var second = await CreateActiveRetroAsync(api, facilitator, team.Id, "Retro Two");
+        await using var firstConnection = await ConnectAsync(api, first.GuestToken, first.RetrospectiveId);
+        await using var secondConnection = await ConnectAsync(api, second.GuestToken, second.RetrospectiveId);
+        var firstReceived = new TaskCompletionSource<FeedbackDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondReceived = new TaskCompletionSource<FeedbackDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        firstConnection.On<FeedbackDto>("FeedbackCreated", dto => firstReceived.TrySetResult(dto));
+        secondConnection.On<FeedbackDto>("FeedbackCreated", dto => secondReceived.TrySetResult(dto));
+
+        // Act
+        var created = await api.SendAsync<FeedbackDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{first.RetrospectiveId}/feedback",
+            new CreateFeedbackRequest { Content = "Only for retro one", Category = FeedbackCategory.Improvement },
+            first.GuestToken);
+        await firstReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(500);
+
+        // Assert
+        Assert.That(created.Status, Is.EqualTo(HttpStatusCode.Created));
+        Assert.That(secondReceived.Task.IsCompleted, Is.False);
+    }
+
+    private static async Task<ActiveRetro> CreateActiveRetroAsync(
+        TestApi api,
+        AuthResponse facilitator,
+        Guid teamId,
+        string title)
+    {
+        var retro = await api.CreateRetrospectiveAsync(facilitator.Token, teamId, title);
+        var facilitatorJoin = await api.JoinFacilitatorAsync(facilitator.Token, retro.Id);
+        var start = await api.SendAsync<RetrospectiveDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{retro.Id}/start",
+            null,
+            facilitatorJoin.Token);
+        Assert.That(start.Status, Is.EqualTo(HttpStatusCode.OK));
+
+        var invitation = await api.SendAsync<InvitationResponse>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{retro.Id}/invitation",
+            null,
+            facilitatorJoin.Token);
+        var guestJoin = await api.SendAsync<JoinRetrospectiveResponse>(
+            HttpMethod.Post,
+            $"/api/invitations/{invitation.Body!.Data!.Token}/join",
+            new JoinRetrospectiveRequest { IsAnonymous = true },
+            null);
+        Assert.That(guestJoin.Status, Is.EqualTo(HttpStatusCode.OK));
+
+        return new ActiveRetro(retro.Id, facilitatorJoin.Token, guestJoin.Body!.Data!.Token);
+    }
+
+    private static async Task<HubConnection> ConnectAsync(TestApi api, string token, Guid retrospectiveId)
+    {
+        var connection = new HubConnectionBuilder()
+            .WithUrl(new Uri(api.Client.BaseAddress!, "/hubs/retrospectives"), options =>
+            {
+                options.HttpMessageHandlerFactory = _ => api.Factory.Server.CreateHandler();
+                options.AccessTokenProvider = () => Task.FromResult<string?>(token);
+                options.Transports = HttpTransportType.LongPolling;
+            })
+            .AddJsonProtocol(options =>
+            {
+                options.PayloadSerializerOptions.PropertyNameCaseInsensitive = true;
+                options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+            })
+            .Build();
+
+        await connection.StartAsync();
+        await connection.InvokeAsync("JoinRetrospective", retrospectiveId);
+        return connection;
+    }
+
+    private sealed record ActiveRetro(Guid RetrospectiveId, string FacilitatorToken, string GuestToken);
+}
