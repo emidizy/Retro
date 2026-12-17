@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Retro.Application.Common;
-using Retro.Application.Dtos;
+using Retro.Application.Dtos.Teams;
 using Retro.Application.Workspaces;
 using Retro.Domain.Entities;
 

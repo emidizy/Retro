@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Retro.Application.Common;
-using Retro.Application.Dtos;
+using Retro.Application.Dtos.Feedback;
+using Retro.Application.Dtos.Groups;
+using Retro.Application.Dtos.Realtime;
 using Retro.Application.Mappings;
 using Retro.Application.Retrospectives;
 using Retro.Domain.Entities;

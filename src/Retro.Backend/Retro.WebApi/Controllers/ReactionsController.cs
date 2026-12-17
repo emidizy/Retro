@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using Retro.Application.Dtos;
+using Retro.Application.Dtos.Reactions;
 using Retro.Application.Reactions;
 using Retro.Domain.Enums;
 

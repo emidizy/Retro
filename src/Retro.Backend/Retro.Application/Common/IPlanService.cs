@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Retro.Application.Dtos;
+using Retro.Application.Dtos.Summaries;
 using Retro.Domain.Enums;
 
 namespace Retro.Application.Common;

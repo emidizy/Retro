@@ -1,4 +1,10 @@
-using Retro.Application.Dtos;
+using Retro.Application.Dtos.ActionItems;
+using Retro.Application.Dtos.Auth;
+using Retro.Application.Dtos.Feedback;
+using Retro.Application.Dtos.Groups;
+using Retro.Application.Dtos.Reactions;
+using Retro.Application.Dtos.Retrospectives;
+using Retro.Application.Dtos.Summaries;
 using Retro.Domain.Entities;
 using Retro.Domain.Enums;
 

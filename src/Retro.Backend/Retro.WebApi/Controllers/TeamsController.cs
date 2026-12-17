@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Retro.Application.Common;
-using Retro.Application.Dtos;
+using Retro.Application.Dtos.Teams;
 using Retro.Application.Teams;
 
 namespace Retro.WebApi.Controllers;

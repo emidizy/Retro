@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Retro.Application.Common;
-using Retro.Application.Dtos;
+using Retro.Application.Dtos.Summaries;
 using Retro.Application.Mappings;
 using Retro.Application.Retrospectives;
 using Retro.Domain.Enums;

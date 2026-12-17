@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using Retro.Application.Dtos;
+using Retro.Application.Dtos.Feedback;
 using Retro.Application.Feedback;
 
 namespace Retro.WebApi.Controllers;

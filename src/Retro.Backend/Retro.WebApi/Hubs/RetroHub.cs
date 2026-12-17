@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Retro.Application.Common;
-using Retro.Application.Dtos;
+using Retro.Application.Dtos.Retrospectives;
 using Retro.Application.Mappings;
 using Retro.Application.Retrospectives;
 using Retro.WebApi.Authentication;

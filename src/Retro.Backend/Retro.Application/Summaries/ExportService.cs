@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Retro.Application.Common;
-using Retro.Application.Dtos;
+using Retro.Application.Dtos.Summaries;
 using Retro.Application.Retrospectives;
 
 namespace Retro.Application.Summaries;

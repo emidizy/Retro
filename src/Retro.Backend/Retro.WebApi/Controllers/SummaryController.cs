@@ -1,6 +1,6 @@
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
-using Retro.Application.Dtos;
+using Retro.Application.Dtos.Summaries;
 using Retro.Application.Summaries;
 
 namespace Retro.WebApi.Controllers;

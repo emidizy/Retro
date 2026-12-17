@@ -1,6 +1,6 @@
 using Retro.Domain.Enums;
 
-namespace Retro.Application.Dtos;
+namespace Retro.Application.Dtos.Teams;
 
 public sealed class TeamDto
 {
@@ -15,16 +15,4 @@ public sealed class TeamDto
     public required string Name { get; init; }
 
     public DateTime CreatedAt { get; init; }
-}
-
-public sealed class CreateTeamRequest
-{
-    public Guid WorkspaceId { get; init; }
-
-    public required string Name { get; init; }
-}
-
-public sealed class UpdateTeamRequest
-{
-    public required string Name { get; init; }
 }
