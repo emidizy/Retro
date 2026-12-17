@@ -1,4 +1,5 @@
-import { RetroSession, UserProfile } from '../models/types';
+import type { UserProfile } from '../models/identity';
+import type { RetroSession } from '../models/retrospectives';
 
 const sessionKey = 'retro.session';
 const participantPrefix = 'retro.participant.';

@@ -1,13 +1,10 @@
 import { Component, Prop, State, h } from '@stencil/core';
-import { Retrospective, RetrospectiveTemplate, Team, WorkspaceRole } from '../../models/types';
-import {
-  createRetrospective,
-  deleteTeam,
-  getTeam,
-  listRetrospectives,
-  listWorkspaces,
-  updateTeam,
-} from '../../services/retro';
+import type { Retrospective, RetrospectiveTemplate } from '../../models/retrospectives';
+import type { Team } from '../../models/teams';
+import type { WorkspaceRole } from '../../models/workspaces';
+import { createRetrospective, listRetrospectives } from '../../services/retrospectives';
+import { deleteTeam, getTeam, updateTeam } from '../../services/teams';
+import { listWorkspaces } from '../../services/workspaces';
 import { navigate } from '../../services/router';
 import { describeError, formatDateTime, statusClass, statusLabel, templateLabel } from '../../utils/format';
 

@@ -1,5 +1,5 @@
 import { Component, State, h } from '@stencil/core';
-import { AuthConfig } from '../../models/types';
+import type { AuthConfig } from '../../models/identity';
 import { devSignIn, getAuthConfig, signInWithGoogle } from '../../services/auth';
 import { navigate } from '../../services/router';
 import { describeError } from '../../utils/format';

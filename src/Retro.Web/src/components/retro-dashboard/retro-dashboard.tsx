@@ -1,17 +1,21 @@
 import { Component, Fragment, State, h } from '@stencil/core';
-import { Team, Workspace, WorkspaceMember, WorkspaceRole } from '../../models/types';
+import type { Team } from '../../models/teams';
+import type { Workspace, WorkspaceMember, WorkspaceRole } from '../../models/workspaces';
+import { createTeam, listTeams } from '../../services/teams';
 import {
   addWorkspaceMember,
-  createTeam,
   createWorkspace,
   getWorkspaceMembers,
-  listTeams,
   listWorkspaces,
   removeWorkspaceMember,
   updateWorkspacePlan,
-} from '../../services/retro';
+} from '../../services/workspaces';
 import { navigate } from '../../services/router';
-import { describeError, formatDate, initials } from '../../utils/format';
+import { describeError } from '../../utils/format';
+import { renderMembersPanel } from './parts/members-panel';
+import { renderTeamsPanel } from './parts/teams-panel';
+import { renderWorkspaceSummary } from './parts/workspace-summary';
+import { renderWorkspacesPanel } from './parts/workspaces-panel';
 
 @Component({
   tag: 'retro-dashboard',
@@ -197,65 +201,21 @@ export class RetroDashboard {
           </p>
         ) : (
           <div class="dashboard__grid">
-            <aside class="panel dashboard__workspaces">
-              <div class="panel__header">
-                <h2>Workspaces</h2>
-                <span class="badge">{this.workspaces.length}</span>
-              </div>
-              <div class="panel__body">
-                {this.workspaces.length === 0 ? (
-                  <p class="empty-state">No workspaces yet.</p>
-                ) : (
-                  <ul class="workspace-list">
-                    {this.workspaces.map((workspace) => (
-                      <li key={workspace.id}>
-                        <button
-                          type="button"
-                          class={{
-                            'workspace-item': true,
-                            'workspace-item--active': workspace.id === this.selectedWorkspaceId,
-                          }}
-                          onClick={() => void this.selectWorkspace(workspace.id)}
-                        >
-                          <span class="workspace-item__name">{workspace.name}</span>
-                          <span class="workspace-item__meta">
-                            <span class={`badge ${workspace.plan === 'Pro' ? 'badge--plan-pro' : 'badge--plan-free'}`}>
-                              {workspace.plan}
-                            </span>
-                            <span class="muted">
-                              {workspace.memberCount} members · {workspace.teamCount} teams
-                            </span>
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                <form class="dashboard__form" onSubmit={(event) => this.submitWorkspace(event)}>
-                  <label class="field__label" htmlFor="new-workspace">
-                    New workspace
-                  </label>
-                  <div class="inline-form">
-                    <input
-                      class="input"
-                      id="new-workspace"
-                      type="text"
-                      maxLength={200}
-                      required
-                      placeholder="Workspace name"
-                      disabled={this.busy}
-                      value={this.newWorkspaceName}
-                      onInput={(event) => (this.newWorkspaceName = (event.target as HTMLInputElement).value)}
-                    />
-                    <button class="btn btn--primary" type="submit" disabled={this.busy}>
-                      Add
-                    </button>
-                  </div>
-                  <p class="muted dashboard__hint">Free includes one workspace, one team and up to 8 members.</p>
-                </form>
-              </div>
-            </aside>
+            {renderWorkspacesPanel({
+              workspaces: this.workspaces,
+              selectedWorkspaceId: this.selectedWorkspaceId,
+              busy: this.busy,
+              newWorkspaceName: this.newWorkspaceName,
+              onSelectWorkspace: (workspaceId) => {
+                void this.selectWorkspace(workspaceId);
+              },
+              onNewWorkspaceNameChange: (value) => {
+                this.newWorkspaceName = value;
+              },
+              onSubmit: (event) => {
+                void this.submitWorkspace(event);
+              },
+            })}
 
             <section class="dashboard__detail">
               {this.actionError ? (
@@ -267,160 +227,49 @@ export class RetroDashboard {
               {!selected ? (
                 <div class="empty-state">Create a workspace to get started.</div>
               ) : (
-                <>
-                  <div class="panel dashboard__summary">
-                    <div class="dashboard__summary-main">
-                      <div>
-                        <p class="eyebrow">Selected workspace</p>
-                        <h2>{selected.name}</h2>
-                        <p class="muted">Created {formatDate(selected.createdAt)}</p>
-                      </div>
-                      <div class="dashboard__badges">
-                        <span class={`badge ${selected.plan === 'Pro' ? 'badge--plan-pro' : 'badge--plan-free'}`}>
-                          {selected.plan} plan
-                        </span>
-                        <span class="badge">{selected.role}</span>
-                      </div>
-                    </div>
-                    <div class="dashboard__summary-actions">
-                      {selected.role === 'Owner' ? (
-                        <button class="btn" type="button" disabled={this.busy} onClick={() => void this.togglePlan()}>
-                          {selected.plan === 'Free' ? 'Switch to Pro (manual)' : 'Switch to Free (manual)'}
-                        </button>
-                      ) : (
-                        <span class="muted">Only the owner can change the plan.</span>
-                      )}
-                    </div>
-                  </div>
+                <Fragment>
+                  {renderWorkspaceSummary({
+                    selected,
+                    busy: this.busy,
+                    onTogglePlan: () => {
+                      void this.togglePlan();
+                    },
+                  })}
 
-                  <div class="panel">
-                    <div class="panel__header">
-                      <h2>Teams</h2>
-                      <span class="badge">{this.workspaceTeams.length}</span>
-                    </div>
-                    <div class="panel__body">
-                      {this.workspaceTeams.length === 0 ? (
-                        <p class="empty-state">No teams yet. Create one to start running retrospectives.</p>
-                      ) : (
-                        <ul class="team-list">
-                          {this.workspaceTeams.map((team) => (
-                            <li class="team-row" key={team.id}>
-                              <div>
-                                <strong>{team.name}</strong>
-                                <p class="muted">{team.workspaceName}</p>
-                              </div>
-                              <button
-                                class="btn btn--small"
-                                type="button"
-                                onClick={() => navigate(`/teams/${team.id}`)}
-                              >
-                                Open team
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                  {renderTeamsPanel({
+                    teams: this.workspaceTeams,
+                    canManage: this.canManage,
+                    busy: this.busy,
+                    newTeamName: this.newTeamName,
+                    onNewTeamNameChange: (value) => {
+                      this.newTeamName = value;
+                    },
+                    onSubmit: (event) => {
+                      void this.submitTeam(event);
+                    },
+                    onOpenTeam: (teamId) => navigate(`/teams/${teamId}`),
+                  })}
 
-                      {this.canManage ? (
-                        <form class="dashboard__form" onSubmit={(event) => this.submitTeam(event)}>
-                          <label class="field__label" htmlFor="new-team">
-                            New team
-                          </label>
-                          <div class="inline-form">
-                            <input
-                              class="input"
-                              id="new-team"
-                              type="text"
-                              maxLength={200}
-                              required
-                              placeholder="Team name"
-                              disabled={this.busy}
-                              value={this.newTeamName}
-                              onInput={(event) => (this.newTeamName = (event.target as HTMLInputElement).value)}
-                            />
-                            <button class="btn btn--primary" type="submit" disabled={this.busy}>
-                              Create team
-                            </button>
-                          </div>
-                        </form>
-                      ) : (
-                        <p class="notice">Only workspace owners and admins can create teams.</p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div class="panel">
-                    <div class="panel__header">
-                      <h2>Members</h2>
-                      <span class="badge">{this.members.length}</span>
-                    </div>
-                    <div class="panel__body">
-                      <ul class="member-list">
-                        {this.members.map((member) => (
-                          <li class="member-row" key={member.id}>
-                            <span class="avatar" aria-hidden="true">
-                              {initials(member.displayName)}
-                            </span>
-                            <div class="member-row__identity">
-                              <strong>{member.displayName}</strong>
-                              {member.email ? <span class="muted">{member.email}</span> : null}
-                            </div>
-                            <span class="badge">{member.role}</span>
-                            {this.canManage && member.role !== 'Owner' ? (
-                              <button
-                                class="btn btn--small btn--danger"
-                                type="button"
-                                disabled={this.busy}
-                                onClick={() => void this.removeMember(member)}
-                              >
-                                Remove
-                              </button>
-                            ) : null}
-                          </li>
-                        ))}
-                      </ul>
-
-                      {this.canManage ? (
-                        <form class="dashboard__form" onSubmit={(event) => this.submitMember(event)}>
-                          <label class="field__label" htmlFor="new-member">
-                            Add member by email
-                          </label>
-                          <div class="inline-form">
-                            <input
-                              class="input"
-                              id="new-member"
-                              type="email"
-                              required
-                              placeholder="person@example.com"
-                              disabled={this.busy}
-                              value={this.newMemberEmail}
-                              onInput={(event) => (this.newMemberEmail = (event.target as HTMLInputElement).value)}
-                            />
-                            <select
-                              class="select"
-                              aria-label="Member role"
-                              disabled={this.busy}
-                              onChange={(event) => (this.newMemberRole = (event.target as HTMLSelectElement).value as WorkspaceRole)}
-                            >
-                              <option value="Member" selected={this.newMemberRole === 'Member'}>
-                                Member
-                              </option>
-                              <option value="Admin" selected={this.newMemberRole === 'Admin'}>
-                                Admin
-                              </option>
-                            </select>
-                            <button class="btn btn--primary" type="submit" disabled={this.busy}>
-                              Add member
-                            </button>
-                          </div>
-                          <p class="muted dashboard__hint">
-                            The person must have signed in once so their account exists.
-                          </p>
-                        </form>
-                      ) : null}
-                    </div>
-                  </div>
-                </>
+                  {renderMembersPanel({
+                    members: this.members,
+                    canManage: this.canManage,
+                    busy: this.busy,
+                    newMemberEmail: this.newMemberEmail,
+                    newMemberRole: this.newMemberRole,
+                    onNewMemberEmailChange: (value) => {
+                      this.newMemberEmail = value;
+                    },
+                    onNewMemberRoleChange: (role) => {
+                      this.newMemberRole = role;
+                    },
+                    onSubmit: (event) => {
+                      void this.submitMember(event);
+                    },
+                    onRemoveMember: (member) => {
+                      void this.removeMember(member);
+                    },
+                  })}
+                </Fragment>
               )}
             </section>
           </div>

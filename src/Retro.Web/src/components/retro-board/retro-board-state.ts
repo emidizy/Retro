@@ -1,0 +1,245 @@
+import type { ActionItem } from '../../models/action-items';
+import type { ReactionSummary } from '../../models/engagement';
+import type { FeedbackCategory, FeedbackGroup, FeedbackItem } from '../../models/feedback';
+import type { Participant, RetrospectiveDetail } from '../../models/retrospectives';
+
+export interface BoardRealtimeState {
+  detail: RetrospectiveDetail;
+  ownFeedbackIds: Set<string>;
+  currentParticipantId: string | null;
+}
+
+export interface FeedbackUpsertResult {
+  detail: RetrospectiveDetail;
+  ownFeedbackIds: Set<string>;
+}
+
+export function applyRealtimeEvent(state: BoardRealtimeState, event: string, payload: any): BoardRealtimeState {
+  const detail = state.detail;
+
+  switch (event) {
+    case 'ParticipantJoined': {
+      const participant = payload as Participant;
+      const exists = detail.participants.some((item) => item.id === participant.id);
+      return {
+        ...state,
+        detail: {
+          ...detail,
+          participants: exists
+            ? detail.participants.map((item) => (item.id === participant.id ? participant : item))
+            : [...detail.participants, participant],
+        },
+      };
+    }
+    case 'ParticipantLeft':
+      return {
+        ...state,
+        detail: {
+          ...detail,
+          participants: detail.participants.filter((item) => item.id !== payload.id),
+        },
+      };
+    case 'FeedbackCreated':
+    case 'FeedbackUpdated':
+    case 'FeedbackMoved': {
+      const updated = applyFeedbackUpsert(detail, state.ownFeedbackIds, payload as FeedbackItem);
+      return { ...state, detail: updated.detail, ownFeedbackIds: updated.ownFeedbackIds };
+    }
+    case 'FeedbackDeleted': {
+      const ownFeedbackIds = new Set(state.ownFeedbackIds);
+      ownFeedbackIds.delete(payload.feedbackItemId);
+      return {
+        ...state,
+        ownFeedbackIds,
+        detail: {
+          ...detail,
+          feedback: detail.feedback.filter((item) => item.id !== payload.feedbackItemId),
+        },
+      };
+    }
+    case 'FeedbackGroupCreated':
+      return detail.groups.some((group) => group.id === payload.id)
+        ? state
+        : { ...state, detail: { ...detail, groups: [...detail.groups, payload as FeedbackGroup] } };
+    case 'FeedbackGroupUpdated':
+      return {
+        ...state,
+        detail: {
+          ...detail,
+          groups: detail.groups.map((group) => (group.id === payload.id ? (payload as FeedbackGroup) : group)),
+        },
+      };
+    case 'FeedbackGroupDeleted':
+      return {
+        ...state,
+        detail: {
+          ...detail,
+          groups: detail.groups.filter((group) => group.id !== payload.feedbackGroupId),
+          feedback: detail.feedback.map((item) =>
+            item.groupId === payload.feedbackGroupId ? { ...item, groupId: null } : item,
+          ),
+        },
+      };
+    case 'ReactionAdded':
+    case 'ReactionRemoved':
+      return {
+        ...state,
+        detail: applyReactionEvent(detail, payload, event === 'ReactionAdded', state.currentParticipantId),
+      };
+    case 'VoteAdded':
+    case 'VoteRemoved':
+      return {
+        ...state,
+        detail: applyVoteEvent(detail, payload, event === 'VoteAdded', state.currentParticipantId),
+      };
+    case 'ActionItemCreated':
+    case 'ActionItemUpdated':
+      return { ...state, detail: upsertActionItem(detail, payload as ActionItem) };
+    case 'ActionItemDeleted':
+      return {
+        ...state,
+        detail: {
+          ...detail,
+          actionItems: detail.actionItems.filter((action) => action.id !== payload.actionItemId),
+        },
+      };
+    case 'RetrospectiveStatusChanged':
+      return {
+        ...state,
+        detail: {
+          ...detail,
+          status: payload.status,
+          isFeedbackLocked: payload.isFeedbackLocked,
+          startsAt: payload.startsAt ?? detail.startsAt,
+          completedAt: payload.completedAt ?? detail.completedAt,
+        },
+      };
+    default:
+      return state;
+  }
+}
+
+export function applyFeedbackUpsert(
+  detail: RetrospectiveDetail,
+  ownFeedbackIds: Set<string>,
+  incoming: FeedbackItem,
+): FeedbackUpsertResult {
+  const existing = detail.feedback.find((item) => item.id === incoming.id);
+  const isOwn = incoming.isOwn || ownFeedbackIds.has(incoming.id);
+  const merged = existing ? mergeFeedbackUpdate(existing, incoming, isOwn) : { ...incoming, isOwn };
+
+  return {
+    ownFeedbackIds: new Set(ownFeedbackIds),
+    detail: {
+      ...detail,
+      feedback: existing
+        ? detail.feedback.map((item) => (item.id === incoming.id ? merged : item))
+        : [...detail.feedback, merged],
+    },
+  };
+}
+
+export function upsertActionItem(detail: RetrospectiveDetail, action: ActionItem): RetrospectiveDetail {
+  const exists = detail.actionItems.some((item) => item.id === action.id);
+  return {
+    ...detail,
+    actionItems: exists
+      ? detail.actionItems.map((item) => (item.id === action.id ? action : item))
+      : [...detail.actionItems, action],
+  };
+}
+
+export function feedbackForCategory(detail: RetrospectiveDetail, category: FeedbackCategory): FeedbackItem[] {
+  const items = detail.feedback.filter((item) => item.category === category);
+  if (detail.status === 'Discussing') {
+    return [...items].sort((a, b) => b.voteCount - a.voteCount || a.createdAt.localeCompare(b.createdAt));
+  }
+
+  return [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export function groupTitle(detail: RetrospectiveDetail, groupId?: string | null): string | null {
+  if (!groupId) {
+    return null;
+  }
+
+  return detail.groups.find((group) => group.id === groupId)?.title ?? null;
+}
+
+export function groupCount(detail: RetrospectiveDetail, groupId: string): number {
+  return detail.feedback.filter((item) => item.groupId === groupId).length;
+}
+
+export function remainingVotes(detail: RetrospectiveDetail): number {
+  const votesUsed = detail.feedback.filter((item) => item.hasVoted).length;
+  return Math.max(0, detail.votesPerParticipant - votesUsed);
+}
+
+function applyReactionEvent(
+  detail: RetrospectiveDetail,
+  payload: any,
+  added: boolean,
+  currentParticipantId: string | null,
+): RetrospectiveDetail {
+  if (!payload) {
+    return detail;
+  }
+
+  const isSelf = payload.participantId === currentParticipantId;
+  return {
+    ...detail,
+    feedback: detail.feedback.map((item) => {
+      if (item.id !== payload.feedbackItemId) {
+        return item;
+      }
+
+      const existing = item.reactionCounts.find((summary) => summary.reactionType === payload.reactionType);
+      const reactedByMe = isSelf ? added : existing?.reactedByMe ?? false;
+      const next: ReactionSummary = {
+        reactionType: payload.reactionType,
+        count: payload.count,
+        reactedByMe,
+      };
+      const others = item.reactionCounts.filter((summary) => summary.reactionType !== payload.reactionType);
+      return { ...item, reactionCounts: [...others, next] };
+    }),
+  };
+}
+
+function applyVoteEvent(
+  detail: RetrospectiveDetail,
+  payload: any,
+  added: boolean,
+  currentParticipantId: string | null,
+): RetrospectiveDetail {
+  if (!payload) {
+    return detail;
+  }
+
+  const isSelf = payload.participantId === currentParticipantId;
+  return {
+    ...detail,
+    feedback: detail.feedback.map((item) =>
+      item.id === payload.feedbackItemId
+        ? { ...item, voteCount: payload.voteCount, hasVoted: isSelf ? added : item.hasVoted }
+        : item,
+    ),
+  };
+}
+
+function mergeFeedbackUpdate(existing: FeedbackItem, incoming: FeedbackItem, isOwn: boolean): FeedbackItem {
+  const reactedLookup = new Map(
+    existing.reactionCounts.map((summary) => [summary.reactionType, summary.reactedByMe]),
+  );
+  const reactionCounts = incoming.reactionCounts.map((summary) => ({
+    ...summary,
+    reactedByMe: reactedLookup.get(summary.reactionType) ?? summary.reactedByMe,
+  }));
+
+  return {
+    ...incoming,
+    isOwn,
+    hasVoted: existing.hasVoted,
+    reactionCounts,
+  };
+}

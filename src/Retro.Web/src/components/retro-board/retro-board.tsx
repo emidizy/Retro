@@ -1,58 +1,50 @@
-import { Component, Fragment, Prop, State, h } from '@stencil/core';
+import { Component, Prop, State, h } from '@stencil/core';
 import type { HubConnection } from '@microsoft/signalr';
-import {
-  ActionItem,
-  ActionItemStatus,
-  FeedbackCategory,
-  FeedbackItem,
-  FeedbackGroup,
-  Participant,
-  ReactionSummary,
-  ReactionType,
-  RetroSession,
-  RetrospectiveDetail,
-} from '../../models/types';
+import type { ActionItem, ActionItemStatus } from '../../models/action-items';
+import type { ReactionType } from '../../models/engagement';
+import type { FeedbackCategory, FeedbackGroup, FeedbackItem } from '../../models/feedback';
+import type { RetrospectiveDetail, RetroSession } from '../../models/retrospectives';
 import { ApiError } from '../../services/api';
+import { createAction, deleteAction, updateAction } from '../../services/action-items';
+import { addReaction, addVote, removeReaction, removeVote } from '../../services/engagement';
 import {
-  addReaction,
-  addVote,
-  completeRetrospective,
-  createAction,
   createFeedback,
   createGroup,
-  deleteAction,
   deleteFeedback,
   deleteGroup,
+  moveFeedback,
+  updateFeedback,
+  updateGroup,
+} from '../../services/feedback';
+import {
+  completeRetrospective,
   discussRetrospective,
   generateInvitation,
   getRetrospective,
   joinRetrospective,
   lockRetrospective,
-  moveFeedback,
-  removeReaction,
-  removeVote,
   revokeInvitation,
   startRetrospective,
-  updateAction,
-  updateFeedback,
-  updateGroup,
-} from '../../services/retro';
+} from '../../services/retrospectives';
 import { connectRetroRealtime } from '../../services/realtime';
 import { getRetroSession, getSession, setRetroSession } from '../../services/session';
 import { navigate } from '../../services/router';
+import { categoryMeta, categoryOrder, describeError } from '../../utils/format';
 import {
-  actionStatusLabel,
-  categoryMeta,
-  categoryOrder,
-  describeError,
-  formatDate,
-  formatDateTime,
-  initials,
-  reactionMeta,
-  statusClass,
-  statusLabel,
-  templateLabel,
-} from '../../utils/format';
+  applyFeedbackUpsert as upsertFeedback,
+  applyRealtimeEvent,
+  feedbackForCategory,
+  remainingVotes,
+  upsertActionItem,
+} from './retro-board-state';
+import { renderActionsPanel } from './parts/actions-panel';
+import { renderBoardControls } from './parts/board-controls';
+import { renderBoardHeader } from './parts/board-header';
+import { renderFeedbackCard } from './parts/feedback-card';
+import { renderFeedbackComposer } from './parts/feedback-composer';
+import { renderGroupsPanel } from './parts/groups-panel';
+import { renderRealtimeStatus } from './parts/realtime-status';
+import type { RealtimeStatus } from './parts/realtime-status';
 
 @Component({
   tag: 'retro-board',
@@ -74,7 +66,7 @@ export class RetroBoard {
 
   @State() private actionError: string | null = null;
 
-  @State() private realtimeStatus: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'offline' = 'connecting';
+  @State() private realtimeStatus: RealtimeStatus = 'connecting';
 
   @State() private newFeedbackCategory: FeedbackCategory = 'WentWell';
 
@@ -220,170 +212,39 @@ export class RetroBoard {
   }
 
   private handleRealtimeEvent(event: string, payload: any): void {
-    const detail = this.detail;
-    if (this.destroyed || !detail) {
+    if (this.destroyed || !this.detail) {
       return;
     }
 
-    switch (event) {
-      case 'ParticipantJoined': {
-        const participant = payload as Participant;
-        const exists = detail.participants.some((item) => item.id === participant.id);
-        this.detail = {
-          ...detail,
-          participants: exists
-            ? detail.participants.map((item) => (item.id === participant.id ? participant : item))
-            : [...detail.participants, participant],
-        };
-        break;
-      }
-      case 'ParticipantLeft':
-        this.detail = {
-          ...detail,
-          participants: detail.participants.filter((item) => item.id !== payload.id),
-        };
-        break;
-      case 'FeedbackCreated':
-        this.applyFeedbackUpsert(payload as FeedbackItem);
-        break;
-      case 'FeedbackUpdated':
-      case 'FeedbackMoved':
-        this.applyFeedbackUpsert(payload as FeedbackItem);
-        break;
-      case 'FeedbackDeleted':
-        this.ownFeedbackIds.delete(payload.feedbackItemId);
-        this.detail = {
-          ...detail,
-          feedback: detail.feedback.filter((item) => item.id !== payload.feedbackItemId),
-        };
-        break;
-      case 'FeedbackGroupCreated':
-        if (!detail.groups.some((group) => group.id === payload.id)) {
-          this.detail = { ...detail, groups: [...detail.groups, payload as FeedbackGroup] };
-        }
-        break;
-      case 'FeedbackGroupUpdated':
-        this.detail = {
-          ...detail,
-          groups: detail.groups.map((group) => (group.id === payload.id ? (payload as FeedbackGroup) : group)),
-        };
-        break;
-      case 'FeedbackGroupDeleted':
-        this.detail = {
-          ...detail,
-          groups: detail.groups.filter((group) => group.id !== payload.feedbackGroupId),
-          feedback: detail.feedback.map((item) =>
-            item.groupId === payload.feedbackGroupId ? { ...item, groupId: null } : item,
-          ),
-        };
-        break;
-      case 'ReactionAdded':
-      case 'ReactionRemoved':
-        this.applyReactionEvent(payload, event === 'ReactionAdded');
-        break;
-      case 'VoteAdded':
-      case 'VoteRemoved':
-        this.applyVoteEvent(payload, event === 'VoteAdded');
-        break;
-      case 'ActionItemCreated':
-      case 'ActionItemUpdated':
-        this.upsertAction(payload as ActionItem);
-        break;
-      case 'ActionItemDeleted':
-        this.detail = {
-          ...detail,
-          actionItems: detail.actionItems.filter((action) => action.id !== payload.actionItemId),
-        };
-        break;
-      case 'RetrospectiveStatusChanged':
-        this.detail = {
-          ...detail,
-          status: payload.status,
-          isFeedbackLocked: payload.isFeedbackLocked,
-          startsAt: payload.startsAt ?? detail.startsAt,
-          completedAt: payload.completedAt ?? detail.completedAt,
-        };
-        break;
-    }
+    const next = applyRealtimeEvent(
+      {
+        detail: this.detail,
+        ownFeedbackIds: this.ownFeedbackIds,
+        currentParticipantId: this.detail.currentParticipantId ?? this.retroSession?.participantId ?? null,
+      },
+      event,
+      payload,
+    );
+    this.detail = next.detail;
+    this.ownFeedbackIds = next.ownFeedbackIds;
   }
 
   private applyFeedbackUpsert(incoming: FeedbackItem): void {
-    const detail = this.detail;
-    if (!detail) {
+    if (!this.detail) {
       return;
     }
 
-    const existing = detail.feedback.find((item) => item.id === incoming.id);
-    const isOwn = incoming.isOwn || this.ownFeedbackIds.has(incoming.id);
-    const merged = existing ? mergeFeedbackUpdate(existing, incoming, isOwn) : { ...incoming, isOwn };
-
-    this.detail = {
-      ...detail,
-      feedback: existing
-        ? detail.feedback.map((item) => (item.id === incoming.id ? merged : item))
-        : [...detail.feedback, merged],
-    };
-  }
-
-  private applyReactionEvent(payload: any, added: boolean): void {
-    const detail = this.detail;
-    if (!detail || !payload) {
-      return;
-    }
-
-    const currentParticipantId = detail.currentParticipantId ?? this.retroSession?.participantId ?? null;
-    const isSelf = payload.participantId === currentParticipantId;
-    this.detail = {
-      ...detail,
-      feedback: detail.feedback.map((item) => {
-        if (item.id !== payload.feedbackItemId) {
-          return item;
-        }
-
-        const existing = item.reactionCounts.find((summary) => summary.reactionType === payload.reactionType);
-        const reactedByMe = isSelf ? added : existing?.reactedByMe ?? false;
-        const next: ReactionSummary = {
-          reactionType: payload.reactionType,
-          count: payload.count,
-          reactedByMe,
-        };
-        const others = item.reactionCounts.filter((summary) => summary.reactionType !== payload.reactionType);
-        return { ...item, reactionCounts: [...others, next] };
-      }),
-    };
-  }
-
-  private applyVoteEvent(payload: any, added: boolean): void {
-    const detail = this.detail;
-    if (!detail || !payload) {
-      return;
-    }
-
-    const currentParticipantId = detail.currentParticipantId ?? this.retroSession?.participantId ?? null;
-    const isSelf = payload.participantId === currentParticipantId;
-    this.detail = {
-      ...detail,
-      feedback: detail.feedback.map((item) =>
-        item.id === payload.feedbackItemId
-          ? { ...item, voteCount: payload.voteCount, hasVoted: isSelf ? added : item.hasVoted }
-          : item,
-      ),
-    };
+    const updated = upsertFeedback(this.detail, this.ownFeedbackIds, incoming);
+    this.detail = updated.detail;
+    this.ownFeedbackIds = updated.ownFeedbackIds;
   }
 
   private upsertAction(action: ActionItem): void {
-    const detail = this.detail;
-    if (!detail) {
+    if (!this.detail) {
       return;
     }
 
-    const exists = detail.actionItems.some((item) => item.id === action.id);
-    this.detail = {
-      ...detail,
-      actionItems: exists
-        ? detail.actionItems.map((item) => (item.id === action.id ? action : item))
-        : [...detail.actionItems, action],
-    };
+    this.detail = upsertActionItem(this.detail, action);
   }
 
   private async run(action: () => Promise<void>, fallback: string): Promise<void> {
@@ -556,6 +417,11 @@ export class RetroBoard {
   private startEditGroup(group: FeedbackGroup): void {
     this.editingGroupId = group.id;
     this.editGroupTitle = group.title;
+  }
+
+  private cancelEditGroup(): void {
+    this.editingGroupId = null;
+    this.editGroupTitle = '';
   }
 
   private async saveGroup(group: FeedbackGroup): Promise<void> {
@@ -752,639 +618,6 @@ export class RetroBoard {
     }, 'Could not revoke the invitation.');
   }
 
-  private feedbackFor(category: FeedbackCategory): FeedbackItem[] {
-    const items = (this.detail?.feedback ?? []).filter((item) => item.category === category);
-    if (this.detail?.status === 'Discussing') {
-      return [...items].sort((a, b) => b.voteCount - a.voteCount || a.createdAt.localeCompare(b.createdAt));
-    }
-
-    return [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  }
-
-  private groupTitle(groupId?: string | null): string | null {
-    if (!groupId) {
-      return null;
-    }
-
-    return this.detail?.groups.find((group) => group.id === groupId)?.title ?? null;
-  }
-
-  private groupCount(groupId: string): number {
-    return (this.detail?.feedback ?? []).filter((item) => item.groupId === groupId).length;
-  }
-
-  private renderRealtimeStatus() {
-    const labels: Record<string, string> = {
-      connecting: 'Connecting',
-      connected: 'Live',
-      reconnecting: 'Reconnecting',
-      disconnected: 'Offline',
-      offline: 'Read-only',
-    };
-
-    return (
-      <span class={`live-state live-state--${this.realtimeStatus}`}>
-        <span class="live-state__dot" aria-hidden="true"></span>
-        {labels[this.realtimeStatus]}
-      </span>
-    );
-  }
-
-  private renderControls(detail: RetrospectiveDetail, isFacilitator: boolean) {
-    if (!isFacilitator) {
-      return null;
-    }
-
-    const isCompleted = detail.status === 'Completed';
-
-    return (
-      <div class="board-controls">
-        <div class="board-controls__stages">
-          {detail.status === 'Draft' ? (
-            <button class="btn btn--primary" type="button" disabled={this.busy} onClick={() => void this.transition('start')}>
-              Start session
-            </button>
-          ) : null}
-
-          {detail.status === 'Collecting' ? (
-            <>
-              <button class="btn btn--primary" type="button" disabled={this.busy} onClick={() => void this.transition('discuss')}>
-                Move to discussion
-              </button>
-              <button class="btn" type="button" disabled={this.busy} onClick={() => void this.toggleLock()}>
-                {detail.isFeedbackLocked ? 'Unlock submissions' : 'Lock submissions'}
-              </button>
-            </>
-          ) : null}
-
-          {detail.status === 'Discussing' ? (
-            <>
-              <button class="btn btn--primary" type="button" disabled={this.busy} onClick={() => void this.transition('complete')}>
-                Complete session
-              </button>
-              <button class="btn" type="button" disabled={this.busy} onClick={() => void this.toggleLock()}>
-                {detail.isFeedbackLocked ? 'Unlock submissions' : 'Lock submissions'}
-              </button>
-            </>
-          ) : null}
-
-          {isCompleted ? (
-            <button
-              class="btn btn--primary"
-              type="button"
-              onClick={() => navigate(`/retrospectives/${this.retrospectiveId}/summary`)}
-            >
-              View summary
-            </button>
-          ) : null}
-        </div>
-
-        {!isCompleted ? (
-          <div class="board-controls__invite">
-            <button class="btn btn--small" type="button" disabled={this.busy} onClick={() => void this.generateInvite()}>
-              {detail.invitationIsActive ? 'New invite link' : 'Generate invite link'}
-            </button>
-            {this.invitationLink ? (
-              <div class="invite-link">
-                <input
-                  class="input"
-                  type="text"
-                  readOnly
-                  aria-label="Invitation link"
-                  value={this.invitationLink}
-                  onFocus={(event) => (event.target as HTMLInputElement).select()}
-                />
-                <button class="btn btn--small" type="button" onClick={() => void this.copyInvite()}>
-                  {this.copiedInvite ? 'Copied' : 'Copy'}
-                </button>
-                <button class="btn btn--small btn--danger" type="button" disabled={this.busy} onClick={() => void this.revokeInvite()}>
-                  Revoke
-                </button>
-              </div>
-            ) : detail.invitationIsActive ? (
-              <span class="muted">Invitation active until {formatDateTime(detail.invitationExpiresAt)}</span>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    );
-  }
-
-  private renderComposer(detail: RetrospectiveDetail, hasParticipant: boolean) {
-    const status = detail.status;
-    const isCompleted = status === 'Completed';
-    const canSubmit = hasParticipant && (status === 'Collecting' || status === 'Discussing') && !detail.isFeedbackLocked;
-
-    if (isCompleted) {
-      return (
-        <div class="board-banner">
-          <div>
-            <strong>This retrospective is complete.</strong>
-            <p class="muted">The board is read-only. View the summary when you are ready to share it.</p>
-          </div>
-          <button
-            class="btn btn--primary"
-            type="button"
-            onClick={() => navigate(`/retrospectives/${this.retrospectiveId}/summary`)}
-          >
-            View summary
-          </button>
-        </div>
-      );
-    }
-
-    if (status === 'Draft') {
-      return (
-        <div class="notice">
-          This session is still a draft. {detail.isFacilitator ? 'Start the session when your team is ready.' : 'The facilitator needs to start the session before feedback can be added.'}
-        </div>
-      );
-    }
-
-    if (detail.isFeedbackLocked) {
-      return <div class="notice">Feedback submissions are locked by the facilitator.</div>;
-    }
-
-    if (!canSubmit) {
-      return <div class="notice">Join as a participant to post feedback, react and vote.</div>;
-    }
-
-    return (
-      <form class="composer" onSubmit={(event) => this.submitFeedback(event)}>
-        <div class="composer__categories" role="group" aria-label="Feedback category">
-          {categoryOrder.map((category) => (
-            <button
-              class={{
-                'category-tab': true,
-                [`category-tab--${categoryMeta[category].className}`]: true,
-                'category-tab--active': this.newFeedbackCategory === category,
-              }}
-              type="button"
-              aria-pressed={this.newFeedbackCategory === category}
-              onClick={() => (this.newFeedbackCategory = category)}
-            >
-              {categoryMeta[category].label}
-            </button>
-          ))}
-        </div>
-        <label class="visually-hidden" htmlFor="new-feedback">
-          Feedback
-        </label>
-        <textarea
-          class="textarea composer__input"
-          id="new-feedback"
-          maxLength={2000}
-          placeholder="Share an observation, a win, a friction point or an idea…"
-          value={this.newFeedbackContent}
-          onInput={(event) => (this.newFeedbackContent = (event.target as HTMLTextAreaElement).value)}
-        />
-        <div class="composer__row">
-          <label class="checkbox">
-            <input
-              type="checkbox"
-              checked={this.newFeedbackAnonymous}
-              onChange={(event) => (this.newFeedbackAnonymous = (event.target as HTMLInputElement).checked)}
-            />
-            <span>Post anonymously</span>
-          </label>
-          <button class="btn btn--primary" type="submit" disabled={this.busy || !this.newFeedbackContent.trim()}>
-            Post feedback
-          </button>
-        </div>
-      </form>
-    );
-  }
-
-  private renderFeedbackCard(item: FeedbackItem, detail: RetrospectiveDetail, hasParticipant: boolean) {
-    const status = detail.status;
-    const isDiscussion = status === 'Discussing';
-    const isActive = status === 'Collecting' || status === 'Discussing';
-    const canReact = hasParticipant && isDiscussion;
-    const canVote = hasParticipant && isDiscussion;
-    const votesRemaining = Math.max(
-      0,
-      detail.votesPerParticipant - detail.feedback.filter((feedback) => feedback.hasVoted).length,
-    );
-    const isEditing = this.editingFeedbackId === item.id;
-    const canEditOwn = hasParticipant && isActive && item.isOwn;
-    const canDelete = hasParticipant && isActive && (item.isOwn || detail.isFacilitator || !!this.retroSession?.isFacilitator);
-    const groupTitle = this.groupTitle(item.groupId);
-
-    return (
-      <article class="feedback-card" key={item.id}>
-        {isEditing ? (
-          <div class="feedback-edit">
-            <label class="visually-hidden" htmlFor={`edit-${item.id}`}>
-              Edit feedback
-            </label>
-            <textarea
-              class="textarea"
-              id={`edit-${item.id}`}
-              maxLength={2000}
-              value={this.editContent}
-              onInput={(event) => (this.editContent = (event.target as HTMLTextAreaElement).value)}
-            />
-            <label class="checkbox">
-              <input
-                type="checkbox"
-                checked={this.editAnonymous}
-                onChange={(event) => (this.editAnonymous = (event.target as HTMLInputElement).checked)}
-              />
-              <span>Anonymous</span>
-            </label>
-            <div class="feedback-edit__actions">
-              <button class="btn btn--primary btn--small" type="button" disabled={this.busy} onClick={() => void this.saveFeedback(item)}>
-                Save
-              </button>
-              <button class="btn btn--small" type="button" disabled={this.busy} onClick={() => this.cancelEditFeedback()}>
-                Cancel
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <p class="feedback-card__content">{item.content}</p>
-            <div class="feedback-card__meta">
-              <span>{item.authorDisplayName}</span>
-              {item.isAnonymous ? <span class="feedback-card__anon">anonymous</span> : null}
-              {item.updatedAt ? <span class="muted">edited</span> : null}
-            </div>
-            {groupTitle ? <span class="group-tag">{groupTitle}</span> : null}
-
-            <div class="feedback-card__social">
-              <div class="reactions" role="group" aria-label="Reactions">
-                {reactionMeta.map((reaction) => {
-                  const summary = item.reactionCounts.find((entry) => entry.reactionType === reaction.type);
-                  const count = summary?.count ?? 0;
-                  const reacted = summary?.reactedByMe ?? false;
-                  return (
-                    <button
-                      class={{ reaction: true, 'reaction--active': reacted }}
-                      type="button"
-                      title={reaction.label}
-                      aria-label={`${reaction.label}${count ? ` (${count})` : ''}`}
-                      aria-pressed={reacted}
-                      disabled={!canReact || this.busy}
-                      onClick={() => void this.toggleReaction(item, reaction.type)}
-                    >
-                      <span aria-hidden="true">{reaction.emoji}</span>
-                      {count > 0 ? <span class="reaction__count">{count}</span> : null}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                class={{ 'vote-button': true, 'vote-button--active': item.hasVoted }}
-                type="button"
-                title={item.hasVoted ? 'Remove vote' : votesRemaining > 0 ? 'Vote for this feedback' : 'No votes remaining'}
-                aria-label={item.hasVoted ? `Remove vote (${item.voteCount})` : `Vote (${item.voteCount})`}
-                aria-pressed={item.hasVoted}
-                disabled={!canVote || this.busy || (!item.hasVoted && votesRemaining <= 0)}
-                onClick={() => void this.toggleVote(item)}
-              >
-                <span aria-hidden="true">▲</span>
-                {item.voteCount}
-              </button>
-            </div>
-
-            {hasParticipant && isActive ? (
-              <div class="feedback-card__manage">
-                {isDiscussion ? (
-                  <div class="move-controls">
-                    <select
-                      class="select select--compact"
-                      aria-label="Move feedback to category"
-                      disabled={this.busy}
-                      onChange={(event) => void this.changeCategory(item, (event.target as HTMLSelectElement).value as FeedbackCategory)}
-                    >
-                      {categoryOrder.map((category) => (
-                        <option value={category} selected={item.category === category}>
-                          {categoryMeta[category].short}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      class="select select--compact"
-                      aria-label="Assign feedback to group"
-                      disabled={this.busy}
-                      onChange={(event) => void this.changeGroup(item, (event.target as HTMLSelectElement).value)}
-                    >
-                      <option value="" selected={!item.groupId}>
-                        No group
-                      </option>
-                      {detail.groups.map((group) => (
-                        <option value={group.id} selected={item.groupId === group.id}>
-                          {group.title}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ) : null}
-
-                <div class="feedback-card__buttons">
-                  {canEditOwn ? (
-                    <button class="btn btn--small" type="button" disabled={this.busy} onClick={() => this.startEditFeedback(item)}>
-                      Edit
-                    </button>
-                  ) : null}
-                  {canDelete ? (
-                    <button class="btn btn--small btn--danger" type="button" disabled={this.busy} onClick={() => void this.removeFeedback(item)}>
-                      Delete
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-          </>
-        )}
-      </article>
-    );
-  }
-
-  private renderGroups(detail: RetrospectiveDetail, hasParticipant: boolean) {
-    const canManage = hasParticipant && detail.status === 'Discussing';
-
-    return (
-      <section class="panel board-side">
-        <div class="panel__header">
-          <h2>Groups</h2>
-          <span class="badge">{detail.groups.length}</span>
-        </div>
-        <div class="panel__body">
-          {detail.groups.length === 0 ? (
-            <p class="muted">Group related feedback during the discussion stage.</p>
-          ) : (
-            <ul class="group-list">
-              {detail.groups.map((group) => (
-                <li class="group-row" key={group.id}>
-                  {this.editingGroupId === group.id ? (
-                    <div class="inline-form group-row__edit">
-                      <label class="visually-hidden" htmlFor={`group-${group.id}`}>
-                        Group title
-                      </label>
-                      <input
-                        class="input"
-                        id={`group-${group.id}`}
-                        type="text"
-                        maxLength={200}
-                        value={this.editGroupTitle}
-                        onInput={(event) => (this.editGroupTitle = (event.target as HTMLInputElement).value)}
-                      />
-                      <button class="btn btn--primary btn--small" type="button" disabled={this.busy} onClick={() => void this.saveGroup(group)}>
-                        Save
-                      </button>
-                      <button class="btn btn--small" type="button" onClick={() => (this.editingGroupId = null)}>
-                        Cancel
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div class="group-row__info">
-                        <strong>{group.title}</strong>
-                        <span class="muted">{this.groupCount(group.id)} feedback items</span>
-                      </div>
-                      {canManage ? (
-                        <div class="group-row__buttons">
-                          <button class="btn btn--small" type="button" onClick={() => this.startEditGroup(group)}>
-                            Rename
-                          </button>
-                          <button class="btn btn--small btn--danger" type="button" disabled={this.busy} onClick={() => void this.removeGroup(group)}>
-                            Delete
-                          </button>
-                        </div>
-                      ) : null}
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {canManage ? (
-            <form class="inline-form group-create" onSubmit={(event) => this.submitGroup(event)}>
-              <label class="visually-hidden" htmlFor="new-group">
-                New group title
-              </label>
-              <input
-                class="input"
-                id="new-group"
-                type="text"
-                maxLength={200}
-                placeholder="New group title"
-                value={this.newGroupTitle}
-                onInput={(event) => (this.newGroupTitle = (event.target as HTMLInputElement).value)}
-              />
-              <button class="btn btn--primary" type="submit" disabled={this.busy || !this.newGroupTitle.trim()}>
-                Add group
-              </button>
-            </form>
-          ) : null}
-        </div>
-      </section>
-    );
-  }
-
-  private renderActions(detail: RetrospectiveDetail) {
-    const isFacilitator = detail.isFacilitator || !!this.retroSession?.isFacilitator;
-    const canManage = isFacilitator && detail.status === 'Discussing';
-
-    return (
-      <section class="panel board-side">
-        <div class="panel__header">
-          <h2>Action items</h2>
-          <span class="badge">{detail.actionItems.length}</span>
-        </div>
-        <div class="panel__body">
-          {detail.actionItems.length === 0 ? (
-            <p class="muted">No action items yet.</p>
-          ) : (
-            <ul class="action-list">
-              {detail.actionItems.map((action) =>
-                this.editingActionId === action.id ? (
-                  <li class="action-row action-row--editing" key={action.id}>
-                    <div class="action-edit">
-                      <div class="field">
-                        <label class="field__label" htmlFor={`action-desc-${action.id}`}>
-                          Description
-                        </label>
-                        <input
-                          class="input"
-                          id={`action-desc-${action.id}`}
-                          type="text"
-                          maxLength={1000}
-                          value={this.editActionDescription}
-                          onInput={(event) => (this.editActionDescription = (event.target as HTMLInputElement).value)}
-                        />
-                      </div>
-                      <div class="action-edit__grid">
-                        <div class="field">
-                          <label class="field__label" htmlFor={`action-owner-${action.id}`}>
-                            Owner
-                          </label>
-                          <select
-                            class="select"
-                            id={`action-owner-${action.id}`}
-                            onChange={(event) => (this.editActionAssignee = (event.target as HTMLSelectElement).value)}
-                          >
-                            <option value="" selected={!this.editActionAssignee}>
-                              Unassigned
-                            </option>
-                            {detail.participants.map((participant) => (
-                              <option value={participant.id} selected={this.editActionAssignee === participant.id}>
-                                {participant.displayName}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div class="field">
-                          <label class="field__label" htmlFor={`action-due-${action.id}`}>
-                            Due date
-                          </label>
-                          <input
-                            class="input"
-                            id={`action-due-${action.id}`}
-                            type="date"
-                            value={this.editActionDueDate}
-                            onInput={(event) => (this.editActionDueDate = (event.target as HTMLInputElement).value)}
-                          />
-                        </div>
-                        <div class="field">
-                          <label class="field__label" htmlFor={`action-status-${action.id}`}>
-                            Status
-                          </label>
-                          <select
-                            class="select"
-                            id={`action-status-${action.id}`}
-                            onChange={(event) => (this.editActionStatus = (event.target as HTMLSelectElement).value as ActionItemStatus)}
-                          >
-                            <option value="Open" selected={this.editActionStatus === 'Open'}>
-                              Open
-                            </option>
-                            <option value="InProgress" selected={this.editActionStatus === 'InProgress'}>
-                              In progress
-                            </option>
-                            <option value="Completed" selected={this.editActionStatus === 'Completed'}>
-                              Completed
-                            </option>
-                          </select>
-                        </div>
-                      </div>
-                      <div class="action-row__buttons">
-                        <button class="btn btn--primary btn--small" type="button" disabled={this.busy} onClick={() => void this.saveAction(action)}>
-                          Save
-                        </button>
-                        <button class="btn btn--small" type="button" onClick={() => this.cancelEditAction()}>
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                ) : (
-                  <li class="action-row" key={action.id}>
-                    <div class="action-row__main">
-                      <p>{action.description}</p>
-                      <p class="muted action-row__meta">
-                        {action.assignedToDisplayName ? `Owner: ${action.assignedToDisplayName}` : 'Unassigned'}
-                        {action.dueDate ? ` · Due ${formatDate(action.dueDate)}` : ''} · {actionStatusLabel(action.status)}
-                      </p>
-                    </div>
-                    {canManage ? (
-                      <div class="action-row__buttons">
-                        <button class="btn btn--small" type="button" onClick={() => this.startEditAction(action)}>
-                          Edit
-                        </button>
-                        <button class="btn btn--small btn--danger" type="button" disabled={this.busy} onClick={() => void this.removeActionItem(action)}>
-                          Delete
-                        </button>
-                      </div>
-                    ) : null}
-                  </li>
-                ),
-              )}
-            </ul>
-          )}
-
-          {canManage ? (
-            <form class="action-create" onSubmit={(event) => this.submitAction(event)}>
-              <div class="field">
-                <label class="field__label" htmlFor="new-action-desc">
-                  New action item
-                </label>
-                <input
-                  class="input"
-                  id="new-action-desc"
-                  type="text"
-                  maxLength={1000}
-                  placeholder="What will the team do next?"
-                  value={this.newActionDescription}
-                  onInput={(event) => (this.newActionDescription = (event.target as HTMLInputElement).value)}
-                />
-              </div>
-              <div class="action-create__grid">
-                <div class="field">
-                  <label class="field__label" htmlFor="new-action-owner">
-                    Owner
-                  </label>
-                  <select
-                    class="select"
-                    id="new-action-owner"
-                    onChange={(event) => (this.newActionAssignee = (event.target as HTMLSelectElement).value)}
-                  >
-                    <option value="" selected={!this.newActionAssignee}>
-                      Unassigned
-                    </option>
-                    {detail.participants.map((participant) => (
-                      <option value={participant.id} selected={this.newActionAssignee === participant.id}>
-                        {participant.displayName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div class="field">
-                  <label class="field__label" htmlFor="new-action-due">
-                    Due date
-                  </label>
-                  <input
-                    class="input"
-                    id="new-action-due"
-                    type="date"
-                    value={this.newActionDueDate}
-                    onInput={(event) => (this.newActionDueDate = (event.target as HTMLInputElement).value)}
-                  />
-                </div>
-                <div class="field">
-                  <label class="field__label" htmlFor="new-action-feedback">
-                    Related feedback
-                  </label>
-                  <select
-                    class="select"
-                    id="new-action-feedback"
-                    onChange={(event) => (this.newActionFeedbackId = (event.target as HTMLSelectElement).value)}
-                  >
-                    <option value="" selected={!this.newActionFeedbackId}>
-                      None
-                    </option>
-                    {detail.feedback.map((item) => (
-                      <option value={item.id} selected={this.newActionFeedbackId === item.id}>
-                        {item.content.length > 60 ? `${item.content.slice(0, 57)}…` : item.content}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <button class="btn btn--primary" type="submit" disabled={this.busy || !this.newActionDescription.trim()}>
-                Add action item
-              </button>
-            </form>
-          ) : detail.status === 'Discussing' && !isFacilitator ? (
-            <p class="muted action-note">The facilitator manages action items during the discussion stage.</p>
-          ) : null}
-        </div>
-      </section>
-    );
-  }
-
   render() {
     if (this.loading) {
       return (
@@ -1415,8 +648,8 @@ export class RetroBoard {
     const hasParticipant = !!this.retroSession && !!this.token;
     const isFacilitator = detail.isFacilitator || !!this.retroSession?.isFacilitator;
     const currentParticipantId = detail.currentParticipantId ?? this.retroSession?.participantId ?? null;
-    const votesUsed = detail.feedback.filter((item) => item.hasVoted).length;
-    const votesRemaining = Math.max(0, detail.votesPerParticipant - votesUsed);
+    const votesRemaining = remainingVotes(detail);
+    const viewSummary = () => navigate(`/retrospectives/${this.retrospectiveId}/summary`);
 
     return (
       <div class="page board-page">
@@ -1424,58 +657,10 @@ export class RetroBoard {
           <button class="btn btn--ghost btn--small" type="button" onClick={() => navigate(`/teams/${detail.teamId}`)}>
             ← {detail.teamName}
           </button>
-          {this.renderRealtimeStatus()}
+          {renderRealtimeStatus(this.realtimeStatus)}
         </div>
 
-        <header class="panel board-header">
-          <div class="board-header__title">
-            <p class="eyebrow">
-              {detail.workspaceName} / {detail.teamName}
-            </p>
-            <div class="board-header__heading">
-              <h1>{detail.title}</h1>
-              <span class={statusClass(detail.status)}>{statusLabel(detail.status)}</span>
-            </div>
-            <p class="muted board-header__meta">
-              {templateLabel(detail.templateType)} · Facilitator {detail.facilitatorDisplayName}
-              {detail.startsAt ? ` · Started ${formatDateTime(detail.startsAt)}` : ''}
-              {detail.completedAt ? ` · Completed ${formatDateTime(detail.completedAt)}` : ''}
-            </p>
-          </div>
-
-          <div class="board-header__presence">
-            <div class="board-header__presence-head">
-              <span class="eyebrow">In the room</span>
-              <span class="badge">{detail.participants.length}</span>
-              {detail.status === 'Discussing' && hasParticipant ? (
-                <span class="board-header__votes">
-                  Votes left: <strong>{votesRemaining}</strong> / {detail.votesPerParticipant}
-                </span>
-              ) : null}
-            </div>
-            <div class="presence">
-              {detail.participants.length === 0 ? (
-                <span class="muted">No one has joined yet.</span>
-              ) : (
-                detail.participants.map((participant) => (
-                  <span
-                    class={{
-                      presence__chip: true,
-                      'presence__chip--self': participant.id === currentParticipantId,
-                    }}
-                    title={`${participant.displayName}${participant.isFacilitator ? ' (facilitator)' : ''}`}
-                  >
-                    <span class="presence__avatar" aria-hidden="true">
-                      {participant.isAnonymous ? '?' : initials(participant.displayName)}
-                    </span>
-                    <span>{participant.displayName}</span>
-                    {participant.isFacilitator ? <span class="presence__role">facilitator</span> : null}
-                  </span>
-                ))
-              )}
-            </div>
-          </div>
-        </header>
+        {renderBoardHeader({ detail, hasParticipant, currentParticipantId, votesRemaining })}
 
         {this.actionError ? (
           <p class="error-banner no-print" role="alert">
@@ -1483,14 +668,60 @@ export class RetroBoard {
           </p>
         ) : null}
 
-        <div class="no-print">{this.renderControls(detail, isFacilitator)}</div>
+        <div class="no-print">
+          {renderBoardControls({
+            detail,
+            isFacilitator,
+            busy: this.busy,
+            invitationLink: this.invitationLink,
+            copiedInvite: this.copiedInvite,
+            onTransition: (kind) => {
+              void this.transition(kind);
+            },
+            onToggleLock: () => {
+              void this.toggleLock();
+            },
+            onGenerateInvite: () => {
+              void this.generateInvite();
+            },
+            onCopyInvite: () => {
+              void this.copyInvite();
+            },
+            onRevokeInvite: () => {
+              void this.revokeInvite();
+            },
+            onViewSummary: viewSummary,
+          })}
+        </div>
 
-        <div class="no-print">{this.renderComposer(detail, hasParticipant)}</div>
+        <div class="no-print">
+          {renderFeedbackComposer({
+            detail,
+            hasParticipant,
+            busy: this.busy,
+            category: this.newFeedbackCategory,
+            content: this.newFeedbackContent,
+            anonymous: this.newFeedbackAnonymous,
+            onCategoryChange: (category) => {
+              this.newFeedbackCategory = category;
+            },
+            onContentChange: (value) => {
+              this.newFeedbackContent = value;
+            },
+            onAnonymousChange: (checked) => {
+              this.newFeedbackAnonymous = checked;
+            },
+            onSubmit: (event) => {
+              void this.submitFeedback(event);
+            },
+            onViewSummary: viewSummary,
+          })}
+        </div>
 
         <div class="board-columns">
           {categoryOrder.map((category) => {
             const meta = categoryMeta[category];
-            const items = this.feedbackFor(category);
+            const items = feedbackForCategory(detail, category);
             return (
               <section class={`board-column board-column--${meta.className}`} aria-label={meta.label}>
                 <header class="board-column__header">
@@ -1503,7 +734,49 @@ export class RetroBoard {
                       {detail.status === 'Draft' ? 'Waiting for the session to start.' : 'Nothing here yet.'}
                     </p>
                   ) : (
-                    items.map((item) => this.renderFeedbackCard(item, detail, hasParticipant))
+                    items.map((item) =>
+                      renderFeedbackCard({
+                        item,
+                        detail,
+                        hasParticipant,
+                        isFacilitator,
+                        busy: this.busy,
+                        editing: this.editingFeedbackId === item.id,
+                        editContent: this.editContent,
+                        editAnonymous: this.editAnonymous,
+                        votesRemaining,
+                        onStartEdit: (target) => {
+                          this.startEditFeedback(target);
+                        },
+                        onCancelEdit: () => {
+                          this.cancelEditFeedback();
+                        },
+                        onEditContentChange: (value) => {
+                          this.editContent = value;
+                        },
+                        onEditAnonymousChange: (checked) => {
+                          this.editAnonymous = checked;
+                        },
+                        onSave: (target) => {
+                          void this.saveFeedback(target);
+                        },
+                        onDelete: (target) => {
+                          void this.removeFeedback(target);
+                        },
+                        onChangeCategory: (target, nextCategory) => {
+                          void this.changeCategory(target, nextCategory);
+                        },
+                        onChangeGroup: (target, groupId) => {
+                          void this.changeGroup(target, groupId);
+                        },
+                        onToggleReaction: (target, reactionType) => {
+                          void this.toggleReaction(target, reactionType);
+                        },
+                        onToggleVote: (target) => {
+                          void this.toggleVote(target);
+                        },
+                      }),
+                    )
                   )}
                 </div>
               </section>
@@ -1512,27 +785,90 @@ export class RetroBoard {
         </div>
 
         <div class="board-sides">
-          {this.renderGroups(detail, hasParticipant)}
-          {this.renderActions(detail)}
+          {renderGroupsPanel({
+            detail,
+            hasParticipant,
+            busy: this.busy,
+            newGroupTitle: this.newGroupTitle,
+            editingGroupId: this.editingGroupId,
+            editGroupTitle: this.editGroupTitle,
+            onNewGroupTitleChange: (value) => {
+              this.newGroupTitle = value;
+            },
+            onEditGroupTitleChange: (value) => {
+              this.editGroupTitle = value;
+            },
+            onSubmit: (event) => {
+              void this.submitGroup(event);
+            },
+            onStartEdit: (group) => {
+              this.startEditGroup(group);
+            },
+            onCancelEdit: () => {
+              this.cancelEditGroup();
+            },
+            onSave: (group) => {
+              void this.saveGroup(group);
+            },
+            onDelete: (group) => {
+              void this.removeGroup(group);
+            },
+          })}
+          {renderActionsPanel({
+            detail,
+            isFacilitator,
+            busy: this.busy,
+            newDescription: this.newActionDescription,
+            newAssignee: this.newActionAssignee,
+            newDueDate: this.newActionDueDate,
+            newFeedbackId: this.newActionFeedbackId,
+            editingActionId: this.editingActionId,
+            editDescription: this.editActionDescription,
+            editAssignee: this.editActionAssignee,
+            editDueDate: this.editActionDueDate,
+            editStatus: this.editActionStatus,
+            onNewDescriptionChange: (value) => {
+              this.newActionDescription = value;
+            },
+            onNewAssigneeChange: (value) => {
+              this.newActionAssignee = value;
+            },
+            onNewDueDateChange: (value) => {
+              this.newActionDueDate = value;
+            },
+            onNewFeedbackIdChange: (value) => {
+              this.newActionFeedbackId = value;
+            },
+            onStartEdit: (action) => {
+              this.startEditAction(action);
+            },
+            onCancelEdit: () => {
+              this.cancelEditAction();
+            },
+            onEditDescriptionChange: (value) => {
+              this.editActionDescription = value;
+            },
+            onEditAssigneeChange: (value) => {
+              this.editActionAssignee = value;
+            },
+            onEditDueDateChange: (value) => {
+              this.editActionDueDate = value;
+            },
+            onEditStatusChange: (value) => {
+              this.editActionStatus = value;
+            },
+            onSubmit: (event) => {
+              void this.submitAction(event);
+            },
+            onSave: (action) => {
+              void this.saveAction(action);
+            },
+            onDelete: (action) => {
+              void this.removeActionItem(action);
+            },
+          })}
         </div>
       </div>
     );
   }
-}
-
-function mergeFeedbackUpdate(existing: FeedbackItem, incoming: FeedbackItem, isOwn: boolean): FeedbackItem {
-  const reactedLookup = new Map(
-    existing.reactionCounts.map((summary) => [summary.reactionType, summary.reactedByMe]),
-  );
-  const reactionCounts = incoming.reactionCounts.map((summary) => ({
-    ...summary,
-    reactedByMe: reactedLookup.get(summary.reactionType) ?? summary.reactedByMe,
-  }));
-
-  return {
-    ...incoming,
-    isOwn,
-    hasVoted: existing.hasVoted,
-    reactionCounts,
-  };
 }

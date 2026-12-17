@@ -1,6 +1,6 @@
 import { Component, Prop, State, h } from '@stencil/core';
-import { FeedbackSummaryItem, RetrospectiveSummary } from '../../models/types';
-import { downloadCsv, downloadMarkdown, getSummary } from '../../services/retro';
+import type { FeedbackSummaryItem, RetrospectiveSummary } from '../../models/summaries';
+import { downloadCsv, downloadMarkdown, getSummary } from '../../services/summaries';
 import { getRetroSession, getToken } from '../../services/session';
 import { navigate } from '../../services/router';
 import { actionStatusLabel, describeError, formatDate } from '../../utils/format';

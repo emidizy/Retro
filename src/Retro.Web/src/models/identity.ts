@@ -1,0 +1,15 @@
+export interface UserProfile {
+  email: string;
+  displayName: string;
+  profileImageUrl?: string | null;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: UserProfile;
+}
+
+export interface AuthConfig {
+  googleClientId?: string | null;
+  devLoginEnabled: boolean;
+}

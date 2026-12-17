@@ -1,11 +1,8 @@
+import type { ActionItemStatus } from '../models/action-items';
+import type { ReactionType } from '../models/engagement';
+import type { FeedbackCategory } from '../models/feedback';
+import type { RetrospectiveStatus, RetrospectiveTemplate } from '../models/retrospectives';
 import { ApiError } from '../services/api';
-import {
-  ActionItemStatus,
-  FeedbackCategory,
-  ReactionType,
-  RetrospectiveStatus,
-  RetrospectiveTemplate,
-} from '../models/types';
 
 export function describeError(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
