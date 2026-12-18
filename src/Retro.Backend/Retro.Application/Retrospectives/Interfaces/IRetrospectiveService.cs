@@ -21,6 +21,8 @@ public interface IRetrospectiveService
 
     Task<Result<RetrospectiveDto>> SetFeedbackLockedAsync(CallerContext caller, Guid retrospectiveId, bool locked, CancellationToken cancellationToken = default);
 
+    Task<Result<RetrospectiveReviewStateDto>> SetReviewStateAsync(CallerContext caller, Guid retrospectiveId, UpdateReviewStateRequest request, CancellationToken cancellationToken = default);
+
     Task<Result<List<ParticipantDto>>> GetParticipantsAsync(CallerContext caller, Guid retrospectiveId, CancellationToken cancellationToken = default);
 
     Task<Result<InvitationResponse>> GenerateInvitationAsync(CallerContext caller, Guid retrospectiveId, CancellationToken cancellationToken = default);

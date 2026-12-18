@@ -19,6 +19,10 @@ public class SignalRRetrospectiveNotifierTests
         // Act
         await notifier.ParticipantJoinedAsync(retrospectiveId, null!);
         await notifier.ParticipantLeftAsync(retrospectiveId, null!);
+        await notifier.ColumnCreatedAsync(retrospectiveId, null!);
+        await notifier.ColumnUpdatedAsync(retrospectiveId, null!);
+        await notifier.ColumnDeletedAsync(retrospectiveId, null!);
+        await notifier.ColumnsReorderedAsync(retrospectiveId, null!);
         await notifier.FeedbackCreatedAsync(retrospectiveId, null!);
         await notifier.FeedbackUpdatedAsync(retrospectiveId, null!);
         await notifier.FeedbackDeletedAsync(retrospectiveId, null!);
@@ -41,6 +45,10 @@ public class SignalRRetrospectiveNotifierTests
         {
             "ParticipantJoined",
             "ParticipantLeft",
+            "ColumnCreated",
+            "ColumnUpdated",
+            "ColumnDeleted",
+            "ColumnsReordered",
             "FeedbackCreated",
             "FeedbackUpdated",
             "FeedbackDeleted",

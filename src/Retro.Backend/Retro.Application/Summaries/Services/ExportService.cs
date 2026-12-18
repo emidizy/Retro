@@ -92,9 +92,10 @@ public sealed class ExportService(
         builder.AppendLine($"**Participants:** {summary.Session.ParticipantCount}");
         builder.AppendLine();
 
-        AppendFeedbackSection(builder, "What Went Well", summary.WhatWentWell);
-        AppendFeedbackSection(builder, "Challenges", summary.Challenges);
-        AppendFeedbackSection(builder, "Improvement Opportunities", summary.ImprovementOpportunities);
+        foreach (var category in summary.Categories)
+        {
+            AppendFeedbackSection(builder, category.Title, category.Items);
+        }
 
         builder.AppendLine("## Discussion Highlights");
         builder.AppendLine();
@@ -112,7 +113,7 @@ public sealed class ExportService(
         {
             foreach (var group in summary.DiscussionHighlights.Groups)
             {
-                builder.AppendLine($"#### {group.Title}");
+                builder.AppendLine($"#### {group.Title ?? "Untitled stack"}");
                 if (group.Items.Count == 0)
                 {
                     builder.AppendLine("- _No feedback in this group._");
@@ -202,27 +203,24 @@ public sealed class ExportService(
         var builder = new StringBuilder();
         builder.AppendLine("RecordType,Id,Content,Category,Group,VoteCount,ReactionCount,Author,ActionItem,Owner,DueDate,Status");
 
-        var allFeedback = summary.WhatWentWell
-            .Concat(summary.Challenges)
-            .Concat(summary.ImprovementOpportunities)
-            .GroupBy(f => f.Id)
-            .Select(g => g.First());
-
-        foreach (var item in allFeedback)
+        foreach (var category in summary.Categories)
         {
-            AppendCsvRow(builder,
-                "Feedback",
-                item.Id.ToString(),
-                item.Content,
-                item.Category.ToString(),
+            foreach (var item in category.Items)
+            {
+                AppendCsvRow(builder,
+                    "Feedback",
+                    item.Id.ToString(),
+                    item.Content,
+                    category.Title,
                 item.GroupTitle ?? string.Empty,
-                item.VoteCount.ToString(CultureInfo.InvariantCulture),
-                item.ReactionCount.ToString(CultureInfo.InvariantCulture),
-                item.AuthorDisplayName,
-                string.Empty,
-                string.Empty,
-                string.Empty,
-                string.Empty);
+                    item.VoteCount.ToString(CultureInfo.InvariantCulture),
+                    item.ReactionCount.ToString(CultureInfo.InvariantCulture),
+                    item.AuthorDisplayName,
+                    string.Empty,
+                    string.Empty,
+                    string.Empty,
+                    string.Empty);
+            }
         }
 
         foreach (var action in summary.ActionItems)

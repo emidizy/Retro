@@ -89,6 +89,16 @@ public sealed class PlanService(IRetroDbContext db) : IPlanService
         return Result<bool>.Success(true);
     }
 
+    public Result<bool> EnsureCustomColumnsAllowed(WorkspacePlan plan)
+    {
+        if (plan != WorkspacePlan.Pro)
+        {
+            return Result<bool>.Failure("Custom tabs are available on the Pro plan.", ResultError.Forbidden);
+        }
+
+        return Result<bool>.Success(true);
+    }
+
     public Result<bool> EnsureExportAllowed(WorkspacePlan plan, ExportFormat format)
     {
         if (plan == WorkspacePlan.Free && format != ExportFormat.Markdown)

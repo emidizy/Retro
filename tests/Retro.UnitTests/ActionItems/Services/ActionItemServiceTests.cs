@@ -5,7 +5,6 @@ using Retro.Application.ActionItems.Services;
 using Retro.Application.Common;
 using Retro.Application.Retrospectives.Services;
 using Retro.Domain.ActionItems.Enums;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.UnitTests.ActionItems.Services;
@@ -19,7 +18,7 @@ public class ActionItemServiceTests
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
         var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: true);
-        var feedback = await TestData.AddFeedbackAsync(database, seeded, guest, "Note", FeedbackCategory.Improvement);
+        var feedback = await TestData.AddFeedbackAsync(database, seeded, guest, "Note", seeded.Columns[2].Id);
         await TestData.AddActionItemAsync(database, seeded, "Follow up", feedback.Id, guest.Id, new DateOnly(2027, 1, 15));
         var outsider = await TestData.AddUserAsync(database, "outsider@test.local", "Outsider");
         var service = CreateService(database, new RecordingNotifier());
@@ -43,7 +42,7 @@ public class ActionItemServiceTests
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
         var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
-        var feedback = await TestData.AddFeedbackAsync(database, seeded, guest, "Note", FeedbackCategory.Improvement);
+        var feedback = await TestData.AddFeedbackAsync(database, seeded, guest, "Note", seeded.Columns[2].Id);
         var notifier = new RecordingNotifier();
         var service = CreateService(database, notifier);
         var facilitator = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);

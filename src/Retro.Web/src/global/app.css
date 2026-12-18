@@ -437,6 +437,44 @@ textarea {
   border: 1px solid #c3cff1;
 }
 
+.confirm-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-soft);
+}
+
+.confirm-dialog::backdrop {
+  background: rgba(27, 34, 51, 0.35);
+  backdrop-filter: blur(2px);
+}
+
+.confirm-dialog h2 {
+  padding: 18px 20px 0;
+  font-size: 20px;
+}
+
+.confirm-dialog__message {
+  padding: 8px 20px 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.confirm-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-muted);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
 @media (max-width: 720px) {
   .page {
     padding: 20px 14px 48px;
@@ -449,6 +487,10 @@ textarea {
   .site-header__account {
     gap: 8px;
   }
+}
+
+@page {
+  margin: 16mm 14mm;
 }
 
 @media print {

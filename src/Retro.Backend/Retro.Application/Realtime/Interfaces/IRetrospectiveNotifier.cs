@@ -11,6 +11,14 @@ public interface IRetrospectiveNotifier
 
     Task ParticipantLeftAsync(Guid retrospectiveId, ParticipantDto participant, CancellationToken cancellationToken = default);
 
+    Task ColumnCreatedAsync(Guid retrospectiveId, RetrospectiveColumnDto column, CancellationToken cancellationToken = default);
+
+    Task ColumnUpdatedAsync(Guid retrospectiveId, RetrospectiveColumnDto column, CancellationToken cancellationToken = default);
+
+    Task ColumnDeletedAsync(Guid retrospectiveId, ColumnDeletedEvent payload, CancellationToken cancellationToken = default);
+
+    Task ColumnsReorderedAsync(Guid retrospectiveId, IReadOnlyList<RetrospectiveColumnDto> columns, CancellationToken cancellationToken = default);
+
     Task FeedbackCreatedAsync(Guid retrospectiveId, FeedbackDto feedback, CancellationToken cancellationToken = default);
 
     Task FeedbackUpdatedAsync(Guid retrospectiveId, FeedbackDto feedback, CancellationToken cancellationToken = default);
@@ -40,4 +48,6 @@ public interface IRetrospectiveNotifier
     Task ActionItemDeletedAsync(Guid retrospectiveId, ActionItemDeletedEvent payload, CancellationToken cancellationToken = default);
 
     Task RetrospectiveStatusChangedAsync(Guid retrospectiveId, RetrospectiveStatusChangedEvent payload, CancellationToken cancellationToken = default);
+
+    Task ReviewStateChangedAsync(Guid retrospectiveId, RetrospectiveReviewStateDto state, CancellationToken cancellationToken = default);
 }

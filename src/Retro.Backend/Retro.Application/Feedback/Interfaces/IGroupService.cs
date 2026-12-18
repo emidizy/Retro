@@ -12,4 +12,6 @@ public interface IGroupService
     Task<Result<bool>> DeleteAsync(CallerContext caller, Guid groupId, CancellationToken cancellationToken = default);
 
     Task<Result<FeedbackDto>> AddFeedbackAsync(CallerContext caller, Guid groupId, AddFeedbackToGroupRequest request, CancellationToken cancellationToken = default);
+
+    Task<Result<GroupWithFeedbackResponse>> GroupWithAsync(CallerContext caller, Guid feedbackId, GroupWithFeedbackRequest request, CancellationToken cancellationToken = default);
 }

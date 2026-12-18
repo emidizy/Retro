@@ -18,6 +18,7 @@ using Retro.Domain.Retrospectives.Entities;
 using Retro.Domain.Retrospectives.Enums;
 using Retro.Domain.Teams.Entities;
 using Retro.Domain.Workspaces.Entities;
+using Retro.Domain.Workspaces.Enums;
 
 namespace Retro.Application.Retrospectives.Services;
 
@@ -121,6 +122,11 @@ public sealed class RetrospectiveService(
         var creator = await db.Users.AsNoTracking().SingleAsync(u => u.Id == userId, cancellationToken);
         var retrospective = new Retrospective(teamId, request.Title, request.TemplateType, userId);
         await db.Retrospectives.AddAsync(retrospective, cancellationToken);
+        var columns = request.TemplateType
+            .GetDefaultColumnTitles()
+            .Select((title, index) => new RetrospectiveColumn(retrospective.Id, title, index))
+            .ToList();
+        await db.RetrospectiveColumns.AddRangeAsync(columns, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         metrics.RetrospectiveCreated();
 
@@ -145,6 +151,11 @@ public sealed class RetrospectiveService(
             .ThenInclude(t => t.Workspace)
             .Include(r => r.CreatedBy)
             .SingleAsync(r => r.Id == retrospectiveId, cancellationToken);
+        var columns = await db.RetrospectiveColumns
+            .AsNoTracking()
+            .Where(c => c.RetrospectiveId == retrospectiveId)
+            .OrderBy(c => c.Position)
+            .ToListAsync(cancellationToken);
         var participants = await db.Participants
             .AsNoTracking()
             .Where(p => p.RetrospectiveId == retrospectiveId)
@@ -184,6 +195,7 @@ public sealed class RetrospectiveService(
             TeamName = retrospective.Team.Name,
             WorkspaceId = retrospective.Team.WorkspaceId,
             WorkspaceName = retrospective.Team.Workspace?.Name ?? string.Empty,
+            WorkspacePlan = retrospective.Team.Workspace?.Plan ?? WorkspacePlan.Free,
             Title = retrospective.Title,
             TemplateType = retrospective.TemplateType,
             Status = retrospective.Status,
@@ -198,6 +210,7 @@ public sealed class RetrospectiveService(
             FeedbackCount = feedbackItems.Count,
             InvitationExpiresAt = retrospective.InvitationTokenExpiresAt,
             InvitationIsActive = IsInvitationActive(retrospective),
+            Columns = columns.Select(c => c.ToDto()).ToList(),
             Participants = participants
                 .Select(p => p.ToDto(retrospective.CreatedByUserId, currentParticipantId))
                 .ToList(),
@@ -206,6 +219,7 @@ public sealed class RetrospectiveService(
             ActionItems = actions.Select(a => a.ToDto()).ToList(),
             IsFacilitator = isFacilitator,
             CurrentParticipantId = currentParticipantId,
+            ReviewState = MapReviewState(retrospective),
             VotesUsed = votesUsed,
             VotesRemaining = Math.Max(0, retrospective.VotesPerParticipant - votesUsed)
         };
@@ -265,6 +279,14 @@ public sealed class RetrospectiveService(
             }
 
             retrospective.ChangeTemplate(request.TemplateType.Value);
+            var existingColumns = await db.RetrospectiveColumns
+                .Where(c => c.RetrospectiveId == retrospectiveId)
+                .ToListAsync(cancellationToken);
+            db.RetrospectiveColumns.RemoveRange(existingColumns);
+            var replacementColumns = request.TemplateType.Value
+                .GetDefaultColumnTitles()
+                .Select((title, index) => new RetrospectiveColumn(retrospectiveId, title, index));
+            await db.RetrospectiveColumns.AddRangeAsync(replacementColumns, cancellationToken);
         }
 
         if (request.VotesPerParticipant.HasValue)
@@ -319,6 +341,83 @@ public sealed class RetrospectiveService(
         await NotifyStatusAsync(retrospective, cancellationToken);
         logger.LogInformation("Retrospective {RetrospectiveId} feedback lock set to {IsLocked}", retrospective.Id, retrospective.IsFeedbackLocked);
         return Result<RetrospectiveDto>.Success(await MapWithCountsAsync(retrospective, cancellationToken));
+    }
+
+    public async Task<Result<RetrospectiveReviewStateDto>> SetReviewStateAsync(
+        CallerContext caller,
+        Guid retrospectiveId,
+        UpdateReviewStateRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var facilitatorCheck = await RequireFacilitatorAsync(caller, retrospectiveId, tracking: true, cancellationToken);
+        if (!facilitatorCheck.IsSuccess)
+        {
+            return Result<RetrospectiveReviewStateDto>.Failure(facilitatorCheck.Message, facilitatorCheck.Error);
+        }
+
+        var retrospective = facilitatorCheck.Data!;
+
+        if (request.Active)
+        {
+            if (request.Filter == ReviewFilterType.Participant)
+            {
+                if (!request.FilterParticipantId.HasValue)
+                {
+                    return Result<RetrospectiveReviewStateDto>.Failure(
+                        "Select a participant to filter by.",
+                        ResultError.Invalid);
+                }
+
+                var validFilterParticipant = await db.Participants.AnyAsync(
+                    p => p.Id == request.FilterParticipantId.Value
+                        && p.RetrospectiveId == retrospectiveId
+                        && !p.IsAnonymous,
+                    cancellationToken);
+                if (!validFilterParticipant)
+                {
+                    return Result<RetrospectiveReviewStateDto>.Failure(
+                        "Select a non-anonymous participant to filter by.",
+                        ResultError.Invalid);
+                }
+            }
+
+            if (request.SpeakerParticipantId.HasValue)
+            {
+                var validSpeaker = await db.Participants.AnyAsync(
+                    p => p.Id == request.SpeakerParticipantId.Value
+                        && p.RetrospectiveId == retrospectiveId
+                        && !p.IsAnonymous,
+                    cancellationToken);
+                if (!validSpeaker)
+                {
+                    return Result<RetrospectiveReviewStateDto>.Failure(
+                        "The selected speaker must be a non-anonymous participant.",
+                        ResultError.Invalid);
+                }
+            }
+        }
+
+        try
+        {
+            retrospective.SetReviewState(
+                request.Active,
+                request.Filter,
+                request.FilterParticipantId,
+                request.SpeakerParticipantId);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result<RetrospectiveReviewStateDto>.Failure(ex.Message, ResultError.Conflict);
+        }
+        catch (ArgumentException ex)
+        {
+            return Result<RetrospectiveReviewStateDto>.Failure(ex.Message, ResultError.Invalid);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        var state = MapReviewState(retrospective);
+        await notifier.ReviewStateChangedAsync(retrospective.Id, state, cancellationToken);
+        return Result<RetrospectiveReviewStateDto>.Success(state);
     }
 
     public async Task<Result<List<ParticipantDto>>> GetParticipantsAsync(
@@ -640,6 +739,7 @@ public sealed class RetrospectiveService(
             TeamName = resolvedTeam?.Name ?? string.Empty,
             WorkspaceId = resolvedTeam?.WorkspaceId ?? Guid.Empty,
             WorkspaceName = resolvedWorkspace?.Name ?? string.Empty,
+            WorkspacePlan = resolvedWorkspace?.Plan ?? WorkspacePlan.Free,
             Title = retrospective.Title,
             TemplateType = retrospective.TemplateType,
             Status = retrospective.Status,
@@ -665,6 +765,14 @@ public sealed class RetrospectiveService(
         int participantCount,
         int feedbackCount)
         => Map(retrospective, participantCount, feedbackCount, team, workspace, createdBy);
+
+    private static RetrospectiveReviewStateDto MapReviewState(Retrospective retrospective) => new()
+    {
+        Active = retrospective.IsReviewModeActive,
+        Filter = retrospective.ReviewFilter,
+        FilterParticipantId = retrospective.ReviewFilterParticipantId,
+        SpeakerParticipantId = retrospective.ReviewSpeakerParticipantId
+    };
 
     private static bool IsInvitationActive(Retrospective retrospective)
         => retrospective.InvitationTokenHash is not null &&

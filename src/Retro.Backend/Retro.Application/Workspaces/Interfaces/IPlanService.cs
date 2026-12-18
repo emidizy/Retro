@@ -15,6 +15,8 @@ public interface IPlanService
 
     Result<bool> EnsureTemplateAllowed(WorkspacePlan plan, RetrospectiveTemplate template);
 
+    Result<bool> EnsureCustomColumnsAllowed(WorkspacePlan plan);
+
     Result<bool> EnsureExportAllowed(WorkspacePlan plan, ExportFormat format);
 
     DateTime? GetHistoryCutoff(WorkspacePlan plan);

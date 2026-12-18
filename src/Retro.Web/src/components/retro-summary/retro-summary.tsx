@@ -1,9 +1,9 @@
 import { Component, Prop, State, h } from '@stencil/core';
-import { FeedbackSummaryItem, RetrospectiveSummary } from '../../models/types';
-import { downloadCsv, downloadMarkdown, getSummary } from '../../services/retro';
+import type { FeedbackSummaryItem, RetrospectiveSummary } from '../../models/summaries';
+import { downloadCsv, downloadMarkdown, getSummary } from '../../services/summaries';
 import { getRetroSession, getToken } from '../../services/session';
 import { navigate } from '../../services/router';
-import { actionStatusLabel, describeError, formatDate } from '../../utils/format';
+import { actionStatusLabel, columnAccent, describeError, formatDate, templateLabel } from '../../utils/format';
 
 @Component({
   tag: 'retro-summary',
@@ -175,23 +175,22 @@ export class RetroSummary {
                 <dt>Participants</dt>
                 <dd>{summary.session.participantCount}</dd>
               </div>
+              <div>
+                <dt>Template</dt>
+                <dd>{templateLabel(summary.templateType)}</dd>
+              </div>
             </dl>
           </header>
 
-          <section class="summary-section summary-section--went-well">
-            <h2>What went well</h2>
-            {this.renderFeedbackList(summary.whatWentWell)}
-          </section>
-
-          <section class="summary-section summary-section--did-not">
-            <h2>Challenges</h2>
-            {this.renderFeedbackList(summary.challenges)}
-          </section>
-
-          <section class="summary-section summary-section--improve">
-            <h2>Improvement opportunities</h2>
-            {this.renderFeedbackList(summary.improvementOpportunities)}
-          </section>
+          {summary.categories.map((category) => (
+            <section
+              class={`summary-section summary-section--${columnAccent(category.title)}`}
+              key={category.columnId}
+            >
+              <h2>{category.title}</h2>
+              {this.renderFeedbackList(category.items)}
+            </section>
+          ))}
 
           <section class="summary-section">
             <h2>Discussion highlights</h2>
@@ -213,7 +212,7 @@ export class RetroSummary {
               <div class="summary-groups">
                 {summary.discussionHighlights.groups.map((group) => (
                   <div class="summary-group" key={group.id}>
-                    <h4>{group.title}</h4>
+                    <h4>{group.title || 'Untitled stack'}</h4>
                     {group.items.length === 0 ? (
                       <p class="summary-empty">No feedback in this group.</p>
                     ) : (

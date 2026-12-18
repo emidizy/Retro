@@ -8,7 +8,9 @@ using NUnit.Framework;
 using Retro.Application.Feedback.Dtos;
 using Retro.Application.Identity.Dtos;
 using Retro.Application.Retrospectives.Dtos;
-using Retro.Domain.Feedback.Enums;
+using Retro.Application.Workspaces.Dtos;
+using Retro.Domain.Retrospectives.Enums;
+using Retro.Domain.Workspaces.Enums;
 
 namespace Retro.IntegrationTests;
 
@@ -34,7 +36,7 @@ public class RealtimeIntegrationTests
         var created = await api.SendAsync<FeedbackDto>(
             HttpMethod.Post,
             $"/api/retrospectives/{active.RetrospectiveId}/feedback",
-            new CreateFeedbackRequest { Content = "Live note", Category = FeedbackCategory.WentWell, IsAnonymous = true },
+            new CreateFeedbackRequest { Content = "Live note", ColumnId = active.ColumnId, IsAnonymous = true },
             active.GuestToken);
         var facilitatorEvent = await facilitatorReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var guestEvent = await guestReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -44,6 +46,43 @@ public class RealtimeIntegrationTests
         Assert.That(facilitatorEvent.Content, Is.EqualTo("Live note"));
         Assert.That(facilitatorEvent.AuthorDisplayName, Is.EqualTo("Anonymous"));
         Assert.That(guestEvent.Content, Is.EqualTo("Live note"));
+    }
+
+    [Test]
+    public async Task ColumnCreated_IsDeliveredToConnectedParticipants()
+    {
+        // Arrange
+        using var api = new TestApi();
+        var facilitator = await api.SignInAsync("realtime-col-fac@test.local", "Facilitator");
+        var workspace = await api.GetFirstWorkspaceAsync(facilitator.Token);
+        var team = await api.CreateTeamAsync(facilitator.Token, workspace.Id, "Column Realtime Team");
+        var upgrade = await api.SendAsync<WorkspaceDto>(
+            HttpMethod.Put,
+            $"/api/workspaces/{workspace.Id}/plan",
+            new UpdateWorkspacePlanRequest { Plan = WorkspacePlan.Pro },
+            facilitator.Token);
+        Assert.That(upgrade.Status, Is.EqualTo(HttpStatusCode.OK));
+        var active = await CreateActiveRetroAsync(api, facilitator, team.Id, "Column Realtime Retro");
+        await using var facilitatorConnection = await ConnectAsync(api, active.FacilitatorToken, active.RetrospectiveId);
+        await using var guestConnection = await ConnectAsync(api, active.GuestToken, active.RetrospectiveId);
+        var facilitatorReceived = new TaskCompletionSource<RetrospectiveColumnDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var guestReceived = new TaskCompletionSource<RetrospectiveColumnDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        facilitatorConnection.On<RetrospectiveColumnDto>("ColumnCreated", dto => facilitatorReceived.TrySetResult(dto));
+        guestConnection.On<RetrospectiveColumnDto>("ColumnCreated", dto => guestReceived.TrySetResult(dto));
+
+        // Act
+        var created = await api.SendAsync<RetrospectiveColumnDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{active.RetrospectiveId}/columns",
+            new CreateColumnRequest { Title = "Live tab" },
+            active.FacilitatorToken);
+        var facilitatorEvent = await facilitatorReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var guestEvent = await guestReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.That(created.Status, Is.EqualTo(HttpStatusCode.Created));
+        Assert.That(facilitatorEvent.Title, Is.EqualTo("Live tab"));
+        Assert.That(guestEvent.Id, Is.EqualTo(facilitatorEvent.Id));
     }
 
     [Test]
@@ -67,7 +106,7 @@ public class RealtimeIntegrationTests
         var created = await api.SendAsync<FeedbackDto>(
             HttpMethod.Post,
             $"/api/retrospectives/{first.RetrospectiveId}/feedback",
-            new CreateFeedbackRequest { Content = "Only for retro one", Category = FeedbackCategory.Improvement },
+            new CreateFeedbackRequest { Content = "Only for retro one", ColumnId = first.ColumnId },
             first.GuestToken);
         await firstReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await Task.Delay(500);
@@ -75,6 +114,52 @@ public class RealtimeIntegrationTests
         // Assert
         Assert.That(created.Status, Is.EqualTo(HttpStatusCode.Created));
         Assert.That(secondReceived.Task.IsCompleted, Is.False);
+    }
+
+    [Test]
+    public async Task ReviewStateChanged_IsDeliveredAndOnlyFacilitatorCanChangeIt()
+    {
+        // Arrange
+        using var api = new TestApi();
+        var facilitator = await api.SignInAsync("realtime-review-fac@test.local", "Facilitator");
+        var workspace = await api.GetFirstWorkspaceAsync(facilitator.Token);
+        var team = await api.CreateTeamAsync(facilitator.Token, workspace.Id, "Review Realtime Team");
+        var active = await CreateActiveRetroAsync(api, facilitator, team.Id, "Review Realtime Retro");
+        var discuss = await api.SendAsync<RetrospectiveDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{active.RetrospectiveId}/discuss",
+            null,
+            active.FacilitatorToken);
+        Assert.That(discuss.Status, Is.EqualTo(HttpStatusCode.OK));
+        await using var facilitatorConnection = await ConnectAsync(api, active.FacilitatorToken, active.RetrospectiveId);
+        await using var guestConnection = await ConnectAsync(api, active.GuestToken, active.RetrospectiveId);
+        var facilitatorReceived = new TaskCompletionSource<RetrospectiveReviewStateDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var guestReceived = new TaskCompletionSource<RetrospectiveReviewStateDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        facilitatorConnection.On<RetrospectiveReviewStateDto>("ReviewStateChanged", dto => facilitatorReceived.TrySetResult(dto));
+        guestConnection.On<RetrospectiveReviewStateDto>("ReviewStateChanged", dto => guestReceived.TrySetResult(dto));
+
+        // Act
+        var denied = await api.SendAsync<RetrospectiveReviewStateDto>(
+            HttpMethod.Put,
+            $"/api/retrospectives/{active.RetrospectiveId}/review-state",
+            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.Anonymous },
+            active.GuestToken);
+        var updated = await api.SendAsync<RetrospectiveReviewStateDto>(
+            HttpMethod.Put,
+            $"/api/retrospectives/{active.RetrospectiveId}/review-state",
+            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.All },
+            active.FacilitatorToken);
+        var facilitatorEvent = await facilitatorReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var guestEvent = await guestReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.That(denied.Status, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That(updated.Status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(updated.Body!.Data!.Active, Is.True);
+        Assert.That(updated.Body.Data.Filter, Is.EqualTo(ReviewFilterType.All));
+        Assert.That(facilitatorEvent.Active, Is.True);
+        Assert.That(guestEvent.Active, Is.True);
+        Assert.That(guestEvent.Filter, Is.EqualTo(ReviewFilterType.All));
     }
 
     private static async Task<ActiveRetro> CreateActiveRetroAsync(
@@ -85,6 +170,12 @@ public class RealtimeIntegrationTests
     {
         var retro = await api.CreateRetrospectiveAsync(facilitator.Token, teamId, title);
         var facilitatorJoin = await api.JoinFacilitatorAsync(facilitator.Token, retro.Id);
+        var detail = await api.SendAsync<RetrospectiveDetailDto>(
+            HttpMethod.Get,
+            $"/api/retrospectives/{retro.Id}",
+            null,
+            facilitatorJoin.Token);
+        var columnId = detail.Body!.Data!.Columns[0].Id;
         var start = await api.SendAsync<RetrospectiveDto>(
             HttpMethod.Post,
             $"/api/retrospectives/{retro.Id}/start",
@@ -104,7 +195,7 @@ public class RealtimeIntegrationTests
             null);
         Assert.That(guestJoin.Status, Is.EqualTo(HttpStatusCode.OK));
 
-        return new ActiveRetro(retro.Id, facilitatorJoin.Token, guestJoin.Body!.Data!.Token);
+        return new ActiveRetro(retro.Id, facilitatorJoin.Token, guestJoin.Body!.Data!.Token, columnId);
     }
 
     private static async Task<HubConnection> ConnectAsync(TestApi api, string token, Guid retrospectiveId)
@@ -128,5 +219,5 @@ public class RealtimeIntegrationTests
         return connection;
     }
 
-    private sealed record ActiveRetro(Guid RetrospectiveId, string FacilitatorToken, string GuestToken);
+    private sealed record ActiveRetro(Guid RetrospectiveId, string FacilitatorToken, string GuestToken, Guid ColumnId);
 }

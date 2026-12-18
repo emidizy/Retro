@@ -1,11 +1,7 @@
+import type { ActionItemStatus } from '../models/action-items';
+import type { ReactionType } from '../models/engagement';
+import type { RetrospectiveStatus, RetrospectiveTemplate } from '../models/retrospectives';
 import { ApiError } from '../services/api';
-import {
-  ActionItemStatus,
-  FeedbackCategory,
-  ReactionType,
-  RetrospectiveStatus,
-  RetrospectiveTemplate,
-} from '../models/types';
 
 export function describeError(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
@@ -19,13 +15,26 @@ export function describeError(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export const categoryMeta: Record<FeedbackCategory, { label: string; short: string; className: string }> = {
-  WentWell: { label: 'What went well', short: 'Went well', className: 'went-well' },
-  DidNotGoWell: { label: "What didn't go well", short: "Didn't go well", className: 'did-not' },
-  Improvement: { label: 'Ideas for improvement', short: 'Improvement', className: 'improve' },
-};
+export type ColumnAccent = 'went-well' | 'did-not' | 'improve' | 'warm';
 
-export const categoryOrder: FeedbackCategory[] = ['WentWell', 'DidNotGoWell', 'Improvement'];
+export function columnAccent(title: string): ColumnAccent {
+  switch (title.trim().toLowerCase()) {
+    case 'what went well':
+    case 'start':
+    case 'liked':
+      return 'went-well';
+    case "what didn't go well":
+    case 'stop':
+    case 'lacked':
+      return 'did-not';
+    case 'ideas for improvement':
+    case 'continue':
+    case 'learned':
+      return 'improve';
+    default:
+      return 'warm';
+  }
+}
 
 export const reactionMeta: { type: ReactionType; emoji: string; label: string }[] = [
   { type: 'ThumbsUp', emoji: '👍', label: 'Thumbs up' },

@@ -9,28 +9,36 @@ public sealed class FeedbackGroup : BaseEntity
     {
     }
 
-    public FeedbackGroup(Guid retrospectiveId, string title, Guid createdByParticipantId)
+    public FeedbackGroup(Guid retrospectiveId, Guid columnId, string? title, Guid createdByParticipantId)
     {
         RetrospectiveId = retrospectiveId;
-        Title = title.Trim();
+        ColumnId = columnId;
+        Title = NormalizeTitle(title);
         CreatedByParticipantId = createdByParticipantId;
     }
 
     public Guid RetrospectiveId { get; private set; }
 
-    public string Title { get; private set; } = null!;
+    public Guid ColumnId { get; private set; }
+
+    public string? Title { get; private set; }
 
     public Guid CreatedByParticipantId { get; private set; }
 
     public Retrospective Retrospective { get; private set; } = null!;
 
+    public RetrospectiveColumn Column { get; private set; } = null!;
+
     public RetrospectiveParticipant CreatedByParticipant { get; private set; } = null!;
 
     public ICollection<FeedbackItem> FeedbackItems { get; private set; } = new List<FeedbackItem>();
 
-    public void Rename(string title)
+    public void Rename(string? title)
     {
-        Title = title.Trim();
+        Title = NormalizeTitle(title);
         Touch();
     }
+
+    private static string? NormalizeTitle(string? title)
+        => string.IsNullOrWhiteSpace(title) ? null : title.Trim();
 }

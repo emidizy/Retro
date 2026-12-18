@@ -10,7 +10,6 @@ using Retro.Application.Realtime.Dtos;
 using Retro.Application.Retrospectives.Dtos;
 using Retro.Domain.ActionItems.Entities;
 using Retro.Domain.Feedback.Entities;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Identity.Entities;
 using Retro.Domain.Retrospectives.Entities;
 using Retro.Domain.Retrospectives.Enums;
@@ -45,6 +44,18 @@ public sealed class RecordingNotifier : IRetrospectiveNotifier
 
     public Task ParticipantLeftAsync(Guid retrospectiveId, ParticipantDto participant, CancellationToken cancellationToken = default)
         => Record(retrospectiveId, "ParticipantLeft", participant);
+
+    public Task ColumnCreatedAsync(Guid retrospectiveId, RetrospectiveColumnDto column, CancellationToken cancellationToken = default)
+        => Record(retrospectiveId, "ColumnCreated", column);
+
+    public Task ColumnUpdatedAsync(Guid retrospectiveId, RetrospectiveColumnDto column, CancellationToken cancellationToken = default)
+        => Record(retrospectiveId, "ColumnUpdated", column);
+
+    public Task ColumnDeletedAsync(Guid retrospectiveId, ColumnDeletedEvent payload, CancellationToken cancellationToken = default)
+        => Record(retrospectiveId, "ColumnDeleted", payload);
+
+    public Task ColumnsReorderedAsync(Guid retrospectiveId, IReadOnlyList<RetrospectiveColumnDto> columns, CancellationToken cancellationToken = default)
+        => Record(retrospectiveId, "ColumnsReordered", columns);
 
     public Task FeedbackCreatedAsync(Guid retrospectiveId, FeedbackDto feedback, CancellationToken cancellationToken = default)
         => Record(retrospectiveId, "FeedbackCreated", feedback);
@@ -90,6 +101,9 @@ public sealed class RecordingNotifier : IRetrospectiveNotifier
 
     public Task RetrospectiveStatusChangedAsync(Guid retrospectiveId, RetrospectiveStatusChangedEvent payload, CancellationToken cancellationToken = default)
         => Record(retrospectiveId, "RetrospectiveStatusChanged", payload);
+
+    public Task ReviewStateChangedAsync(Guid retrospectiveId, RetrospectiveReviewStateDto state, CancellationToken cancellationToken = default)
+        => Record(retrospectiveId, "ReviewStateChanged", state);
 
     private Task Record(Guid retrospectiveId, string eventName, object payload)
     {
@@ -194,7 +208,8 @@ public sealed record SeededRetro(
     Workspace Workspace,
     Team Team,
     Retrospective Retrospective,
-    RetrospectiveParticipant FacilitatorParticipant);
+    RetrospectiveParticipant FacilitatorParticipant,
+    IReadOnlyList<RetrospectiveColumn> Columns);
 
 public static class TestData
 {
@@ -202,7 +217,8 @@ public static class TestData
         TestDatabase database,
         RetrospectiveStatus status = RetrospectiveStatus.Collecting,
         WorkspacePlan plan = WorkspacePlan.Free,
-        int votesPerParticipant = 3)
+        int votesPerParticipant = 3,
+        RetrospectiveTemplate template = RetrospectiveTemplate.Classic)
     {
         var db = database.Context;
         var facilitator = new User("facilitator@test.local", "Facilitator", null, "Dev", "facilitator@test.local");
@@ -214,7 +230,7 @@ public static class TestData
 
         var membership = new WorkspaceMember(workspace.Id, facilitator.Id, WorkspaceRole.Owner);
         var team = new Team(workspace.Id, "Test Team");
-        var retrospective = new Retrospective(team.Id, "Sprint Test", RetrospectiveTemplate.Classic, facilitator.Id);
+        var retrospective = new Retrospective(team.Id, "Sprint Test", template, facilitator.Id);
         retrospective.SetVotesPerParticipant(votesPerParticipant);
 
         if (status is RetrospectiveStatus.Collecting or RetrospectiveStatus.Discussing or RetrospectiveStatus.Completed)
@@ -233,6 +249,10 @@ public static class TestData
         }
 
         var participant = new RetrospectiveParticipant(retrospective.Id, facilitator.Id, "Facilitator", false);
+        var columns = template
+            .GetDefaultColumnTitles()
+            .Select((title, index) => new RetrospectiveColumn(retrospective.Id, title, index))
+            .ToList();
 
         await db.Users.AddAsync(facilitator);
         await db.Workspaces.AddAsync(workspace);
@@ -240,9 +260,10 @@ public static class TestData
         await db.Teams.AddAsync(team);
         await db.Retrospectives.AddAsync(retrospective);
         await db.Participants.AddAsync(participant);
+        await db.RetrospectiveColumns.AddRangeAsync(columns);
         await db.SaveChangesAsync();
 
-        return new SeededRetro(facilitator, workspace, team, retrospective, participant);
+        return new SeededRetro(facilitator, workspace, team, retrospective, participant, columns);
     }
 
     public static async Task<RetrospectiveParticipant> AddParticipantAsync(
@@ -291,22 +312,49 @@ public static class TestData
         SeededRetro seeded,
         RetrospectiveParticipant participant,
         string content,
-        FeedbackCategory category,
-        bool isAnonymous = false)
+        Guid columnId,
+        bool isAnonymous = false,
+        bool isPrivate = false)
     {
-        var item = new FeedbackItem(seeded.Retrospective.Id, participant.Id, content, category, isAnonymous);
+        var item = new FeedbackItem(seeded.Retrospective.Id, participant.Id, content, columnId, isAnonymous, isPrivate);
         await database.Context.FeedbackItems.AddAsync(item);
         await database.Context.SaveChangesAsync();
         return item;
+    }
+
+    public static async Task<FeedbackDraft> AddDraftAsync(
+        TestDatabase database,
+        SeededRetro seeded,
+        RetrospectiveParticipant participant,
+        string content,
+        Guid? columnId = null,
+        bool isAnonymous = false,
+        bool isPrivate = false)
+    {
+        var draft = new FeedbackDraft(
+            seeded.Retrospective.Id,
+            participant.Id,
+            columnId ?? seeded.Columns[0].Id,
+            content,
+            isAnonymous,
+            isPrivate);
+        await database.Context.FeedbackDrafts.AddAsync(draft);
+        await database.Context.SaveChangesAsync();
+        return draft;
     }
 
     public static async Task<FeedbackGroup> AddGroupAsync(
         TestDatabase database,
         SeededRetro seeded,
         string title,
-        RetrospectiveParticipant? creator = null)
+        RetrospectiveParticipant? creator = null,
+        Guid? columnId = null)
     {
-        var group = new FeedbackGroup(seeded.Retrospective.Id, title, (creator ?? seeded.FacilitatorParticipant).Id);
+        var group = new FeedbackGroup(
+            seeded.Retrospective.Id,
+            columnId ?? seeded.Columns[0].Id,
+            title,
+            (creator ?? seeded.FacilitatorParticipant).Id);
         await database.Context.FeedbackGroups.AddAsync(group);
         await database.Context.SaveChangesAsync();
         return group;

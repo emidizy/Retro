@@ -4,6 +4,10 @@ import { apiBase } from './api';
 export const realtimeEvents = [
   'ParticipantJoined',
   'ParticipantLeft',
+  'ColumnCreated',
+  'ColumnUpdated',
+  'ColumnDeleted',
+  'ColumnsReordered',
   'FeedbackCreated',
   'FeedbackUpdated',
   'FeedbackDeleted',
@@ -19,6 +23,7 @@ export const realtimeEvents = [
   'ActionItemUpdated',
   'ActionItemDeleted',
   'RetrospectiveStatusChanged',
+  'ReviewStateChanged',
 ] as const;
 
 export interface RetroRealtimeHandlers {

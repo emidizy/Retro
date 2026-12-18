@@ -24,4 +24,35 @@ public class SecurityHeadersTests
         Assert.That(csp, Does.Contain("frame-ancestors 'none'"));
         Assert.That(csp, Does.Contain("script-src 'self' https://accounts.google.com"));
     }
+
+    [Test]
+    public async Task SpaShell_IsNotCachedByBrowser()
+    {
+        // Arrange
+        using var api = new TestApi();
+
+        // Act
+        using var response = await api.Client.GetAsync("/retrospectives/4c6c58ca-d7e7-4737-acbc-e5e70900fdf3");
+
+        // Assert
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(response.Content.Headers.ContentType?.MediaType, Is.EqualTo("text/html"));
+        var cacheControl = string.Join(' ', response.Headers.CacheControl?.ToString() ?? string.Empty);
+        Assert.That(cacheControl, Does.Contain("no-store"));
+        Assert.That(cacheControl, Does.Contain("no-cache"));
+    }
+
+    [Test]
+    public async Task StaticAssets_AreRevalidated()
+    {
+        // Arrange
+        using var api = new TestApi();
+
+        // Act
+        using var response = await api.Client.GetAsync("/build/retro.js");
+
+        // Assert
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(response.Headers.CacheControl?.NoCache, Is.True);
+    }
 }

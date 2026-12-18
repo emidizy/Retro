@@ -8,7 +8,6 @@ using Retro.Application.Realtime.Dtos;
 using Retro.Application.Realtime.Interfaces;
 using Retro.Application.Retrospectives.Interfaces;
 using Retro.Domain.Feedback.Entities;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.Application.Feedback.Services;
@@ -62,9 +61,12 @@ public sealed class FeedbackService(
             return Result<FeedbackDto>.Failure(validation);
         }
 
-        if (!Enum.IsDefined(request.Category))
+        var columnExists = await db.RetrospectiveColumns
+            .AsNoTracking()
+            .AnyAsync(c => c.Id == request.ColumnId && c.RetrospectiveId == retrospectiveId, cancellationToken);
+        if (!columnExists)
         {
-            return Result<FeedbackDto>.Failure("A valid feedback category is required.");
+            return Result<FeedbackDto>.Failure("A valid tab for this retrospective is required.");
         }
 
         if (accessContext.Status is not (RetrospectiveStatus.Collecting or RetrospectiveStatus.Discussing))
@@ -92,7 +94,13 @@ public sealed class FeedbackService(
         }
 
         var isAnonymous = request.IsAnonymous || accessContext.IsParticipantAnonymous;
-        var item = new FeedbackItem(retrospectiveId, participantId, request.Content, request.Category, isAnonymous);
+        var item = new FeedbackItem(
+            retrospectiveId,
+            participantId,
+            request.Content,
+            request.ColumnId,
+            isAnonymous,
+            request.IsPrivate);
         await db.FeedbackItems.AddAsync(item, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         metrics.FeedbackCreated(isAnonymous);
@@ -207,6 +215,7 @@ public sealed class FeedbackService(
             .Include(f => f.Participant)
             .Include(f => f.Reactions)
             .Include(f => f.Votes)
+            .Include(f => f.Group)
             .SingleOrDefaultAsync(f => f.Id == feedbackId, cancellationToken);
         if (item is null)
         {
@@ -225,43 +234,163 @@ public sealed class FeedbackService(
             return Result<FeedbackDto>.Failure("Feedback can only be moved during the discussion stage.", ResultError.Conflict);
         }
 
-        if (!request.Category.HasValue && !request.GroupId.HasValue && !request.RemoveFromGroup)
+        if (!request.ColumnId.HasValue && !request.GroupId.HasValue && !request.RemoveFromGroup)
         {
-            return Result<FeedbackDto>.Failure("Specify a category or group to move the feedback to.");
+            return Result<FeedbackDto>.Failure("Specify a tab or group to move the feedback to.");
         }
 
-        if (request.Category.HasValue)
+        if (request.GroupId.HasValue && request.RemoveFromGroup)
         {
-            if (!Enum.IsDefined(request.Category.Value))
-            {
-                return Result<FeedbackDto>.Failure("A valid feedback category is required.");
-            }
-
-            item.MoveToCategory(request.Category.Value);
+            return Result<FeedbackDto>.Failure("Choose a group or remove the card from its group, not both.");
         }
 
-        if (request.RemoveFromGroup)
+        if (request.ColumnId.HasValue)
         {
-            item.AssignGroup(null);
-        }
-        else if (request.GroupId.HasValue)
-        {
-            var groupExists = await db.FeedbackGroups
+            var columnExists = await db.RetrospectiveColumns
                 .AsNoTracking()
-                .AnyAsync(g => g.Id == request.GroupId.Value && g.RetrospectiveId == item.RetrospectiveId, cancellationToken);
-            if (!groupExists)
+                .AnyAsync(c => c.Id == request.ColumnId.Value && c.RetrospectiveId == item.RetrospectiveId, cancellationToken);
+            if (!columnExists)
+            {
+                return Result<FeedbackDto>.Failure("Tab not found.", ResultError.NotFound);
+            }
+        }
+
+        var previousGroupId = item.GroupId;
+        if (request.GroupId.HasValue)
+        {
+            var group = await db.FeedbackGroups
+                .AsNoTracking()
+                .SingleOrDefaultAsync(
+                    g => g.Id == request.GroupId.Value && g.RetrospectiveId == item.RetrospectiveId,
+                    cancellationToken);
+            if (group is null)
             {
                 return Result<FeedbackDto>.Failure("Group not found.", ResultError.NotFound);
             }
 
-            item.AssignGroup(request.GroupId.Value);
+            if (request.ColumnId.HasValue && request.ColumnId.Value != group.ColumnId)
+            {
+                return Result<FeedbackDto>.Failure("A group can only be used in its own tab.");
+            }
+
+            if (item.ColumnId != group.ColumnId)
+            {
+                item.MoveToColumn(group.ColumnId);
+            }
+
+            item.AssignGroup(group.Id);
+        }
+        else if (request.RemoveFromGroup)
+        {
+            if (request.ColumnId.HasValue && item.ColumnId != request.ColumnId.Value)
+            {
+                item.MoveToColumn(request.ColumnId.Value);
+            }
+
+            item.AssignGroup(null);
+        }
+        else if (request.ColumnId.HasValue && item.ColumnId != request.ColumnId.Value)
+        {
+            item.MoveToColumn(request.ColumnId.Value);
+            if (item.GroupId.HasValue)
+            {
+                item.AssignGroup(null);
+            }
+        }
+
+        FeedbackItem? remainingItem = null;
+        Guid? dissolvedGroupId = null;
+        if (previousGroupId.HasValue && item.GroupId != previousGroupId)
+        {
+            var remainingMembers = await db.FeedbackItems
+                .WithDetails()
+                .Where(f => f.GroupId == previousGroupId.Value && f.Id != item.Id)
+                .ToListAsync(cancellationToken);
+            if (remainingMembers.Count <= 1)
+            {
+                if (remainingMembers.Count == 1)
+                {
+                    remainingItem = remainingMembers[0];
+                    remainingItem.AssignGroup(null);
+                }
+
+                var previousGroup = await db.FeedbackGroups
+                    .SingleOrDefaultAsync(g => g.Id == previousGroupId.Value, cancellationToken);
+                if (previousGroup is not null)
+                {
+                    db.FeedbackGroups.Remove(previousGroup);
+                    dissolvedGroupId = previousGroup.Id;
+                }
+            }
         }
 
         await db.SaveChangesAsync(cancellationToken);
         metrics.FeedbackMoved();
         var response = item.ToDto(accessContext.ParticipantId);
-        await notifier.FeedbackMovedAsync(item.RetrospectiveId, item.ToDto(null), cancellationToken);
+        if (dissolvedGroupId.HasValue)
+        {
+            metrics.FeedbackGroupDeleted();
+            await notifier.FeedbackGroupDeletedAsync(
+                item.RetrospectiveId,
+                new FeedbackGroupDeletedEvent
+                {
+                    FeedbackGroupId = dissolvedGroupId.Value,
+                    RetrospectiveId = item.RetrospectiveId
+                },
+                cancellationToken);
+        }
 
+        await notifier.FeedbackMovedAsync(item.RetrospectiveId, item.ToDto(null), cancellationToken);
+        if (remainingItem is not null)
+        {
+            await notifier.FeedbackMovedAsync(item.RetrospectiveId, remainingItem.ToDto(null), cancellationToken);
+        }
+
+        return Result<FeedbackDto>.Success(response);
+    }
+
+    public async Task<Result<FeedbackDto>> SetPrivacyAsync(
+        CallerContext caller,
+        Guid feedbackId,
+        SetFeedbackPrivacyRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var item = await db.FeedbackItems
+            .Include(f => f.Participant)
+            .Include(f => f.Reactions)
+            .Include(f => f.Votes)
+            .SingleOrDefaultAsync(f => f.Id == feedbackId, cancellationToken);
+        if (item is null)
+        {
+            return Result<FeedbackDto>.Failure("Feedback not found.", ResultError.NotFound);
+        }
+
+        var participantResult = await accessPolicy.RequireParticipantAsync(caller, item.RetrospectiveId, cancellationToken);
+        if (!participantResult.IsSuccess)
+        {
+            return Result<FeedbackDto>.Failure(participantResult.Message, participantResult.Error);
+        }
+
+        var accessContext = participantResult.Data!;
+        if (item.ParticipantId != accessContext.ParticipantId)
+        {
+            return Result<FeedbackDto>.Failure("Only the author can change feedback privacy.", ResultError.Forbidden);
+        }
+
+        if (accessContext.Status is not (RetrospectiveStatus.Collecting or RetrospectiveStatus.Discussing))
+        {
+            return Result<FeedbackDto>.Failure("Feedback privacy can only be changed while the retrospective is active.", ResultError.Conflict);
+        }
+
+        if (item.IsPrivate != request.IsPrivate)
+        {
+            item.SetPrivate(request.IsPrivate);
+            await db.SaveChangesAsync(cancellationToken);
+            metrics.FeedbackUpdated();
+        }
+
+        var response = item.ToDto(accessContext.ParticipantId);
+        await notifier.FeedbackUpdatedAsync(item.RetrospectiveId, item.ToDto(null), cancellationToken);
         return Result<FeedbackDto>.Success(response);
     }
 

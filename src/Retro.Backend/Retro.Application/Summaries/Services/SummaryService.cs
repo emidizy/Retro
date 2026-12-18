@@ -6,7 +6,6 @@ using Retro.Application.Retrospectives.Interfaces;
 using Retro.Application.Summaries.Dtos;
 using Retro.Application.Summaries.Interfaces;
 using Retro.Application.Summaries.Mappings;
-using Retro.Domain.Feedback.Enums;
 using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.Application.Summaries.Services;
@@ -41,11 +40,17 @@ public sealed class SummaryService(
             {
                 r.Title,
                 TeamName = r.Team.Name,
+                r.TemplateType,
                 r.CompletedAt,
                 r.CreatedAt
             })
             .SingleAsync(cancellationToken);
 
+        var columns = await db.RetrospectiveColumns
+            .AsNoTracking()
+            .Where(c => c.RetrospectiveId == retrospectiveId)
+            .OrderBy(c => c.Position)
+            .ToListAsync(cancellationToken);
         var participants = await db.Participants
             .AsNoTracking()
             .Where(p => p.RetrospectiveId == retrospectiveId)
@@ -55,7 +60,7 @@ public sealed class SummaryService(
             .Include(f => f.Participant)
             .Include(f => f.Reactions)
             .Include(f => f.Votes)
-            .Where(f => f.RetrospectiveId == retrospectiveId)
+            .Where(f => f.RetrospectiveId == retrospectiveId && !f.IsPrivate)
             .ToListAsync(cancellationToken);
         var groups = await db.FeedbackGroups
             .AsNoTracking()
@@ -74,23 +79,19 @@ public sealed class SummaryService(
             f => f.Id,
             f => f.ToSummaryDto(f.GroupId.HasValue ? groupTitles.GetValueOrDefault(f.GroupId.Value) : null));
 
-        var byCategory = feedback
-            .Where(f => f.Category == FeedbackCategory.WentWell)
-            .OrderByDescending(f => f.Votes.Count)
-            .ThenBy(f => f.CreatedAt)
-            .Select(f => summaries[f.Id])
-            .ToList();
-        var challenges = feedback
-            .Where(f => f.Category == FeedbackCategory.DidNotGoWell)
-            .OrderByDescending(f => f.Votes.Count)
-            .ThenBy(f => f.CreatedAt)
-            .Select(f => summaries[f.Id])
-            .ToList();
-        var improvements = feedback
-            .Where(f => f.Category == FeedbackCategory.Improvement)
-            .OrderByDescending(f => f.Votes.Count)
-            .ThenBy(f => f.CreatedAt)
-            .Select(f => summaries[f.Id])
+        var categories = columns
+            .Select(column => new SummaryCategoryDto
+            {
+                ColumnId = column.Id,
+                Title = column.Title,
+                Position = column.Position,
+                Items = feedback
+                    .Where(f => f.ColumnId == column.Id)
+                    .OrderByDescending(f => f.Votes.Count)
+                    .ThenBy(f => f.CreatedAt)
+                    .Select(f => summaries[f.Id])
+                    .ToList()
+            })
             .ToList();
 
         var mostVoted = summaries.Values
@@ -128,9 +129,8 @@ public sealed class SummaryService(
                 Date = session.CompletedAt ?? session.CreatedAt,
                 ParticipantCount = participants.Count
             },
-            WhatWentWell = byCategory,
-            Challenges = challenges,
-            ImprovementOpportunities = improvements,
+            TemplateType = session.TemplateType,
+            Categories = categories,
             DiscussionHighlights = new DiscussionHighlightsDto
             {
                 MostVoted = mostVoted,

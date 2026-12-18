@@ -12,7 +12,7 @@ public static class SummaryMappings
         {
             Id = item.Id,
             Content = item.Content,
-            Category = item.Category,
+            ColumnId = item.ColumnId,
             GroupTitle = groupTitle,
             VoteCount = item.Votes.Count,
             ReactionCount = item.Reactions.Count,

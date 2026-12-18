@@ -134,10 +134,56 @@ namespace Retro.Infrastructure.Persistence.Migrations
                     b.ToTable("Votes", (string)null);
                 });
 
+            modelBuilder.Entity("Retro.Domain.Feedback.Entities.FeedbackDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ColumnId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsAnonymous")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsPrivate")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ParticipantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RetrospectiveId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ColumnId");
+
+                    b.HasIndex("ParticipantId");
+
+                    b.HasIndex("RetrospectiveId", "ParticipantId");
+
+                    b.ToTable("FeedbackDrafts", (string)null);
+                });
+
             modelBuilder.Entity("Retro.Domain.Feedback.Entities.FeedbackGroup", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ColumnId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")
@@ -150,7 +196,6 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Title")
-                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
@@ -159,9 +204,13 @@ namespace Retro.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ColumnId");
+
                     b.HasIndex("CreatedByParticipantId");
 
                     b.HasIndex("RetrospectiveId");
+
+                    b.HasIndex("RetrospectiveId", "ColumnId");
 
                     b.ToTable("FeedbackGroups", (string)null);
                 });
@@ -172,10 +221,8 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<string>("Category")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("character varying(30)");
+                    b.Property<Guid>("ColumnId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Content")
                         .IsRequired()
@@ -191,6 +238,9 @@ namespace Retro.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsAnonymous")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsPrivate")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("ParticipantId")
                         .HasColumnType("uuid");
 
@@ -202,16 +252,15 @@ namespace Retro.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ColumnId");
+
                     b.HasIndex("GroupId");
 
                     b.HasIndex("ParticipantId");
 
                     b.HasIndex("RetrospectiveId");
 
-                    b.ToTable("FeedbackItems", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_FeedbackItems_Category", "\"Category\" IN ('WentWell','DidNotGoWell','Improvement')");
-                        });
+                    b.ToTable("FeedbackItems", (string)null);
                 });
 
             modelBuilder.Entity("Retro.Domain.Identity.Entities.User", b =>
@@ -297,6 +346,20 @@ namespace Retro.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsFeedbackLocked")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsReviewModeActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ReviewFilter")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("ReviewFilterParticipantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ReviewSpeakerParticipantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("StartsAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -335,10 +398,42 @@ namespace Retro.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Retrospectives", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Retrospectives_ReviewFilter", "\"ReviewFilter\" IN ('All','Participant','Anonymous')");
+
                             t.HasCheckConstraint("CK_Retrospectives_Status", "\"Status\" IN ('Draft','Collecting','Discussing','Completed')");
 
                             t.HasCheckConstraint("CK_Retrospectives_TemplateType", "\"TemplateType\" IN ('Classic','StartStopContinue','FourLs')");
                         });
+                });
+
+            modelBuilder.Entity("Retro.Domain.Retrospectives.Entities.RetrospectiveColumn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RetrospectiveId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RetrospectiveId", "Position");
+
+                    b.ToTable("RetrospectiveColumns", (string)null);
                 });
 
             modelBuilder.Entity("Retro.Domain.Retrospectives.Entities.RetrospectiveParticipant", b =>
@@ -548,8 +643,41 @@ namespace Retro.Infrastructure.Persistence.Migrations
                     b.Navigation("Participant");
                 });
 
+            modelBuilder.Entity("Retro.Domain.Feedback.Entities.FeedbackDraft", b =>
+                {
+                    b.HasOne("Retro.Domain.Retrospectives.Entities.RetrospectiveColumn", "Column")
+                        .WithMany()
+                        .HasForeignKey("ColumnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Retro.Domain.Retrospectives.Entities.RetrospectiveParticipant", "Participant")
+                        .WithMany()
+                        .HasForeignKey("ParticipantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Retro.Domain.Retrospectives.Entities.Retrospective", "Retrospective")
+                        .WithMany()
+                        .HasForeignKey("RetrospectiveId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Column");
+
+                    b.Navigation("Participant");
+
+                    b.Navigation("Retrospective");
+                });
+
             modelBuilder.Entity("Retro.Domain.Feedback.Entities.FeedbackGroup", b =>
                 {
+                    b.HasOne("Retro.Domain.Retrospectives.Entities.RetrospectiveColumn", "Column")
+                        .WithMany()
+                        .HasForeignKey("ColumnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Retro.Domain.Retrospectives.Entities.RetrospectiveParticipant", "CreatedByParticipant")
                         .WithMany()
                         .HasForeignKey("CreatedByParticipantId")
@@ -562,6 +690,8 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.Navigation("Column");
+
                     b.Navigation("CreatedByParticipant");
 
                     b.Navigation("Retrospective");
@@ -569,6 +699,12 @@ namespace Retro.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Retro.Domain.Feedback.Entities.FeedbackItem", b =>
                 {
+                    b.HasOne("Retro.Domain.Retrospectives.Entities.RetrospectiveColumn", "Column")
+                        .WithMany("FeedbackItems")
+                        .HasForeignKey("ColumnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Retro.Domain.Feedback.Entities.FeedbackGroup", "Group")
                         .WithMany("FeedbackItems")
                         .HasForeignKey("GroupId")
@@ -585,6 +721,8 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         .HasForeignKey("RetrospectiveId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Column");
 
                     b.Navigation("Group");
 
@@ -610,6 +748,17 @@ namespace Retro.Infrastructure.Persistence.Migrations
                     b.Navigation("CreatedBy");
 
                     b.Navigation("Team");
+                });
+
+            modelBuilder.Entity("Retro.Domain.Retrospectives.Entities.RetrospectiveColumn", b =>
+                {
+                    b.HasOne("Retro.Domain.Retrospectives.Entities.Retrospective", "Retrospective")
+                        .WithMany("Columns")
+                        .HasForeignKey("RetrospectiveId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Retrospective");
                 });
 
             modelBuilder.Entity("Retro.Domain.Retrospectives.Entities.RetrospectiveParticipant", b =>
@@ -685,11 +834,18 @@ namespace Retro.Infrastructure.Persistence.Migrations
                 {
                     b.Navigation("ActionItems");
 
+                    b.Navigation("Columns");
+
                     b.Navigation("FeedbackGroups");
 
                     b.Navigation("FeedbackItems");
 
                     b.Navigation("Participants");
+                });
+
+            modelBuilder.Entity("Retro.Domain.Retrospectives.Entities.RetrospectiveColumn", b =>
+                {
+                    b.Navigation("FeedbackItems");
                 });
 
             modelBuilder.Entity("Retro.Domain.Teams.Entities.Team", b =>

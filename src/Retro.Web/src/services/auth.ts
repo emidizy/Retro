@@ -1,5 +1,5 @@
 import { api } from './api';
-import { AuthConfig, AuthResponse } from '../models/types';
+import type { AuthConfig, AuthResponse } from '../models/identity';
 import { startSession } from './session';
 
 export function getAuthConfig(): Promise<AuthConfig> {

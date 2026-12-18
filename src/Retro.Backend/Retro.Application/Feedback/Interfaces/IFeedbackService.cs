@@ -14,4 +14,6 @@ public interface IFeedbackService
     Task<Result<bool>> DeleteAsync(CallerContext caller, Guid feedbackId, CancellationToken cancellationToken = default);
 
     Task<Result<FeedbackDto>> MoveAsync(CallerContext caller, Guid feedbackId, MoveFeedbackRequest request, CancellationToken cancellationToken = default);
+
+    Task<Result<FeedbackDto>> SetPrivacyAsync(CallerContext caller, Guid feedbackId, SetFeedbackPrivacyRequest request, CancellationToken cancellationToken = default);
 }

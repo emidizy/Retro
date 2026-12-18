@@ -9,6 +9,7 @@ public static class FeedbackServiceRegistry
     public static IServiceCollection AddFeedbackModule(this IServiceCollection services)
     {
         services.AddScoped<IFeedbackService, FeedbackService>();
+        services.AddScoped<IDraftService, DraftService>();
         services.AddScoped<IGroupService, GroupService>();
         return services;
     }

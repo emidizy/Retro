@@ -41,6 +41,14 @@ public sealed class Retrospective : BaseEntity
 
     public bool IsFeedbackLocked { get; private set; }
 
+    public bool IsReviewModeActive { get; private set; }
+
+    public ReviewFilterType ReviewFilter { get; private set; } = ReviewFilterType.All;
+
+    public Guid? ReviewFilterParticipantId { get; private set; }
+
+    public Guid? ReviewSpeakerParticipantId { get; private set; }
+
     public string? InvitationTokenHash { get; private set; }
 
     public DateTime? InvitationTokenExpiresAt { get; private set; }
@@ -52,6 +60,8 @@ public sealed class Retrospective : BaseEntity
     public User CreatedBy { get; private set; } = null!;
 
     public ICollection<RetrospectiveParticipant> Participants { get; private set; } = new List<RetrospectiveParticipant>();
+
+    public ICollection<RetrospectiveColumn> Columns { get; private set; } = new List<RetrospectiveColumn>();
 
     public ICollection<FeedbackItem> FeedbackItems { get; private set; } = new List<FeedbackItem>();
 
@@ -127,7 +137,16 @@ public sealed class Retrospective : BaseEntity
         Status = RetrospectiveStatus.Completed;
         IsFeedbackLocked = true;
         CompletedAt = DateTime.UtcNow;
+        ResetReviewState();
         Touch();
+    }
+
+    private void ResetReviewState()
+    {
+        IsReviewModeActive = false;
+        ReviewFilter = ReviewFilterType.All;
+        ReviewFilterParticipantId = null;
+        ReviewSpeakerParticipantId = null;
     }
 
     public void SetFeedbackLocked(bool locked)
@@ -138,6 +157,41 @@ public sealed class Retrospective : BaseEntity
         }
 
         IsFeedbackLocked = locked;
+        Touch();
+    }
+
+    public void SetReviewState(
+        bool active,
+        ReviewFilterType filter,
+        Guid? filterParticipantId,
+        Guid? speakerParticipantId)
+    {
+        if (Status != RetrospectiveStatus.Discussing)
+        {
+            throw new InvalidOperationException("Review mode is only available during discussion.");
+        }
+
+        if (!active)
+        {
+            ResetReviewState();
+            Touch();
+            return;
+        }
+
+        if (!Enum.IsDefined(filter))
+        {
+            throw new ArgumentException("Unknown review filter.", nameof(filter));
+        }
+
+        if (filter == ReviewFilterType.Participant && !filterParticipantId.HasValue)
+        {
+            throw new ArgumentException("A participant is required for the participant filter.", nameof(filterParticipantId));
+        }
+
+        IsReviewModeActive = true;
+        ReviewFilter = filter;
+        ReviewFilterParticipantId = filter == ReviewFilterType.Participant ? filterParticipantId : null;
+        ReviewSpeakerParticipantId = speakerParticipantId;
         Touch();
     }
 

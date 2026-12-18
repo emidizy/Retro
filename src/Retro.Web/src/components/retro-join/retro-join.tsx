@@ -1,5 +1,5 @@
 import { Component, Prop, State, h } from '@stencil/core';
-import { joinByInvitation } from '../../services/retro';
+import { joinByInvitation } from '../../services/retrospectives';
 import { getSession, setRetroSession } from '../../services/session';
 import { navigate } from '../../services/router';
 import { describeError } from '../../utils/format';

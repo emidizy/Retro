@@ -34,4 +34,11 @@ public sealed class GroupsController(IGroupService groupService) : BaseControlle
         var result = await groupService.AddFeedbackAsync(Caller, groupId, request, cancellationToken);
         return result.IsSuccess ? Ok(result) : Failure(result);
     }
+
+    [HttpPost("feedback/{feedbackId:guid}/group-with")]
+    public async Task<IActionResult> GroupWith(Guid feedbackId, [FromBody] GroupWithFeedbackRequest request, CancellationToken cancellationToken)
+    {
+        var result = await groupService.GroupWithAsync(Caller, feedbackId, request, cancellationToken);
+        return result.IsSuccess ? Ok(result) : Failure(result);
+    }
 }

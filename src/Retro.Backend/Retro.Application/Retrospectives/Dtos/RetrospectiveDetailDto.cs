@@ -5,6 +5,8 @@ namespace Retro.Application.Retrospectives.Dtos;
 
 public sealed class RetrospectiveDetailDto : RetrospectiveDto
 {
+    public IReadOnlyList<RetrospectiveColumnDto> Columns { get; init; } = [];
+
     public IReadOnlyList<ParticipantDto> Participants { get; init; } = [];
 
     public IReadOnlyList<FeedbackDto> Feedback { get; init; } = [];
@@ -16,6 +18,8 @@ public sealed class RetrospectiveDetailDto : RetrospectiveDto
     public bool IsFacilitator { get; init; }
 
     public Guid? CurrentParticipantId { get; init; }
+
+    public RetrospectiveReviewStateDto ReviewState { get; init; } = new();
 
     public int VotesUsed { get; init; }
 
