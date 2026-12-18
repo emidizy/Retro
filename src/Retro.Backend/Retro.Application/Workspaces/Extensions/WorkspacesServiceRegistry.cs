@@ -10,6 +10,7 @@ public static class WorkspacesServiceRegistry
     {
         services.AddScoped<IPlanService, PlanService>();
         services.AddScoped<IWorkspaceService, WorkspaceService>();
+        services.AddScoped<IWorkspaceInvitationService, WorkspaceInvitationService>();
         return services;
     }
 }

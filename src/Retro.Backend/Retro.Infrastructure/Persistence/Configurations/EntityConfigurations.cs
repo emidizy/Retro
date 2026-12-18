@@ -66,6 +66,33 @@ public sealed class WorkspaceMemberConfiguration : IEntityTypeConfiguration<Work
     }
 }
 
+public sealed class WorkspaceInvitationConfiguration : IEntityTypeConfiguration<WorkspaceInvitation>
+{
+    public void Configure(EntityTypeBuilder<WorkspaceInvitation> builder)
+    {
+        builder.ToTable("WorkspaceInvitations", table =>
+        {
+            table.HasCheckConstraint("CK_WorkspaceInvitations_Role", "\"Role\" IN ('Owner','Admin','Member')");
+            table.HasCheckConstraint("CK_WorkspaceInvitations_TeamAccessScope", "\"TeamAccessScope\" IN ('SelectedTeams','AllTeams')");
+        });
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Email).HasMaxLength(320).IsRequired();
+        builder.Property(x => x.Role).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.TeamAccessScope).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.TeamIdsJson).IsRequired();
+        builder.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.ExpiresAt).IsRequired();
+        builder.Property(x => x.EmailSent).IsRequired();
+        builder.Property(x => x.AcceptedAt);
+        builder.Property(x => x.RevokedAt);
+        builder.Property(x => x.CreatedAt).IsRequired();
+        builder.HasOne(x => x.Workspace).WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.InvitedByUser).WithMany().HasForeignKey(x => x.InvitedByUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.TokenHash).IsUnique();
+        builder.HasIndex(x => new { x.WorkspaceId, x.Email });
+    }
+}
+
 public sealed class PlanLimitConfiguration : IEntityTypeConfiguration<PlanLimit>
 {
     public void Configure(EntityTypeBuilder<PlanLimit> builder)

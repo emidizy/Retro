@@ -65,6 +65,14 @@ public sealed class AccountRetentionService : IAccountRetentionService
                 _db.TeamMembers.RemoveRange(teamMemberships);
             }
 
+            var workspaceInvitations = await _db.WorkspaceInvitations
+                .Where(invitation => invitation.InvitedByUserId == user.Id)
+                .ToListAsync(cancellationToken);
+            if (workspaceInvitations.Count > 0)
+            {
+                _db.WorkspaceInvitations.RemoveRange(workspaceInvitations);
+            }
+
             var summaryShares = await _db.SummaryShares
                 .Where(share => share.SharedByUserId == user.Id)
                 .Select(share => new

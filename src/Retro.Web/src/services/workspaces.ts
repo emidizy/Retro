@@ -1,6 +1,9 @@
 import type {
+  AcceptWorkspaceInvitationResponse,
   TeamAccessScope,
   Workspace,
+  WorkspaceInvitation,
+  WorkspaceInvitationPreview,
   WorkspaceMember,
   WorkspaceMemberPage,
   WorkspacePlan,
@@ -41,20 +44,35 @@ export const getWorkspaceMembers = (workspaceId: string, params: ListWorkspaceMe
   return api<WorkspaceMemberPage>(`/workspaces/${workspaceId}/members?${query.toString()}`);
 };
 
-export const addWorkspaceMember = (
-  workspaceId: string,
-  email: string,
-  role: WorkspaceRole,
-  teamAccessScope: TeamAccessScope,
-  teamIds: string[],
-) =>
-  api<WorkspaceMember>(`/workspaces/${workspaceId}/members`, {
-    method: 'POST',
-    body: JSON.stringify({ email, role, teamAccessScope, teamIds }),
-  });
-
 export const removeWorkspaceMember = (workspaceId: string, memberId: string) =>
   api<boolean>(`/workspaces/${workspaceId}/members/${memberId}`, { method: 'DELETE' });
+
+export interface CreateWorkspaceInvitationInput {
+  email: string;
+  role: WorkspaceRole;
+  teamAccessScope: TeamAccessScope;
+  teamIds: string[];
+}
+
+export const listWorkspaceInvitations = (workspaceId: string) =>
+  api<WorkspaceInvitation[]>(`/workspaces/${workspaceId}/invitations`);
+
+export const createWorkspaceInvitation = (workspaceId: string, request: CreateWorkspaceInvitationInput) =>
+  api<WorkspaceInvitation>(`/workspaces/${workspaceId}/invitations`, {
+    method: 'POST',
+    body: JSON.stringify(request),
+  });
+
+export const revokeWorkspaceInvitation = (workspaceId: string, invitationId: string) =>
+  api<boolean>(`/workspaces/${workspaceId}/invitations/${invitationId}`, { method: 'DELETE' });
+
+export const getWorkspaceInvitation = (token: string) =>
+  api<WorkspaceInvitationPreview>(`/workspace-invitations/${encodeURIComponent(token)}`);
+
+export const acceptWorkspaceInvitation = (token: string) =>
+  api<AcceptWorkspaceInvitationResponse>(`/workspace-invitations/${encodeURIComponent(token)}/accept`, {
+    method: 'POST',
+  });
 
 export const updateWorkspacePlan = (workspaceId: string, plan: WorkspacePlan) =>
   api<Workspace>(`/workspaces/${workspaceId}/plan`, { method: 'PUT', body: JSON.stringify({ plan }) });

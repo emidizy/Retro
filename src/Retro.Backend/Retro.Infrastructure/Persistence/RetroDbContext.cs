@@ -20,6 +20,8 @@ public sealed class RetroDbContext(DbContextOptions<RetroDbContext> options) : D
 
     public DbSet<WorkspaceMember> WorkspaceMembers => Set<WorkspaceMember>();
 
+    public DbSet<WorkspaceInvitation> WorkspaceInvitations => Set<WorkspaceInvitation>();
+
     public DbSet<PlanLimit> PlanLimits => Set<PlanLimit>();
 
     public DbSet<Team> Teams => Set<Team>();

@@ -181,6 +181,11 @@ export class RetroApp {
       return null;
     }
 
+    const inviteMatch = /^\/invite\/([^/]+)$/.exec(this.path);
+    if (inviteMatch) {
+      return <retro-invite token={decodeURIComponent(inviteMatch[1])}></retro-invite>;
+    }
+
     if (this.path === '/account') {
       return <retro-account></retro-account>;
     }

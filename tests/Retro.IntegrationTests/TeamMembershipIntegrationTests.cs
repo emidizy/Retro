@@ -27,10 +27,10 @@ public class TeamMembershipIntegrationTests
         var teamB = await api.CreateTeamAsync(owner.Token, workspace.Id, "Team B");
         var member = await api.SignInAsync("team-member@test.local", "Team Member");
 
-        var addResponse = await api.SendAsync<WorkspaceMemberDto>(
+        var inviteResponse = await api.SendAsync<WorkspaceInvitationDto>(
             HttpMethod.Post,
-            $"/api/workspaces/{workspace.Id}/members",
-            new AddWorkspaceMemberRequest
+            $"/api/workspaces/{workspace.Id}/invitations",
+            new CreateWorkspaceInvitationRequest
             {
                 Email = "team-member@test.local",
                 Role = WorkspaceRole.Member,
@@ -38,8 +38,17 @@ public class TeamMembershipIntegrationTests
                 TeamIds = [teamB.Id]
             },
             owner.Token);
-        Assert.That(addResponse.Status, Is.EqualTo(HttpStatusCode.Created), addResponse.Body?.Message);
-        Assert.That(addResponse.Body!.Data!.TeamIds, Is.EqualTo(new[] { teamB.Id }));
+        Assert.That(inviteResponse.Status, Is.EqualTo(HttpStatusCode.Created), inviteResponse.Body?.Message);
+        Assert.That(inviteResponse.Body!.Data!.TeamIds, Is.EqualTo(new[] { teamB.Id }));
+        Assert.That(inviteResponse.Body!.Data!.EmailSent, Is.True);
+        var inviteToken = inviteResponse.Body!.Data!.InviteLink!.Split("/invite/")[1];
+
+        var acceptResponse = await api.SendAsync<AcceptWorkspaceInvitationResponse>(
+            HttpMethod.Post,
+            $"/api/workspace-invitations/{inviteToken}/accept",
+            null,
+            member.Token);
+        Assert.That(acceptResponse.Status, Is.EqualTo(HttpStatusCode.OK), acceptResponse.Body?.Message);
 
         var memberTeams = await api.SendAsync<List<TeamDto>>(HttpMethod.Get, "/api/teams", null, member.Token);
         Assert.That(memberTeams.Status, Is.EqualTo(HttpStatusCode.OK), memberTeams.Body?.Message);

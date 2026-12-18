@@ -38,6 +38,80 @@
   align-items: start;
 }
 
+.members-main {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+
+.members-invite-body {
+  display: grid;
+  gap: 16px;
+}
+
+.invite-result {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+
+.invite-result .muted {
+  font-size: 12px;
+}
+
+.invite-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.invite-link .input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.invite-link__copy {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.invite-link__copy:hover:not(:disabled) {
+  background: var(--surface-muted);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.invite-link__copy svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.invite-link__copy--copied {
+  color: var(--success);
+  border-color: var(--success);
+  background: var(--went-well-soft);
+}
+
 .members-form {
   display: grid;
   gap: 14px;

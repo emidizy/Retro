@@ -6,7 +6,9 @@ using Retro.Application.Workspaces.Interfaces;
 namespace Retro.WebApi.Controllers;
 
 [Route("api/workspaces")]
-public sealed class WorkspacesController(IWorkspaceService workspaceService) : BaseController
+public sealed class WorkspacesController(
+    IWorkspaceService workspaceService,
+    IWorkspaceInvitationService workspaceInvitationService) : BaseController
 {
     [HttpGet]
     public async Task<IActionResult> GetWorkspaces(CancellationToken cancellationToken)
@@ -94,16 +96,46 @@ public sealed class WorkspacesController(IWorkspaceService workspaceService) : B
         return result.IsSuccess ? Ok(result) : Failure(result);
     }
 
-    [HttpPost("{workspaceId:guid}/members")]
-    public async Task<IActionResult> AddMember(Guid workspaceId, [FromBody] AddWorkspaceMemberRequest request, CancellationToken cancellationToken)
+    [HttpGet("{workspaceId:guid}/invitations")]
+    public async Task<IActionResult> GetInvitations(Guid workspaceId, CancellationToken cancellationToken)
     {
         if (Caller.UserId is not Guid userId)
         {
-            return Failure(Result<WorkspaceMemberDto>.Failure("Authentication required.", ResultError.Unauthorized));
+            return Failure(Result<List<WorkspaceInvitationDto>>.Failure("Authentication required.", ResultError.Unauthorized));
         }
 
-        var result = await workspaceService.AddMemberAsync(userId, workspaceId, request, cancellationToken);
+        var result = await workspaceInvitationService.ListPendingAsync(userId, workspaceId, cancellationToken);
+        return result.IsSuccess ? Ok(result) : Failure(result);
+    }
+
+    [HttpPost("{workspaceId:guid}/invitations")]
+    public async Task<IActionResult> CreateInvitation(
+        Guid workspaceId,
+        [FromBody] CreateWorkspaceInvitationRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (Caller.UserId is not Guid userId)
+        {
+            return Failure(Result<WorkspaceInvitationDto>.Failure("Authentication required.", ResultError.Unauthorized));
+        }
+
+        var result = await workspaceInvitationService.CreateAsync(userId, workspaceId, request, cancellationToken);
         return result.IsSuccess ? Created(result) : Failure(result);
+    }
+
+    [HttpDelete("{workspaceId:guid}/invitations/{invitationId:guid}")]
+    public async Task<IActionResult> RevokeInvitation(
+        Guid workspaceId,
+        Guid invitationId,
+        CancellationToken cancellationToken)
+    {
+        if (Caller.UserId is not Guid userId)
+        {
+            return Failure(Result<bool>.Failure("Authentication required.", ResultError.Unauthorized));
+        }
+
+        var result = await workspaceInvitationService.RevokeAsync(userId, workspaceId, invitationId, cancellationToken);
+        return result.IsSuccess ? Ok(result) : Failure(result);
     }
 
     [HttpDelete("{workspaceId:guid}/members/{memberId:guid}")]

@@ -34,3 +34,28 @@ export interface WorkspaceMemberPage {
   hasPreviousPage: boolean;
   hasNextPage: boolean;
 }
+
+export interface WorkspaceInvitation {
+  id: string;
+  email: string;
+  role: WorkspaceRole;
+  teamAccessScope: TeamAccessScope;
+  teamIds: string[];
+  createdAt: string;
+  expiresAt: string;
+  emailSent: boolean;
+  inviteLink?: string | null;
+}
+
+export interface WorkspaceInvitationPreview {
+  workspaceName: string;
+  email?: string | null;
+  role: WorkspaceRole;
+  expiresAt: string;
+  emailMatches: boolean;
+}
+
+export interface AcceptWorkspaceInvitationResponse {
+  workspaceId: string;
+  workspaceName: string;
+}

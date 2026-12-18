@@ -3,6 +3,7 @@ import type { Team } from '../../models/teams';
 import type {
   TeamAccessScope,
   Workspace,
+  WorkspaceInvitation,
   WorkspaceMember,
   WorkspaceRole,
 } from '../../models/workspaces';
@@ -10,12 +11,14 @@ import { confirmAction } from '../../services/confirm';
 import { navigateBack } from '../../services/router';
 import { listTeams } from '../../services/teams';
 import {
-  addWorkspaceMember,
+  createWorkspaceInvitation,
   getWorkspace,
   getWorkspaceMembers,
+  listWorkspaceInvitations,
   removeWorkspaceMember,
+  revokeWorkspaceInvitation,
 } from '../../services/workspaces';
-import { describeError, initials } from '../../utils/format';
+import { describeError, formatDate, initials } from '../../utils/format';
 import { memberAccessLabel } from '../../utils/members';
 
 @Component({
@@ -65,6 +68,14 @@ export class RetroMembers {
   @State() private newMemberTeamIds: string[] = [];
 
   @State() private teamDropdownOpen = false;
+
+  @State() private invitations: WorkspaceInvitation[] = [];
+
+  @State() private invitationsLoading = false;
+
+  @State() private createdInvitation: WorkspaceInvitation | null = null;
+
+  @State() private copiedInviteLink = false;
 
   private dropdownRoot?: HTMLElement;
 
@@ -119,6 +130,9 @@ export class RetroMembers {
       this.workspace = workspace;
       this.teams = teams.filter((team) => team.workspaceId === this.workspaceId);
       await this.loadMembers(1);
+      if (this.canManage) {
+        await this.loadInvitations();
+      }
     } catch (error) {
       this.error = describeError(error, 'Could not load workspace members.');
     } finally {
@@ -159,6 +173,17 @@ export class RetroMembers {
       if (request === this.requestId) {
         this.membersLoading = false;
       }
+    }
+  }
+
+  private async loadInvitations(): Promise<void> {
+    this.invitationsLoading = true;
+    try {
+      this.invitations = await listWorkspaceInvitations(this.workspaceId);
+    } catch (error) {
+      this.actionError = describeError(error, 'Could not load invitations.');
+    } finally {
+      this.invitationsLoading = false;
     }
   }
 
@@ -217,7 +242,7 @@ export class RetroMembers {
     return `${selected[0].name} +${selected.length - 1} more`;
   }
 
-  private async submitMember(event: Event): Promise<void> {
+  private async submitInvitation(event: Event): Promise<void> {
     event.preventDefault();
     const email = this.newMemberEmail.trim();
     if (!email) {
@@ -239,25 +264,81 @@ export class RetroMembers {
     this.busy = true;
     this.actionError = null;
     try {
-      await addWorkspaceMember(
-        this.workspaceId,
+      const invitation = await createWorkspaceInvitation(this.workspaceId, {
         email,
-        this.newMemberRole,
-        this.newMemberTeamAccessScope,
+        role: this.newMemberRole,
+        teamAccessScope: this.newMemberTeamAccessScope,
         teamIds,
-      );
+      });
+      this.createdInvitation = invitation;
+      this.copiedInviteLink = false;
       this.newMemberEmail = '';
       this.newMemberTeamIds = [];
       this.newMemberTeamAccessScope = 'SelectedTeams';
       this.teamDropdownOpen = false;
-      this.search = '';
       this.workspace = await getWorkspace(this.workspaceId);
-      await this.loadMembers(1);
+      await this.loadInvitations();
     } catch (error) {
-      this.actionError = describeError(error, 'Could not add the member.');
+      this.actionError = describeError(error, 'Could not create the invitation.');
     } finally {
       this.busy = false;
     }
+  }
+
+  private async copyInviteLink(): Promise<void> {
+    const link = this.createdInvitation?.inviteLink;
+    if (!link) {
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(link);
+      this.copiedInviteLink = true;
+      this.actionError = null;
+    } catch {
+      this.actionError = 'Could not copy the invitation link.';
+    }
+  }
+
+  private async revokeInvitation(invitation: WorkspaceInvitation): Promise<void> {
+    if (
+      !(await confirmAction({
+        message: `Revoke the invitation for ${invitation.email}?`,
+        confirmLabel: 'Revoke',
+        danger: true,
+      }))
+    ) {
+      return;
+    }
+
+    this.busy = true;
+    this.actionError = null;
+    try {
+      await revokeWorkspaceInvitation(this.workspaceId, invitation.id);
+      if (this.createdInvitation?.id === invitation.id) {
+        this.createdInvitation = null;
+      }
+      await this.loadInvitations();
+    } catch (error) {
+      this.actionError = describeError(error, 'Could not revoke the invitation.');
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private invitationAccessLabel(invitation: WorkspaceInvitation): string {
+    if (invitation.role === 'Admin' || invitation.teamAccessScope === 'AllTeams') {
+      return 'All teams';
+    }
+
+    const teamNames = invitation.teamIds
+      .map((teamId) => this.teams.find((team) => team.id === teamId)?.name)
+      .filter((name): name is string => Boolean(name));
+    if (teamNames.length > 0) {
+      return `Teams: ${teamNames.join(', ')}`;
+    }
+
+    return invitation.teamIds.length > 0 ? `${invitation.teamIds.length} team(s)` : 'No teams assigned';
   }
 
   private async removeMember(member: WorkspaceMember): Promise<void> {
@@ -285,14 +366,15 @@ export class RetroMembers {
     }
   }
 
-  private renderAddMemberPanel() {
+  private renderInviteMemberPanel() {
+    const isPro = this.workspace?.plan === 'Pro';
     return (
       <section class="panel members-add">
         <div class="panel__header">
-          <h2>Add member</h2>
+          <h2>Invite member</h2>
         </div>
-        <div class="panel__body">
-          <form class="members-form" onSubmit={(event) => void this.submitMember(event)}>
+        <div class="panel__body members-invite-body">
+          <form class="members-form" onSubmit={(event) => void this.submitInvitation(event)}>
             <div class="field">
               <label class="field__label" htmlFor="member-email">
                 Email
@@ -393,12 +475,102 @@ export class RetroMembers {
             )}
 
             <p class="muted members-hint">
-              The person must have signed in once so their account exists.
+              {isPro
+                ? 'We will email the invitation link. You can also copy it after creating the invitation.'
+                : 'Email invitation is not included in the Free plan. Create an invitation, then copy and share the link.'}
             </p>
             <button class="btn btn--primary" type="submit" disabled={this.busy}>
-              {this.busy ? 'Adding…' : 'Add member'}
+              {this.busy ? 'Creating…' : isPro ? 'Send invitation' : 'Create invite link'}
             </button>
           </form>
+
+          {this.createdInvitation ? (
+            <div class="invite-result" role="status">
+              <strong>
+                {this.createdInvitation.emailSent ? 'Invitation email sent' : 'Invitation link ready'}
+              </strong>
+              <p class="muted">
+                {this.createdInvitation.emailSent
+                  ? `Sent to ${this.createdInvitation.email}. You can also share the link directly.`
+                  : `Share this link with ${this.createdInvitation.email}. The link expires in 7 days.`}
+              </p>
+              {this.createdInvitation.inviteLink ? (
+                <div class="invite-link">
+                  <input
+                    class="input"
+                    type="text"
+                    readOnly
+                    value={this.createdInvitation.inviteLink}
+                    aria-label="Invitation link"
+                  />
+                  <button
+                    class={{
+                      'invite-link__copy': true,
+                      'invite-link__copy--copied': this.copiedInviteLink,
+                    }}
+                    type="button"
+                    aria-label={this.copiedInviteLink ? 'Invitation link copied' : 'Copy invitation link'}
+                    title={this.copiedInviteLink ? 'Copied' : 'Copy link'}
+                    onClick={() => void this.copyInviteLink()}
+                  >
+                    {this.copiedInviteLink ? (
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M5 12.5l4.2 4.2L19 7" />
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="9" y="9" width="10" height="11" rx="2" />
+                        <path d="M5 15V6a2 2 0 0 1 2-2h8" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </section>
+    );
+  }
+
+  private renderPendingInvitationsPanel() {
+    return (
+      <section class="panel">
+        <div class="panel__header">
+          <h2>Pending invitations</h2>
+          <span class="badge">{this.invitations.length}</span>
+        </div>
+        <div class="panel__body members-directory__body">
+          {this.invitationsLoading ? (
+            <p class="muted">
+              <span class="spinner" aria-hidden="true"></span> Loading invitations…
+            </p>
+          ) : this.invitations.length === 0 ? (
+            <p class="muted members-empty">No pending invitations.</p>
+          ) : (
+            <ul class="member-list">
+              {this.invitations.map((invitation) => (
+                <li class="member-row" key={invitation.id}>
+                  <div class="member-row__identity">
+                    <strong>{invitation.email}</strong>
+                    <span class="member-row__access">
+                      {this.invitationAccessLabel(invitation)} · Expires {formatDate(invitation.expiresAt)} ·{' '}
+                      {invitation.emailSent ? 'Email sent' : 'Link only'}
+                    </span>
+                  </div>
+                  <span class="badge">{invitation.role}</span>
+                  <button
+                    class="btn btn--small btn--danger"
+                    type="button"
+                    disabled={this.busy}
+                    onClick={() => void this.revokeInvitation(invitation)}
+                  >
+                    Revoke
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </section>
     );
@@ -553,8 +725,11 @@ export class RetroMembers {
 
         {this.canManage ? (
           <div class="members-layout">
-            {this.renderAddMemberPanel()}
-            {this.renderMembersDirectory()}
+            {this.renderInviteMemberPanel()}
+            <div class="members-main">
+              {this.renderMembersDirectory()}
+              {this.renderPendingInvitationsPanel()}
+            </div>
           </div>
         ) : (
           this.renderMembersDirectory()
