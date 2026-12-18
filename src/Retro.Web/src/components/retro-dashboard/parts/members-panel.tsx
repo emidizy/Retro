@@ -84,34 +84,32 @@ export function renderMembersPanel({
           </ul>
         )}
 
-        {totalCount > 0 ? (
+        {totalPages > 1 ? (
           <div class="members-panel__pager">
             <p class="muted members-panel__pager-summary">
               Showing {showingStart}–{showingEnd} of {totalCount} members
             </p>
-            {totalPages > 1 ? (
-              <div class="members-panel__pager-controls">
-                <button
-                  class="btn btn--small"
-                  type="button"
-                  disabled={!hasPreviousPage || loading}
-                  onClick={onPreviousPage}
-                >
-                  Previous
-                </button>
-                <span class="muted members-panel__pager-position">
-                  Page {page} of {totalPages}
-                </span>
-                <button
-                  class="btn btn--small"
-                  type="button"
-                  disabled={!hasNextPage || loading}
-                  onClick={onNextPage}
-                >
-                  Next
-                </button>
-              </div>
-            ) : null}
+            <div class="members-panel__pager-controls">
+              <button
+                class="btn btn--small"
+                type="button"
+                disabled={!hasPreviousPage || loading}
+                onClick={onPreviousPage}
+              >
+                Previous
+              </button>
+              <span class="muted members-panel__pager-position">
+                Page {page} of {totalPages}
+              </span>
+              <button
+                class="btn btn--small"
+                type="button"
+                disabled={!hasNextPage || loading}
+                onClick={onNextPage}
+              >
+                Next
+              </button>
+            </div>
           </div>
         ) : null}
       </div>

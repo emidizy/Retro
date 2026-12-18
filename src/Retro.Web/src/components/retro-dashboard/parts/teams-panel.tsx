@@ -3,9 +3,15 @@ import type { Team } from '../../../models/teams';
 
 export interface TeamsPanelProps {
   teams: Team[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
   canManage: boolean;
   busy: boolean;
   newTeamName: string;
+  onPreviousPage: () => void;
+  onNextPage: () => void;
   onNewTeamNameChange: (value: string) => void;
   onSubmit: (event: Event) => void;
   onOpenTeam: (teamId: string) => void;
@@ -13,18 +19,27 @@ export interface TeamsPanelProps {
 
 export function renderTeamsPanel({
   teams,
+  totalCount,
+  page,
+  pageSize,
+  totalPages,
   canManage,
   busy,
   newTeamName,
+  onPreviousPage,
+  onNextPage,
   onNewTeamNameChange,
   onSubmit,
   onOpenTeam,
 }: TeamsPanelProps) {
+  const showingStart = totalCount === 0 ? 0 : (page - 1) * pageSize + 1;
+  const showingEnd = Math.min(page * pageSize, totalCount);
+
   return (
     <div class="panel">
       <div class="panel__header">
         <h2>Teams</h2>
-        <span class="badge">{teams.length}</span>
+        <span class="badge">{totalCount}</span>
       </div>
       <div class="panel__body">
         {teams.length === 0 ? (
@@ -44,6 +59,35 @@ export function renderTeamsPanel({
             ))}
           </ul>
         )}
+
+        {totalPages > 1 ? (
+          <div class="teams-panel__pager">
+            <p class="muted teams-panel__pager-summary">
+              Showing {showingStart}–{showingEnd} of {totalCount} teams
+            </p>
+            <div class="teams-panel__pager-controls">
+              <button
+                class="btn btn--small"
+                type="button"
+                disabled={page <= 1}
+                onClick={onPreviousPage}
+              >
+                Previous
+              </button>
+              <span class="muted teams-panel__pager-position">
+                Page {page} of {totalPages}
+              </span>
+              <button
+                class="btn btn--small"
+                type="button"
+                disabled={page >= totalPages}
+                onClick={onNextPage}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {canManage ? (
           <form class="dashboard__form" onSubmit={onSubmit}>

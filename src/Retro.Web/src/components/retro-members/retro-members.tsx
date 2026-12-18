@@ -462,32 +462,34 @@ export class RetroMembers {
             </ul>
           )}
 
-          {this.totalCount > 0 ? (
+          {this.totalCount > 0 && (this.totalPages > 1 || this.search.trim() !== '') ? (
             <div class="members-pager">
               <p class="muted members-pager__summary">
                 Showing {this.showingStart}–{this.showingEnd} of {this.totalCount} members
               </p>
-              <div class="members-pager__controls">
-                <button
-                  class="btn btn--small"
-                  type="button"
-                  disabled={!this.hasPreviousPage || this.membersLoading}
-                  onClick={() => void this.loadMembers(this.page - 1)}
-                >
-                  Previous
-                </button>
-                <span class="muted members-pager__position">
-                  Page {this.page} of {Math.max(1, this.totalPages)}
-                </span>
-                <button
-                  class="btn btn--small"
-                  type="button"
-                  disabled={!this.hasNextPage || this.membersLoading}
-                  onClick={() => void this.loadMembers(this.page + 1)}
-                >
-                  Next
-                </button>
-              </div>
+              {this.totalPages > 1 ? (
+                <div class="members-pager__controls">
+                  <button
+                    class="btn btn--small"
+                    type="button"
+                    disabled={!this.hasPreviousPage || this.membersLoading}
+                    onClick={() => void this.loadMembers(this.page - 1)}
+                  >
+                    Previous
+                  </button>
+                  <span class="muted members-pager__position">
+                    Page {this.page} of {Math.max(1, this.totalPages)}
+                  </span>
+                  <button
+                    class="btn btn--small"
+                    type="button"
+                    disabled={!this.hasNextPage || this.membersLoading}
+                    onClick={() => void this.loadMembers(this.page + 1)}
+                  >
+                    Next
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>

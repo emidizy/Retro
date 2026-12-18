@@ -270,28 +270,35 @@
   gap: 12px;
 }
 
-.members-panel__pager {
+.members-panel__pager,
+.teams-panel__pager {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
   padding-top: 12px;
+}
+
+.members-panel__pager {
   border-top: 1px solid var(--line);
 }
 
-.members-panel__pager-summary {
+.members-panel__pager-summary,
+.teams-panel__pager-summary {
   margin: 0;
   font-size: 13px;
 }
 
-.members-panel__pager-controls {
+.members-panel__pager-controls,
+.teams-panel__pager-controls {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.members-panel__pager-position {
+.members-panel__pager-position,
+.teams-panel__pager-position {
   font-size: 13px;
 }
 

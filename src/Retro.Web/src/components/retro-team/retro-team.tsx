@@ -590,35 +590,37 @@ export class RetroTeam {
                     ))}
                   </ul>
 
-                  <div class="history-pager">
-                    <p class="muted history-pager__summary">
-                      Showing {this.historyStart}–{this.historyEnd} of {this.historyTotalCount}{' '}
-                      {this.hasHistoryFilters ? 'matching sessions' : 'sessions'}
-                    </p>
-                    {this.historyTotalPages > 1 ? (
-                      <div class="history-pager__controls">
-                        <button
-                          class="btn btn--small"
-                          type="button"
-                          disabled={this.historyLoading || !this.historyHasPrevious}
-                          onClick={() => void this.loadHistory(this.historyPage - 1)}
-                        >
-                          Previous
-                        </button>
-                        <span class="muted history-pager__position" aria-live="polite">
-                          Page {this.historyPage} of {this.historyTotalPages}
-                        </span>
-                        <button
-                          class="btn btn--small"
-                          type="button"
-                          disabled={this.historyLoading || !this.historyHasNext}
-                          onClick={() => void this.loadHistory(this.historyPage + 1)}
-                        >
-                          Next
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
+                  {this.historyTotalPages > 1 || this.hasHistoryFilters ? (
+                    <div class="history-pager">
+                      <p class="muted history-pager__summary">
+                        Showing {this.historyStart}–{this.historyEnd} of {this.historyTotalCount}{' '}
+                        {this.hasHistoryFilters ? 'matching sessions' : 'sessions'}
+                      </p>
+                      {this.historyTotalPages > 1 ? (
+                        <div class="history-pager__controls">
+                          <button
+                            class="btn btn--small"
+                            type="button"
+                            disabled={this.historyLoading || !this.historyHasPrevious}
+                            onClick={() => void this.loadHistory(this.historyPage - 1)}
+                          >
+                            Previous
+                          </button>
+                          <span class="muted history-pager__position" aria-live="polite">
+                            Page {this.historyPage} of {this.historyTotalPages}
+                          </span>
+                          <button
+                            class="btn btn--small"
+                            type="button"
+                            disabled={this.historyLoading || !this.historyHasNext}
+                            onClick={() => void this.loadHistory(this.historyPage + 1)}
+                          >
+                            Next
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </Fragment>
               )}
             </div>

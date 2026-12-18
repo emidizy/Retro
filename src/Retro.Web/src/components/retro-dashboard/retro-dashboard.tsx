@@ -44,6 +44,10 @@ export class RetroDashboard {
 
   private workspaceNameInputEl?: HTMLInputElement;
 
+  @State() private teamsPage = 1;
+
+  private readonly teamsPageSize = 5;
+
   @State() private members: WorkspaceMember[] = [];
 
   @State() private membersPage = 1;
@@ -73,7 +77,26 @@ export class RetroDashboard {
   }
 
   private get workspaceTeams(): Team[] {
-    return this.teams.filter((team) => team.workspaceId === this.selectedWorkspaceId);
+    return this.teams
+      .filter((team) => team.workspaceId === this.selectedWorkspaceId)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  private get teamsTotalPages(): number {
+    return Math.max(1, Math.ceil(this.workspaceTeams.length / this.teamsPageSize));
+  }
+
+  private get teamsCurrentPage(): number {
+    return Math.min(this.teamsPage, this.teamsTotalPages);
+  }
+
+  private get pagedWorkspaceTeams(): Team[] {
+    const start = (this.teamsCurrentPage - 1) * this.teamsPageSize;
+    return this.workspaceTeams.slice(start, start + this.teamsPageSize);
+  }
+
+  private setTeamsPage(page: number): void {
+    this.teamsPage = Math.min(Math.max(1, page), this.teamsTotalPages);
   }
 
   private get canManage(): boolean {
@@ -93,6 +116,7 @@ export class RetroDashboard {
         ? this.selectedWorkspaceId
         : workspaces[0]?.id ?? null;
       this.selectedWorkspaceId = selected;
+      this.teamsPage = 1;
       this.members = [];
       this.membersPage = 1;
       this.membersTotalCount = 0;
@@ -153,6 +177,7 @@ export class RetroDashboard {
     this.selectedWorkspaceId = workspaceId;
     this.actionError = null;
     this.editingWorkspaceName = false;
+    this.teamsPage = 1;
     this.members = [];
     this.membersPage = 1;
     this.membersTotalCount = 0;
@@ -239,10 +264,12 @@ export class RetroDashboard {
     }
 
     await this.run(async () => {
-      await createTeam(this.selectedWorkspaceId!, name);
+      const created = await createTeam(this.selectedWorkspaceId!, name);
       this.newTeamName = '';
       this.teams = await listTeams();
       this.workspaces = await listWorkspaces();
+      const index = this.workspaceTeams.findIndex((team) => team.id === created.id);
+      this.teamsPage = index >= 0 ? Math.floor(index / this.teamsPageSize) + 1 : 1;
     }, 'Could not create the team.');
   }
 
@@ -320,10 +347,16 @@ export class RetroDashboard {
                   })}
 
                   {renderTeamsPanel({
-                    teams: this.workspaceTeams,
+                    teams: this.pagedWorkspaceTeams,
+                    totalCount: this.workspaceTeams.length,
+                    page: this.teamsCurrentPage,
+                    pageSize: this.teamsPageSize,
+                    totalPages: this.teamsTotalPages,
                     canManage: this.canManage,
                     busy: this.busy,
                     newTeamName: this.newTeamName,
+                    onPreviousPage: () => this.setTeamsPage(this.teamsCurrentPage - 1),
+                    onNextPage: () => this.setTeamsPage(this.teamsCurrentPage + 1),
                     onNewTeamNameChange: (value) => {
                       this.newTeamName = value;
                     },
