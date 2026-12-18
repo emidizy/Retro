@@ -30,6 +30,7 @@ import {
   lockRetrospective,
   revokeInvitation,
   startRetrospective,
+  updateRetrospective,
 } from '../../services/retrospectives';
 import { connectRetroRealtime } from '../../services/realtime';
 import { getRetroSession, getSession, setRetroSession } from '../../services/session';
@@ -46,6 +47,7 @@ import {
 import { renderActionsPanel } from './parts/actions-panel';
 import { renderBoardControls } from './parts/board-controls';
 import { renderBoardHeader } from './parts/board-header';
+import { renderBoardSettings } from './parts/board-settings';
 import { renderDraftsPanel } from './parts/drafts-panel';
 import { renderFeedbackCard } from './parts/feedback-card';
 import { renderFeedbackComposer } from './parts/feedback-composer';
@@ -100,6 +102,12 @@ export class RetroBoard {
   @State() private openStackMenuId: string | null = null;
 
   @State() private openCardMenuId: string | null = null;
+
+  @State() private settingsOpen = false;
+
+  @State() private votesDraft = '';
+
+  @State() private settingsError: string | null = null;
 
   @State() private invitationLink: string | null = null;
 
@@ -992,7 +1000,61 @@ export class RetroBoard {
     ) {
       this.openCardMenuId = null;
     }
+
+    if (this.settingsOpen && !event.target.closest('.board-settings')) {
+      this.settingsOpen = false;
+    }
   };
+
+  private readonly toggleSettings = (event: Event): void => {
+    event.stopPropagation();
+    this.settingsOpen = !this.settingsOpen;
+    if (this.settingsOpen) {
+      this.votesDraft = String(this.detail?.votesPerParticipant ?? 3);
+      this.settingsError = null;
+      this.openColumnMenuId = null;
+      this.openStackMenuId = null;
+      this.openCardMenuId = null;
+    }
+  };
+
+  private readonly onVotesDraftChange = (value: string): void => {
+    this.votesDraft = value;
+    if (this.settingsError) {
+      this.settingsError = null;
+    }
+  };
+
+  private async saveVotes(event: Event): Promise<void> {
+    event.preventDefault();
+    if (!this.token || !this.detail) {
+      return;
+    }
+
+    const raw = this.votesDraft.trim();
+    const value = Number(raw);
+    if (!raw || !Number.isInteger(value) || value < 1 || value > 50) {
+      this.settingsError = 'Votes per participant must be a whole number between 1 and 50.';
+      return;
+    }
+
+    this.settingsError = null;
+    await this.run(async () => {
+      const updated = await updateRetrospective(
+        this.retrospectiveId,
+        { votesPerParticipant: value },
+        this.token!,
+      );
+      if (this.detail) {
+        this.detail = {
+          ...this.detail,
+          votesPerParticipant: updated.votesPerParticipant,
+          votesRemaining: Math.max(0, updated.votesPerParticipant - this.detail.votesUsed),
+        };
+      }
+      this.votesDraft = String(updated.votesPerParticipant);
+    }, 'Could not update the session settings.');
+  }
 
   private getColumnElement(columnId: string): HTMLElement | null {
     return this.host.querySelector<HTMLElement>(`.board-column[data-column-id="${columnId}"]`);
@@ -1863,7 +1925,22 @@ export class RetroBoard {
           <button class="btn btn--ghost btn--small" type="button" onClick={() => navigate(`/teams/${detail.teamId}`)}>
             ← {detail.teamName}
           </button>
-          {renderRealtimeStatus(this.realtimeStatus)}
+          <div class="board-topline__actions">
+            {renderRealtimeStatus(this.realtimeStatus)}
+            {isFacilitator && !isCompleted
+              ? renderBoardSettings({
+                  open: this.settingsOpen,
+                  busy: this.busy,
+                  votesDraft: this.votesDraft,
+                  error: this.settingsError,
+                  onToggle: (event) => this.toggleSettings(event),
+                  onVotesDraftChange: (value) => this.onVotesDraftChange(value),
+                  onSaveVotes: (event) => {
+                    void this.saveVotes(event);
+                  },
+                })
+              : null}
+          </div>
         </div>
 
         {renderBoardHeader({ detail, hasParticipant, currentParticipantId, votesRemaining })}
