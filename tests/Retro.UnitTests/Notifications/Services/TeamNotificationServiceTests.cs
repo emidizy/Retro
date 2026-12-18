@@ -72,8 +72,7 @@ public sealed class TeamNotificationServiceTests
         Assert.That(
             emails.All(message =>
                 message.Subject.Contains(seeded.Retrospective.Title) &&
-                message.TextBody.Contains($"https://retro.test/retrospectives/{seeded.Retrospective.Id}") &&
-                message.FromAddress == "noreply@retro.test"),
+                message.TextBody.Contains($"https://retro.test/retrospectives/{seeded.Retrospective.Id}")),
             Is.True);
     }
 

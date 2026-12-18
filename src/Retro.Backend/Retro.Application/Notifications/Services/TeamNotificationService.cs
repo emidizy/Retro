@@ -116,7 +116,6 @@ public sealed class TeamNotificationService(
             outbox.Enqueue(new SendEmailOutboxMessage(
                 recipient.Email,
                 recipient.DisplayName,
-                emailOptions.Value.FromAddress,
                 subject,
                 string.Format(bodyTemplate, recipient.DisplayName)));
             count++;

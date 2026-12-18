@@ -6,6 +6,7 @@ using NUnit.Framework;
 using Retro.Application.Common;
 using Retro.Application.Notifications.Interfaces;
 using Retro.Application.Notifications.Models;
+using Retro.Application.Notifications.Options;
 using Retro.Application.Notifications.Services;
 using Retro.Application.Outbox.Extensions;
 using Retro.Application.Outbox.Interfaces;
@@ -31,7 +32,6 @@ public sealed class OutboxProcessorTests
         outbox.Enqueue(new SendEmailOutboxMessage(
             "member@test.local",
             "Member",
-            "noreply@retro.test",
             "Subject",
             "Body"));
         await database.Context.SaveChangesAsync();
@@ -42,6 +42,8 @@ public sealed class OutboxProcessorTests
         Assert.That(processed, Is.EqualTo(1));
         Assert.That(sender.Messages, Has.Count.EqualTo(1));
         Assert.That(sender.Messages[0].ToEmail, Is.EqualTo("member@test.local"));
+        Assert.That(sender.Messages[0].FromAddress, Is.EqualTo("noreply@retro.test"));
+        Assert.That(sender.Messages[0].FromName, Is.EqualTo("Retro Test"));
         Assert.That(message.Status, Is.EqualTo(OutboxStatus.Processed));
         Assert.That(message.Attempts, Is.EqualTo(0));
         Assert.That(message.ProcessedAt, Is.Not.Null);
@@ -100,6 +102,12 @@ public sealed class OutboxProcessorTests
         services.AddSingleton<IRetroDbContext>(database.Context);
         services.AddSingleton<IEmailSender>(sender);
         services.AddSingleton<IOptions<OutboxOptions>>(Options.Create(options));
+        services.AddSingleton<IOptions<EmailOptions>>(Options.Create(new EmailOptions
+        {
+            FromAddress = "noreply@retro.test",
+            FromName = "Retro Test",
+            PublicBaseUrl = "https://retro.test"
+        }));
         services.AddOutboxModule();
         services.AddOutboxHandler<SendEmailOutboxMessage, SendEmailOutboxHandler>();
         services.AddOutboxHandler<FailingOutboxMessage, FailingOutboxHandler>();

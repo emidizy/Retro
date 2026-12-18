@@ -5,4 +5,5 @@ public sealed record EmailMessage(
     string ToDisplayName,
     string FromAddress,
     string Subject,
-    string TextBody);
+    string TextBody,
+    string FromName = "Retro");
