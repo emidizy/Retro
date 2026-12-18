@@ -111,9 +111,7 @@ export function renderTeamsPanel({
               </button>
             </div>
           </form>
-        ) : (
-          <p class="notice">Only workspace owners and admins can create teams.</p>
-        )}
+        ) : null}
       </div>
     </div>
   );

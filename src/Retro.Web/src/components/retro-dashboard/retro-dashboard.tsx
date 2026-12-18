@@ -4,7 +4,8 @@ import type { Team } from '../../models/teams';
 import type { Workspace, WorkspaceMember } from '../../models/workspaces';
 import { listPlans } from '../../services/plans';
 import { createTeam, listTeams } from '../../services/teams';
-import { createWorkspace, getWorkspaceMembers, listWorkspaces, updateWorkspace } from '../../services/workspaces';
+import { confirmAction } from '../../services/confirm';
+import { createWorkspace, deleteWorkspace, getWorkspaceMembers, listWorkspaces, updateWorkspace } from '../../services/workspaces';
 import { navigate } from '../../services/router';
 import { describeError } from '../../utils/format';
 import { renderMembersPanel } from './parts/members-panel';
@@ -237,6 +238,30 @@ export class RetroDashboard {
     this.workspaceNameInput = this.selectedWorkspace?.name ?? '';
   }
 
+  private async removeWorkspace(): Promise<void> {
+    const selected = this.selectedWorkspace;
+    if (!selected) {
+      return;
+    }
+
+    const confirmed = await confirmAction({
+      title: 'Delete workspace?',
+      message: `Delete "${selected.name}" and all of its teams, retrospectives, and member assignments? This cannot be undone.`,
+      confirmLabel: 'Delete workspace',
+      cancelLabel: 'Keep workspace',
+      danger: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+
+    await this.run(async () => {
+      await deleteWorkspace(selected.id);
+      this.selectedWorkspaceId = null;
+      await this.loadAll();
+    }, 'Could not delete the workspace.');
+  }
+
   private async submitWorkspaceRename(event: Event): Promise<void> {
     event.preventDefault();
     const selected = this.selectedWorkspace;
@@ -328,6 +353,8 @@ export class RetroDashboard {
                 <Fragment>
                   {renderWorkspaceSummary({
                     selected,
+                    planLimit: this.plans.find((plan) => plan.plan === selected.plan) ?? null,
+                    accessibleTeamCount: this.workspaceTeams.length,
                     canManage: this.canManage,
                     editingName: this.editingWorkspaceName,
                     nameInput: this.workspaceNameInput,
@@ -342,6 +369,10 @@ export class RetroDashboard {
                     onCancelRename: () => this.cancelWorkspaceRename(),
                     onSubmitRename: (event) => {
                       void this.submitWorkspaceRename(event);
+                    },
+                    canDelete: selected.role === 'Owner',
+                    onDelete: () => {
+                      void this.removeWorkspace();
                     },
                     onManagePlan: () => navigate(`/plans/${selected.id}`),
                   })}

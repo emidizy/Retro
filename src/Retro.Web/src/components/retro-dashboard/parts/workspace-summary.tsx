@@ -1,9 +1,13 @@
 import { Fragment, h } from '@stencil/core';
+import type { PlanLimit } from '../../../models/plans';
 import type { Workspace } from '../../../models/workspaces';
 import { formatDate } from '../../../utils/format';
+import { formatLimitUsage } from '../../../utils/plans';
 
 export interface WorkspaceSummaryProps {
   selected: Workspace;
+  planLimit: PlanLimit | null;
+  accessibleTeamCount: number;
   canManage: boolean;
   editingName: boolean;
   nameInput: string;
@@ -13,11 +17,35 @@ export interface WorkspaceSummaryProps {
   onStartRename: () => void;
   onCancelRename: () => void;
   onSubmitRename: (event: Event) => void;
+  canDelete: boolean;
+  onDelete: () => void;
   onManagePlan: () => void;
+}
+
+function meterLevel(used: number, max: number | null): 'ok' | 'warning' | 'full' | 'unlimited' {
+  if (max === null) {
+    return 'unlimited';
+  }
+
+  if (used >= max) {
+    return 'full';
+  }
+
+  return used / max >= 0.75 ? 'warning' : 'ok';
+}
+
+function meterWidth(used: number, max: number | null): string {
+  if (max === null || max <= 0) {
+    return '0%';
+  }
+
+  return `${Math.min(100, Math.round((used / max) * 100))}%`;
 }
 
 export function renderWorkspaceSummary({
   selected,
+  planLimit,
+  accessibleTeamCount,
   canManage,
   editingName,
   nameInput,
@@ -27,8 +55,19 @@ export function renderWorkspaceSummary({
   onStartRename,
   onCancelRename,
   onSubmitRename,
+  canDelete,
+  onDelete,
   onManagePlan,
 }: WorkspaceSummaryProps) {
+  const accessNote =
+    accessibleTeamCount < selected.teamCount
+      ? `You have access to ${accessibleTeamCount} of ${selected.teamCount} teams`
+      : null;
+  const hasUsageLimits =
+    planLimit !== null &&
+    (planLimit.maxTeamsPerWorkspace !== null || planLimit.maxMembersPerWorkspace !== null);
+  const teamLevel = planLimit ? meterLevel(selected.teamCount, planLimit.maxTeamsPerWorkspace) : 'unlimited';
+  const memberLevel = planLimit ? meterLevel(selected.memberCount, planLimit.maxMembersPerWorkspace) : 'unlimited';
   return (
     <div class="panel dashboard__summary">
       <div class="dashboard__summary-main">
@@ -102,7 +141,10 @@ export function renderWorkspaceSummary({
               </Fragment>
             )}
           </div>
-          <p class="muted">Created {formatDate(selected.createdAt)}</p>
+          <p class="muted workspace-summary__meta">
+            Created {formatDate(selected.createdAt)}
+            {accessNote ? ` · ${accessNote}` : ''}
+          </p>
         </div>
         <div class="dashboard__badges">
           <span class={`badge ${selected.plan === 'Pro' ? 'badge--plan-pro' : 'badge--plan-free'}`}>
@@ -112,10 +154,54 @@ export function renderWorkspaceSummary({
         </div>
       </div>
       <div class="dashboard__summary-actions">
+        {canDelete ? (
+          <button class="btn btn--small btn--danger" type="button" disabled={busy} onClick={onDelete}>
+            Delete workspace
+          </button>
+        ) : null}
         <button class="btn btn--small" type="button" onClick={onManagePlan}>
           {selected.role === 'Owner' ? 'Manage plan' : 'View plan'}
         </button>
       </div>
+
+      {hasUsageLimits && planLimit ? (
+        <div class="workspace-usage">
+          <div class="workspace-usage__head">
+            <span class="eyebrow">Plan usage</span>
+            <span class="muted">{selected.plan} plan limits</span>
+          </div>
+          <div class="workspace-usage__metrics">
+            <div class={`usage-meter usage-meter--${teamLevel}`}>
+              <div class="usage-meter__row">
+                <span class="muted">Teams</span>
+                <strong>{formatLimitUsage(selected.teamCount, planLimit.maxTeamsPerWorkspace)}</strong>
+              </div>
+              {planLimit.maxTeamsPerWorkspace !== null ? (
+                <div class="usage-meter__track" aria-hidden="true">
+                  <div
+                    class={`usage-meter__fill usage-meter__fill--${teamLevel}`}
+                    style={{ width: meterWidth(selected.teamCount, planLimit.maxTeamsPerWorkspace) }}
+                  ></div>
+                </div>
+              ) : null}
+            </div>
+            <div class={`usage-meter usage-meter--${memberLevel}`}>
+              <div class="usage-meter__row">
+                <span class="muted">Members</span>
+                <strong>{formatLimitUsage(selected.memberCount, planLimit.maxMembersPerWorkspace)}</strong>
+              </div>
+              {planLimit.maxMembersPerWorkspace !== null ? (
+                <div class="usage-meter__track" aria-hidden="true">
+                  <div
+                    class={`usage-meter__fill usage-meter__fill--${memberLevel}`}
+                    style={{ width: meterWidth(selected.memberCount, planLimit.maxMembersPerWorkspace) }}
+                  ></div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

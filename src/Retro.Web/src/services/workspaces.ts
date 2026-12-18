@@ -19,6 +19,9 @@ export const getWorkspace = (workspaceId: string) =>
 export const updateWorkspace = (workspaceId: string, name: string) =>
   api<Workspace>(`/workspaces/${workspaceId}`, { method: 'PUT', body: JSON.stringify({ name }) });
 
+export const deleteWorkspace = (workspaceId: string) =>
+  api<boolean>(`/workspaces/${workspaceId}`, { method: 'DELETE' });
+
 export interface ListWorkspaceMembersParams {
   page?: number;
   pageSize?: number;

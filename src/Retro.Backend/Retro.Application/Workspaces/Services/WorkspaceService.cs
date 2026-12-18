@@ -114,6 +114,29 @@ public sealed class WorkspaceService(
         return Result<WorkspaceDto>.Success(Map(workspace, membership.Role, memberCount, teamCount));
     }
 
+    public async Task<Result<bool>> DeleteWorkspaceAsync(
+        Guid userId,
+        Guid workspaceId,
+        CancellationToken cancellationToken = default)
+    {
+        var membership = await FindMembershipAsync(userId, workspaceId, cancellationToken);
+        if (membership is null)
+        {
+            return Result<bool>.Failure("Workspace not found.", ResultError.NotFound);
+        }
+
+        if (membership.Role != WorkspaceRole.Owner)
+        {
+            return Result<bool>.Failure("Only the workspace owner can delete the workspace.", ResultError.Forbidden);
+        }
+
+        var workspace = await db.Workspaces.SingleAsync(w => w.Id == workspaceId, cancellationToken);
+        db.Workspaces.Remove(workspace);
+        await db.SaveChangesAsync(cancellationToken);
+        logger.LogInformation("Workspace {WorkspaceId} deleted", workspaceId);
+        return Result<bool>.Success(true);
+    }
+
     public async Task<Result<WorkspaceMemberPageDto>> GetMembersAsync(
         Guid userId,
         Guid workspaceId,

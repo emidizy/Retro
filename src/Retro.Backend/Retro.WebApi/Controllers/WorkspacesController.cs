@@ -59,6 +59,18 @@ public sealed class WorkspacesController(IWorkspaceService workspaceService) : B
         return result.IsSuccess ? Ok(result) : Failure(result);
     }
 
+    [HttpDelete("{workspaceId:guid}")]
+    public async Task<IActionResult> DeleteWorkspace(Guid workspaceId, CancellationToken cancellationToken)
+    {
+        if (Caller.UserId is not Guid userId)
+        {
+            return Failure(Result<bool>.Failure("Authentication required.", ResultError.Unauthorized));
+        }
+
+        var result = await workspaceService.DeleteWorkspaceAsync(userId, workspaceId, cancellationToken);
+        return result.IsSuccess ? Ok(result) : Failure(result);
+    }
+
     [HttpGet("{workspaceId:guid}/members")]
     public async Task<IActionResult> GetMembers(
         Guid workspaceId,

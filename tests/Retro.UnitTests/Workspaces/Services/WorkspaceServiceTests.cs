@@ -366,6 +366,39 @@ public class WorkspaceServiceTests
     }
 
     [Test]
+    public async Task DeleteWorkspace_OnlyOwnerCanDelete()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var admin = await TestData.AddUserAsync(database, "admin@test.local", "Admin");
+        var member = await TestData.AddUserAsync(database, "member@test.local", "Member");
+        var outsider = await TestData.AddUserAsync(database, "outsider@test.local", "Outsider");
+        await TestData.AddWorkspaceMemberAsync(database, seeded, admin, WorkspaceRole.Admin);
+        await TestData.AddWorkspaceMemberAsync(database, seeded, member, WorkspaceRole.Member);
+        var service = CreateService(database);
+
+        // Act
+        var adminDenied = await service.DeleteWorkspaceAsync(admin.Id, seeded.Workspace.Id);
+        var memberDenied = await service.DeleteWorkspaceAsync(member.Id, seeded.Workspace.Id);
+        var outsiderMissing = await service.DeleteWorkspaceAsync(outsider.Id, seeded.Workspace.Id);
+        var missing = await service.DeleteWorkspaceAsync(seeded.Facilitator.Id, Guid.NewGuid());
+        var success = await service.DeleteWorkspaceAsync(seeded.Facilitator.Id, seeded.Workspace.Id);
+
+        // Assert
+        Assert.That(adminDenied.IsSuccess, Is.False);
+        Assert.That(adminDenied.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(memberDenied.IsSuccess, Is.False);
+        Assert.That(memberDenied.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(outsiderMissing.IsSuccess, Is.False);
+        Assert.That(outsiderMissing.Error, Is.EqualTo(ResultError.NotFound));
+        Assert.That(missing.IsSuccess, Is.False);
+        Assert.That(missing.Error, Is.EqualTo(ResultError.NotFound));
+        Assert.That(success.IsSuccess, Is.True);
+        Assert.That(await database.Context.Workspaces.AnyAsync(w => w.Id == seeded.Workspace.Id), Is.False);
+    }
+
+    [Test]
     public async Task FindAndAdminHelpers_BehaveByRoleAndMembership()
     {
         // Arrange
