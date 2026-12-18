@@ -3,6 +3,7 @@ using Retro.Domain.ActionItems.Entities;
 using Retro.Domain.Engagement.Entities;
 using Retro.Domain.Feedback.Entities;
 using Retro.Domain.Identity.Entities;
+using Retro.Domain.Outbox.Entities;
 using Retro.Domain.Retrospectives.Entities;
 using Retro.Domain.Summaries.Entities;
 using Retro.Domain.Teams.Entities;
@@ -43,6 +44,8 @@ public interface IRetroDbContext
     DbSet<ActionItem> ActionItems { get; }
 
     DbSet<SummaryShare> SummaryShares { get; }
+
+    DbSet<OutboxMessage> OutboxMessages { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

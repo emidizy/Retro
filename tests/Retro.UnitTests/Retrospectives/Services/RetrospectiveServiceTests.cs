@@ -1008,10 +1008,10 @@ public class RetrospectiveServiceTests
 
     private sealed class NoopTeamNotificationService : Retro.Application.Notifications.Interfaces.ITeamNotificationService
     {
-        public Task<int> NotifySessionStartedAsync(Guid retrospectiveId, CancellationToken cancellationToken = default)
+        public Task<int> EnqueueSessionStartedNotificationsAsync(Guid retrospectiveId, CancellationToken cancellationToken = default)
             => Task.FromResult(0);
 
-        public Task<int> NotifySummarySharedAsync(
+        public Task<int> EnqueueSummarySharedNotificationsAsync(
             Guid retrospectiveId,
             IReadOnlyCollection<Guid> teamIds,
             Guid sharedByUserId,

@@ -1,10 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Retro.Application.Common;
 using Retro.Application.Notifications.Interfaces;
-using Retro.Application.Notifications.Models;
 using Retro.Application.Notifications.Options;
+using Retro.Application.Outbox.Interfaces;
+using Retro.Application.Outbox.Messages;
 using Retro.Application.Workspaces.Interfaces;
 using Retro.Domain.Workspaces.Enums;
 
@@ -13,11 +13,10 @@ namespace Retro.Application.Notifications.Services;
 public sealed class TeamNotificationService(
     IRetroDbContext db,
     IPlanService planService,
-    IEmailSender emailSender,
-    IOptions<EmailOptions> emailOptions,
-    ILogger<TeamNotificationService> logger) : ITeamNotificationService
+    IOutbox outbox,
+    IOptions<EmailOptions> emailOptions) : ITeamNotificationService
 {
-    public async Task<int> NotifySessionStartedAsync(
+    public async Task<int> EnqueueSessionStartedNotificationsAsync(
         Guid retrospectiveId,
         CancellationToken cancellationToken = default)
     {
@@ -55,10 +54,10 @@ public sealed class TeamNotificationService(
             $"Join here: {link}\n\n" +
             "You received this because you have access to this team in Retro.";
 
-        return await SendAsync(recipients, subject, body, cancellationToken);
+        return Enqueue(recipients, subject, body);
     }
 
-    public async Task<int> NotifySummarySharedAsync(
+    public async Task<int> EnqueueSummarySharedNotificationsAsync(
         Guid retrospectiveId,
         IReadOnlyCollection<Guid> teamIds,
         Guid sharedByUserId,
@@ -98,16 +97,15 @@ public sealed class TeamNotificationService(
             $"View the summary: {link}\n\n" +
             "You received this because a summary was shared with a team you can access in Retro.";
 
-        return await SendAsync(recipients, subject, body, cancellationToken);
+        return Enqueue(recipients, subject, body);
     }
 
-    private async Task<int> SendAsync(
+    private int Enqueue(
         IReadOnlyCollection<Recipient> recipients,
         string subject,
-        string bodyTemplate,
-        CancellationToken cancellationToken)
+        string bodyTemplate)
     {
-        var sent = 0;
+        var count = 0;
         foreach (var recipient in recipients)
         {
             if (string.IsNullOrWhiteSpace(recipient.Email))
@@ -115,28 +113,16 @@ public sealed class TeamNotificationService(
                 continue;
             }
 
-            try
-            {
-                await emailSender.SendAsync(
-                    new EmailMessage(
-                        recipient.Email,
-                        recipient.DisplayName,
-                        emailOptions.Value.FromAddress,
-                        subject,
-                        string.Format(bodyTemplate, recipient.DisplayName)),
-                    cancellationToken);
-                sent++;
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(
-                    ex,
-                    "Failed to send team notification email to {Email}.",
-                    recipient.Email);
-            }
+            outbox.Enqueue(new SendEmailOutboxMessage(
+                recipient.Email,
+                recipient.DisplayName,
+                emailOptions.Value.FromAddress,
+                subject,
+                string.Format(bodyTemplate, recipient.DisplayName)));
+            count++;
         }
 
-        return sent;
+        return count;
     }
 
     private async Task<SessionNotificationContext?> LoadSessionAsync(

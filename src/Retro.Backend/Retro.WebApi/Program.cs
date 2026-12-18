@@ -50,6 +50,7 @@ builder.Services.AddApplication();
 builder.Services.AddSingleton<RetroConnectionRegistry>();
 builder.Services.AddScoped<IRetrospectiveNotifier, SignalRRetrospectiveNotifier>();
 builder.Services.AddHostedService<AccountRetentionWorker>();
+builder.Services.AddHostedService<OutboxWorker>();
 builder.Services.AddExceptionHandler<ExceptionHandler>();
 builder.Services.AddHealthChecks();
 builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));

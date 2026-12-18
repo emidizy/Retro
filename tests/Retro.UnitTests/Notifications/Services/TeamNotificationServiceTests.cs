@@ -1,11 +1,14 @@
-using Microsoft.Extensions.Logging.Abstractions;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using NUnit.Framework;
-using Retro.Application.Notifications.Interfaces;
-using Retro.Application.Notifications.Models;
 using Retro.Application.Notifications.Options;
 using Retro.Application.Notifications.Services;
+using Retro.Application.Outbox.Messages;
+using Retro.Application.Outbox.Serialization;
+using Retro.Application.Outbox.Services;
 using Retro.Application.Workspaces.Services;
+using Retro.Domain.Outbox.Enums;
 using Retro.Domain.Teams.Entities;
 using Retro.Domain.Workspaces.Entities;
 using Retro.Domain.Workspaces.Enums;
@@ -16,21 +19,21 @@ namespace Retro.UnitTests.Notifications.Services;
 public sealed class TeamNotificationServiceTests
 {
     [Test]
-    public async Task NotifySessionStarted_IsProOnly()
+    public async Task EnqueueSessionStarted_IsProOnly()
     {
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, plan: WorkspacePlan.Free);
-        var sender = new RecordingEmailSender();
-        var service = CreateService(database, sender);
+        var service = CreateService(database);
 
-        var sent = await service.NotifySessionStartedAsync(seeded.Retrospective.Id);
+        var queued = await service.EnqueueSessionStartedNotificationsAsync(seeded.Retrospective.Id);
+        await database.Context.SaveChangesAsync();
 
-        Assert.That(sent, Is.EqualTo(0));
-        Assert.That(sender.Messages, Is.Empty);
+        Assert.That(queued, Is.EqualTo(0));
+        Assert.That(await database.Context.OutboxMessages.CountAsync(), Is.EqualTo(0));
     }
 
     [Test]
-    public async Task NotifySessionStarted_SendsOnlyToUsersWithTeamAccessExcludingFacilitatorAndClosedAccounts()
+    public async Task EnqueueSessionStarted_QueuesOnlyUsersWithTeamAccessExcludingFacilitatorAndClosedAccounts()
     {
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, plan: WorkspacePlan.Pro);
@@ -51,17 +54,23 @@ public sealed class TeamNotificationServiceTests
             new TeamMember(secondTeam.Id, other.Id),
             new TeamMember(seeded.Team.Id, closed.Id));
         await database.Context.SaveChangesAsync();
-        var sender = new RecordingEmailSender();
-        var service = CreateService(database, sender);
+        var service = CreateService(database);
 
-        var sent = await service.NotifySessionStartedAsync(seeded.Retrospective.Id);
+        var queued = await service.EnqueueSessionStartedNotificationsAsync(seeded.Retrospective.Id);
+        await database.Context.SaveChangesAsync();
+        var messages = await database.Context.OutboxMessages.ToListAsync();
+        var emails = messages
+            .Select(message => JsonSerializer.Deserialize<SendEmailOutboxMessage>(message.Payload, OutboxJson.Options)!)
+            .ToList();
 
-        Assert.That(sent, Is.EqualTo(2));
+        Assert.That(queued, Is.EqualTo(2));
+        Assert.That(messages.All(message => message.MessageType == SendEmailOutboxMessage.MessageType), Is.True);
+        Assert.That(messages.All(message => message.Status == OutboxStatus.Pending), Is.True);
         Assert.That(
-            sender.Messages.Select(message => message.ToEmail),
+            emails.Select(message => message.ToEmail),
             Is.EquivalentTo(new[] { allTeams.Email, selected.Email }));
         Assert.That(
-            sender.Messages.All(message =>
+            emails.All(message =>
                 message.Subject.Contains(seeded.Retrospective.Title) &&
                 message.TextBody.Contains($"https://retro.test/retrospectives/{seeded.Retrospective.Id}") &&
                 message.FromAddress == "noreply@retro.test"),
@@ -69,7 +78,7 @@ public sealed class TeamNotificationServiceTests
     }
 
     [Test]
-    public async Task NotifySummaryShared_SendsToSelectedTeamMembersAndAllTeamsScope()
+    public async Task EnqueueSummaryShared_QueuesSelectedTeamMembersAndAllTeamsScope()
     {
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, plan: WorkspacePlan.Pro);
@@ -86,44 +95,35 @@ public sealed class TeamNotificationServiceTests
             new TeamMember(seeded.Team.Id, selected.Id),
             new TeamMember(secondTeam.Id, other.Id));
         await database.Context.SaveChangesAsync();
-        var sender = new RecordingEmailSender();
-        var service = CreateService(database, sender);
+        var service = CreateService(database);
 
-        var sent = await service.NotifySummarySharedAsync(
+        var queued = await service.EnqueueSummarySharedNotificationsAsync(
             seeded.Retrospective.Id,
             [seeded.Team.Id],
             seeded.Facilitator.Id);
+        await database.Context.SaveChangesAsync();
+        var emails = (await database.Context.OutboxMessages.ToListAsync())
+            .Select(message => JsonSerializer.Deserialize<SendEmailOutboxMessage>(message.Payload, OutboxJson.Options)!)
+            .ToList();
 
-        Assert.That(sent, Is.EqualTo(2));
+        Assert.That(queued, Is.EqualTo(2));
         Assert.That(
-            sender.Messages.Select(message => message.ToEmail),
+            emails.Select(message => message.ToEmail),
             Is.EquivalentTo(new[] { allTeams.Email, selected.Email }));
         Assert.That(
-            sender.Messages.All(message =>
+            emails.All(message =>
                 message.TextBody.Contains($"https://retro.test/retrospectives/{seeded.Retrospective.Id}/summary")),
             Is.True);
     }
 
-    private static TeamNotificationService CreateService(TestDatabase database, IEmailSender sender)
+    private static TeamNotificationService CreateService(TestDatabase database)
         => new(
             database.Context,
             new PlanService(database.Context),
-            sender,
+            new Retro.Application.Outbox.Services.Outbox(database.Context),
             Options.Create(new EmailOptions
             {
                 FromAddress = "noreply@retro.test",
                 PublicBaseUrl = "https://retro.test"
-            }),
-            NullLogger<TeamNotificationService>.Instance);
-
-    private sealed class RecordingEmailSender : IEmailSender
-    {
-        public List<EmailMessage> Messages { get; } = [];
-
-        public Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
-        {
-            Messages.Add(message);
-            return Task.CompletedTask;
-        }
-    }
+            }));
 }

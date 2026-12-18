@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using Retro.Application.Common;
 using Retro.Application.Notifications.Interfaces;
 using Retro.Application.Retrospectives.Interfaces;
@@ -17,8 +16,7 @@ public sealed class SummaryShareService(
     IRetroDbContext db,
     IRetrospectiveAccessPolicy accessPolicy,
     IPlanService planService,
-    ITeamNotificationService teamNotificationService,
-    ILogger<SummaryShareService> logger) : ISummaryShareService
+    ITeamNotificationService teamNotificationService) : ISummaryShareService
 {
     public async Task<Result<SummaryShareOptionsResponse>> GetOptionsAsync(
         CallerContext caller,
@@ -134,28 +132,18 @@ public sealed class SummaryShareService(
                 cancellationToken);
         }
 
+        if (newTeamIds.Count > 0)
+        {
+            await teamNotificationService.EnqueueSummarySharedNotificationsAsync(
+                retrospectiveId,
+                newTeamIds,
+                caller.UserId!.Value,
+                cancellationToken);
+        }
+
         if (removedShares.Count > 0 || newTeamIds.Count > 0)
         {
             await db.SaveChangesAsync(cancellationToken);
-        }
-
-        if (newTeamIds.Count > 0)
-        {
-            try
-            {
-                await teamNotificationService.NotifySummarySharedAsync(
-                    retrospectiveId,
-                    newTeamIds,
-                    caller.UserId!.Value,
-                    cancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(
-                    ex,
-                    "Failed to send summary-share notifications for retrospective {RetrospectiveId}.",
-                    retrospectiveId);
-            }
         }
 
         var options = await BuildOptionsAsync(

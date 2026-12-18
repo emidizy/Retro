@@ -144,17 +144,16 @@ public sealed class SummaryShareServiceTests
             database.Context,
             new RetrospectiveAccessPolicy(database.Context),
             new PlanService(database.Context),
-            notifications,
-            NullLogger<SummaryShareService>.Instance);
+            notifications);
 
     private sealed class RecordingTeamNotificationService : ITeamNotificationService
     {
         public List<(Guid RetrospectiveId, Guid[] TeamIds, Guid SharedByUserId)> SharedCalls { get; } = [];
 
-        public Task<int> NotifySessionStartedAsync(Guid retrospectiveId, CancellationToken cancellationToken = default)
+        public Task<int> EnqueueSessionStartedNotificationsAsync(Guid retrospectiveId, CancellationToken cancellationToken = default)
             => Task.FromResult(0);
 
-        public Task<int> NotifySummarySharedAsync(
+        public Task<int> EnqueueSummarySharedNotificationsAsync(
             Guid retrospectiveId,
             IReadOnlyCollection<Guid> teamIds,
             Guid sharedByUserId,

@@ -384,29 +384,18 @@ public sealed class RetrospectiveService(
         return Result<RetrospectiveDto>.Success(Map(retrospective, participantCount, feedbackCount));
     }
 
-    public async Task<Result<RetrospectiveDto>> StartAsync(
+    public Task<Result<RetrospectiveDto>> StartAsync(
         CallerContext caller,
         Guid retrospectiveId,
         CancellationToken cancellationToken = default)
-    {
-        var result = await TransitionAsync(caller, retrospectiveId, retrospective => retrospective.Start(), cancellationToken);
-        if (result.IsSuccess)
-        {
-            try
-            {
-                await teamNotificationService.NotifySessionStartedAsync(retrospectiveId, cancellationToken);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                logger.LogWarning(
-                    ex,
-                    "Failed to send session-start notifications for retrospective {RetrospectiveId}.",
-                    retrospectiveId);
-            }
-        }
-
-        return result;
-    }
+        => TransitionAsync(
+            caller,
+            retrospectiveId,
+            retrospective => retrospective.Start(),
+            cancellationToken,
+            retrospective => teamNotificationService.EnqueueSessionStartedNotificationsAsync(
+                retrospective.Id,
+                cancellationToken));
 
     public async Task<Result<RetrospectiveDto>> StartIceBreakerAsync(
         CallerContext caller,
@@ -889,7 +878,8 @@ public sealed class RetrospectiveService(
         CallerContext caller,
         Guid retrospectiveId,
         Action<Retrospective> transition,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<Retrospective, Task>? beforeSave = null)
     {
         var facilitatorCheck = await RequireFacilitatorAsync(caller, retrospectiveId, tracking: true, cancellationToken);
         if (!facilitatorCheck.IsSuccess)
@@ -905,6 +895,11 @@ public sealed class RetrospectiveService(
         catch (InvalidOperationException ex)
         {
             return Result<RetrospectiveDto>.Failure(ex.Message, ResultError.Conflict);
+        }
+
+        if (beforeSave is not null)
+        {
+            await beforeSave(retrospective);
         }
 
         await db.SaveChangesAsync(cancellationToken);

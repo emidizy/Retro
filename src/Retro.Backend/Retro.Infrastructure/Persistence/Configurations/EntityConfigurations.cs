@@ -4,6 +4,7 @@ using Retro.Domain.ActionItems.Entities;
 using Retro.Domain.Engagement.Entities;
 using Retro.Domain.Feedback.Entities;
 using Retro.Domain.Identity.Entities;
+using Retro.Domain.Outbox.Entities;
 using Retro.Domain.Retrospectives.Entities;
 using Retro.Domain.Summaries.Entities;
 using Retro.Domain.Teams.Entities;
@@ -123,6 +124,25 @@ public sealed class SummaryShareConfiguration : IEntityTypeConfiguration<Summary
         builder.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.SharedByUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => new { x.RetrospectiveId, x.TeamId }).IsUnique();
+    }
+}
+
+public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage>
+{
+    public void Configure(EntityTypeBuilder<OutboxMessage> builder)
+    {
+        builder.ToTable("OutboxMessages", table =>
+            table.HasCheckConstraint("CK_OutboxMessages_Status", "\"Status\" IN ('Pending','Processed','Failed')"));
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.MessageType).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Payload).IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.Attempts).IsRequired();
+        builder.Property(x => x.AvailableAt).IsRequired();
+        builder.Property(x => x.ProcessedAt);
+        builder.Property(x => x.LastError).HasMaxLength(2000);
+        builder.Property(x => x.CreatedAt).IsRequired();
+        builder.HasIndex(x => new { x.Status, x.AvailableAt });
     }
 }
 

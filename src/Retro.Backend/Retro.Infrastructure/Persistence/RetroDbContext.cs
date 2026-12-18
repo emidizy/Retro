@@ -4,6 +4,7 @@ using Retro.Domain.ActionItems.Entities;
 using Retro.Domain.Engagement.Entities;
 using Retro.Domain.Feedback.Entities;
 using Retro.Domain.Identity.Entities;
+using Retro.Domain.Outbox.Entities;
 using Retro.Domain.Retrospectives.Entities;
 using Retro.Domain.Summaries.Entities;
 using Retro.Domain.Teams.Entities;
@@ -44,6 +45,8 @@ public sealed class RetroDbContext(DbContextOptions<RetroDbContext> options) : D
     public DbSet<ActionItem> ActionItems => Set<ActionItem>();
 
     public DbSet<SummaryShare> SummaryShares => Set<SummaryShare>();
+
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
