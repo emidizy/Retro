@@ -240,10 +240,56 @@
 }
 
 @media print {
+  .summary-page,
+  .summary-sheet,
+  .summary-section,
+  .summary-groups,
+  .summary-list,
+  .summary-highlights,
+  .summary-actions {
+    display: block;
+  }
+
+  .summary-toolbar {
+    display: none;
+  }
+
   .summary-sheet {
     border: 0;
+    border-radius: 0;
     box-shadow: none;
+    background: transparent;
     padding: 0;
+  }
+
+  .summary-sheet > * + * {
+    margin-top: 24px;
+  }
+
+  .summary-section > * + * {
+    margin-top: 12px;
+  }
+
+  .summary-list > * + *,
+  .summary-highlights > * + *,
+  .summary-actions > * + * {
+    margin-top: 8px;
+  }
+
+  .summary-groups > * + * {
+    margin-top: 12px;
+  }
+
+  .summary-section h2,
+  .summary-section h3,
+  .summary-section h4 {
+    break-after: avoid;
+  }
+
+  .summary-highlight-grid,
+  .summary-stats,
+  .summary-group {
+    break-inside: avoid;
   }
 
   .summary-item,
@@ -251,9 +297,5 @@
   .summary-actions li,
   .summary-stats > div {
     break-inside: avoid;
-  }
-
-  .summary-section {
-    break-inside: avoid-page;
   }
 }

@@ -489,6 +489,10 @@ textarea {
   }
 }
 
+@page {
+  margin: 16mm 14mm;
+}
+
 @media print {
   body {
     background: #fff;
