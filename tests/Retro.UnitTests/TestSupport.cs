@@ -102,6 +102,9 @@ public sealed class RecordingNotifier : IRetrospectiveNotifier
     public Task RetrospectiveStatusChangedAsync(Guid retrospectiveId, RetrospectiveStatusChangedEvent payload, CancellationToken cancellationToken = default)
         => Record(retrospectiveId, "RetrospectiveStatusChanged", payload);
 
+    public Task ReviewStateChangedAsync(Guid retrospectiveId, RetrospectiveReviewStateDto state, CancellationToken cancellationToken = default)
+        => Record(retrospectiveId, "ReviewStateChanged", state);
+
     private Task Record(Guid retrospectiveId, string eventName, object payload)
     {
         Events.Add((retrospectiveId, eventName, payload));

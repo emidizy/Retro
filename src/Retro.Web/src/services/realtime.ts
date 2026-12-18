@@ -23,6 +23,7 @@ export const realtimeEvents = [
   'ActionItemUpdated',
   'ActionItemDeleted',
   'RetrospectiveStatusChanged',
+  'ReviewStateChanged',
 ] as const;
 
 export interface RetroRealtimeHandlers {

@@ -346,6 +346,20 @@ namespace Retro.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsFeedbackLocked")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsReviewModeActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ReviewFilter")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("ReviewFilterParticipantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ReviewSpeakerParticipantId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("StartsAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -384,6 +398,8 @@ namespace Retro.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Retrospectives", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Retrospectives_ReviewFilter", "\"ReviewFilter\" IN ('All','Participant','Anonymous')");
+
                             t.HasCheckConstraint("CK_Retrospectives_Status", "\"Status\" IN ('Draft','Collecting','Discussing','Completed')");
 
                             t.HasCheckConstraint("CK_Retrospectives_TemplateType", "\"TemplateType\" IN ('Classic','StartStopContinue','FourLs')");

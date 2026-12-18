@@ -19,6 +19,8 @@ public sealed class RetrospectiveDetailDto : RetrospectiveDto
 
     public Guid? CurrentParticipantId { get; init; }
 
+    public RetrospectiveReviewStateDto ReviewState { get; init; } = new();
+
     public int VotesUsed { get; init; }
 
     public int VotesRemaining { get; init; }

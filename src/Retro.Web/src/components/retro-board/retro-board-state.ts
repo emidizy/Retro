@@ -1,7 +1,7 @@
 import type { ActionItem } from '../../models/action-items';
 import type { ReactionSummary } from '../../models/engagement';
 import type { FeedbackGroup, FeedbackItem } from '../../models/feedback';
-import type { Participant, RetrospectiveColumn, RetrospectiveDetail } from '../../models/retrospectives';
+import type { Participant, RetrospectiveColumn, RetrospectiveDetail, ReviewFilterType, ReviewState } from '../../models/retrospectives';
 
 export interface BoardRealtimeState {
   detail: RetrospectiveDetail;
@@ -133,6 +133,11 @@ export function applyRealtimeEvent(state: BoardRealtimeState, event: string, pay
           actionItems: detail.actionItems.filter((action) => action.id !== payload.actionItemId),
         },
       };
+    case 'ReviewStateChanged':
+      return {
+        ...state,
+        detail: { ...detail, reviewState: normalizeReviewState(payload as ReviewState) },
+      };
     case 'RetrospectiveStatusChanged':
       return {
         ...state,
@@ -142,6 +147,7 @@ export function applyRealtimeEvent(state: BoardRealtimeState, event: string, pay
           isFeedbackLocked: payload.isFeedbackLocked,
           startsAt: payload.startsAt ?? detail.startsAt,
           completedAt: payload.completedAt ?? detail.completedAt,
+          reviewState: payload.status === 'Discussing' ? normalizeReviewState(detail.reviewState) : inactiveReviewState(),
         },
       };
     default:
@@ -247,6 +253,101 @@ export function groupCount(detail: RetrospectiveDetail, groupId: string): number
 export function remainingVotes(detail: RetrospectiveDetail): number {
   const votesUsed = detail.feedback.filter((item) => item.hasVoted).length;
   return Math.max(0, detail.votesPerParticipant - votesUsed);
+}
+
+export function inactiveReviewState(): ReviewState {
+  return { active: false, filter: 'All', filterParticipantId: null, speakerParticipantId: null };
+}
+
+export function normalizeReviewState(state?: ReviewState | null): ReviewState {
+  if (!state?.active) {
+    return inactiveReviewState();
+  }
+
+  const filter: ReviewFilterType =
+    state.filter === 'Participant' || state.filter === 'Anonymous' ? state.filter : 'All';
+
+  return {
+    active: true,
+    filter,
+    filterParticipantId: filter === 'Participant' ? state.filterParticipantId ?? null : null,
+    speakerParticipantId: state.speakerParticipantId ?? null,
+  };
+}
+
+export function reviewVisibleFeedback(detail: RetrospectiveDetail, state?: ReviewState | null): FeedbackItem[] {
+  const normalized = normalizeReviewState(state);
+  if (!normalized.active || normalized.filter === 'All') {
+    return detail.feedback;
+  }
+
+  if (normalized.filter === 'Anonymous') {
+    return detail.feedback.filter((item) => item.isAnonymous);
+  }
+
+  if (normalized.filter === 'Participant' && normalized.filterParticipantId) {
+    return detail.feedback.filter(
+      (item) => !item.isAnonymous && item.authorParticipantId === normalized.filterParticipantId,
+    );
+  }
+
+  return detail.feedback;
+}
+
+export function applyReviewFilter(detail: RetrospectiveDetail): RetrospectiveDetail {
+  const state = normalizeReviewState(detail.reviewState);
+  if (detail.status !== 'Discussing' || !state.active || state.filter === 'All') {
+    return detail;
+  }
+
+  return { ...detail, feedback: reviewVisibleFeedback(detail, state) };
+}
+
+export function reviewFilterParticipants(
+  detail: RetrospectiveDetail,
+  selectedParticipantId?: string | null,
+): Participant[] {
+  const authorIds = new Set(
+    detail.feedback
+      .filter((item) => !item.isAnonymous && item.authorParticipantId)
+      .map((item) => item.authorParticipantId!),
+  );
+
+  return detail.participants.filter(
+    (participant) =>
+      !participant.isAnonymous &&
+      (authorIds.has(participant.id) || (!!selectedParticipantId && participant.id === selectedParticipantId)),
+  );
+}
+
+export function reviewAnonymousCount(detail: RetrospectiveDetail): number {
+  return detail.feedback.filter((item) => item.isAnonymous).length;
+}
+
+export function reviewSpeakerCandidates(
+  detail: RetrospectiveDetail,
+  state?: ReviewState | null,
+): Participant[] {
+  const visible = reviewVisibleFeedback(detail, state);
+  const authorIds = new Set(
+    visible
+      .filter((item) => !item.isAnonymous && item.authorParticipantId)
+      .map((item) => item.authorParticipantId!),
+  );
+
+  return detail.participants.filter(
+    (participant) => !participant.isAnonymous && authorIds.has(participant.id),
+  );
+}
+
+export function reviewItemIsSpeaking(item: FeedbackItem, state?: ReviewState | null): boolean {
+  const normalized = normalizeReviewState(state);
+  return (
+    normalized.active &&
+    !!normalized.speakerParticipantId &&
+    !item.isAnonymous &&
+    item.authorParticipantId === normalized.speakerParticipantId
+  );
 }
 
 function applyReactionEvent(

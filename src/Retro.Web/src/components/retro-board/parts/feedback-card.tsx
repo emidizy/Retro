@@ -17,6 +17,7 @@ export interface FeedbackCardProps {
   votesRemaining: number;
   canDrag: boolean;
   inStack: boolean;
+  speaking: boolean;
   menuOpen: boolean;
   onCardPointerDown: (item: FeedbackItem, event: PointerEvent) => void;
   onToggleMenu: (item: FeedbackItem, event: Event) => void;
@@ -47,6 +48,7 @@ export function renderFeedbackCard({
   votesRemaining,
   canDrag,
   inStack,
+  speaking,
   menuOpen,
   onCardPointerDown,
   onToggleMenu,
@@ -81,6 +83,7 @@ export function renderFeedbackCard({
       class={{
         'feedback-card': true,
         'feedback-card--in-stack': inStack,
+        'feedback-card--speaking': speaking,
         'feedback-card--draggable': canDrag && !editing,
       }}
       data-card-id={item.id}

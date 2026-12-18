@@ -18,6 +18,8 @@ public sealed class FeedbackDto
 
     public bool IsPrivate { get; init; }
 
+    public Guid? AuthorParticipantId { get; init; }
+
     public required string AuthorDisplayName { get; init; }
 
     public DateTime CreatedAt { get; init; }

@@ -100,6 +100,9 @@ public class RetrospectiveServiceTests
         Assert.That(success.Data.Columns.Select(c => c.Title), Is.EqualTo(RetrospectiveTemplate.Classic.GetDefaultColumnTitles()));
         Assert.That(success.Data.Feedback![0].ColumnId, Is.EqualTo(seeded.Columns[0].Id));
         Assert.That(success.Data.Feedback![0].AuthorDisplayName, Is.EqualTo("Anonymous"));
+        Assert.That(success.Data.Feedback![0].AuthorParticipantId, Is.Null);
+        Assert.That(success.Data.ReviewState.Active, Is.False);
+        Assert.That(success.Data.ReviewState.Filter, Is.EqualTo(ReviewFilterType.All));
         Assert.That(denied.IsSuccess, Is.False);
         Assert.That(denied.Error, Is.EqualTo(ResultError.Forbidden));
     }
@@ -545,6 +548,115 @@ public class RetrospectiveServiceTests
         Assert.That(allowed.Data, Is.True);
         Assert.That(denied.IsSuccess, Is.False);
         Assert.That(denied.Error, Is.EqualTo(ResultError.Forbidden));
+    }
+
+    [Test]
+    public async Task SetReviewState_RequiresFacilitatorDiscussionAndValidParticipants()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
+        var guestUser = await TestData.AddUserAsync(database, "guest@test.local", "Guest");
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false, userId: guestUser.Id);
+        var anonymous = await TestData.AddParticipantAsync(database, seeded, "Anon", isAnonymous: true);
+        var notifier = new RecordingNotifier();
+        var service = CreateService(database, notifier);
+        var facilitator = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+
+        // Act
+        var denied = await service.SetReviewStateAsync(
+            TestData.AsParticipant(seeded, guest),
+            seeded.Retrospective.Id,
+            new UpdateReviewStateRequest { Active = true });
+        var missingFilter = await service.SetReviewStateAsync(
+            facilitator,
+            seeded.Retrospective.Id,
+            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.Participant });
+        var anonymousFilter = await service.SetReviewStateAsync(
+            facilitator,
+            seeded.Retrospective.Id,
+            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.Participant, FilterParticipantId = anonymous.Id });
+        var anonymousSpeaker = await service.SetReviewStateAsync(
+            facilitator,
+            seeded.Retrospective.Id,
+            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.All, SpeakerParticipantId = anonymous.Id });
+        var filtered = await service.SetReviewStateAsync(
+            facilitator,
+            seeded.Retrospective.Id,
+            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.Participant, FilterParticipantId = guest.Id });
+        var speaker = await service.SetReviewStateAsync(
+            facilitator,
+            seeded.Retrospective.Id,
+            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.All, SpeakerParticipantId = guest.Id });
+        var reset = await service.SetReviewStateAsync(
+            facilitator,
+            seeded.Retrospective.Id,
+            new UpdateReviewStateRequest { Active = false, Filter = ReviewFilterType.Anonymous });
+
+        // Assert
+        Assert.That(denied.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(missingFilter.Error, Is.EqualTo(ResultError.Invalid));
+        Assert.That(anonymousFilter.Error, Is.EqualTo(ResultError.Invalid));
+        Assert.That(anonymousSpeaker.Error, Is.EqualTo(ResultError.Invalid));
+        Assert.That(filtered.IsSuccess, Is.True);
+        Assert.That(filtered.Data!.Active, Is.True);
+        Assert.That(filtered.Data.Filter, Is.EqualTo(ReviewFilterType.Participant));
+        Assert.That(filtered.Data.FilterParticipantId, Is.EqualTo(guest.Id));
+        Assert.That(speaker.Data!.SpeakerParticipantId, Is.EqualTo(guest.Id));
+        Assert.That(speaker.Data.Filter, Is.EqualTo(ReviewFilterType.All));
+        Assert.That(speaker.Data.FilterParticipantId, Is.Null);
+        Assert.That(reset.Data!.Active, Is.False);
+        Assert.That(reset.Data.Filter, Is.EqualTo(ReviewFilterType.All));
+        Assert.That(reset.Data.FilterParticipantId, Is.Null);
+        Assert.That(reset.Data.SpeakerParticipantId, Is.Null);
+        Assert.That(notifier.Events.Count(e => e.EventType == "ReviewStateChanged"), Is.EqualTo(3));
+        var saved = await database.Context.Retrospectives.AsNoTracking().SingleAsync(r => r.Id == seeded.Retrospective.Id);
+        Assert.That(saved.IsReviewModeActive, Is.False);
+    }
+
+    [Test]
+    public async Task SetReviewState_RejectsBeforeDiscussion()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var service = CreateService(database, new RecordingNotifier());
+        var facilitator = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+
+        // Act
+        var result = await service.SetReviewStateAsync(
+            facilitator,
+            seeded.Retrospective.Id,
+            new UpdateReviewStateRequest { Active = true });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.False);
+        Assert.That(result.Error, Is.EqualTo(ResultError.Conflict));
+    }
+
+    [Test]
+    public async Task Complete_ClearsReviewState()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
+        var service = CreateService(database, new RecordingNotifier());
+        var facilitator = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+        await service.SetReviewStateAsync(
+            facilitator,
+            seeded.Retrospective.Id,
+            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.All });
+
+        // Act
+        var completed = await service.CompleteAsync(facilitator, seeded.Retrospective.Id);
+        var detail = await service.GetAsync(facilitator, seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(completed.IsSuccess, Is.True);
+        Assert.That(detail.Data!.ReviewState.Active, Is.False);
+        Assert.That(detail.Data.ReviewState.Filter, Is.EqualTo(ReviewFilterType.All));
+        Assert.That(detail.Data.ReviewState.FilterParticipantId, Is.Null);
+        Assert.That(detail.Data.ReviewState.SpeakerParticipantId, Is.Null);
     }
 
     private static RetrospectiveService CreateService(TestDatabase database, RecordingNotifier notifier)

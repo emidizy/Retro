@@ -219,6 +219,7 @@ public sealed class RetrospectiveService(
             ActionItems = actions.Select(a => a.ToDto()).ToList(),
             IsFacilitator = isFacilitator,
             CurrentParticipantId = currentParticipantId,
+            ReviewState = MapReviewState(retrospective),
             VotesUsed = votesUsed,
             VotesRemaining = Math.Max(0, retrospective.VotesPerParticipant - votesUsed)
         };
@@ -340,6 +341,83 @@ public sealed class RetrospectiveService(
         await NotifyStatusAsync(retrospective, cancellationToken);
         logger.LogInformation("Retrospective {RetrospectiveId} feedback lock set to {IsLocked}", retrospective.Id, retrospective.IsFeedbackLocked);
         return Result<RetrospectiveDto>.Success(await MapWithCountsAsync(retrospective, cancellationToken));
+    }
+
+    public async Task<Result<RetrospectiveReviewStateDto>> SetReviewStateAsync(
+        CallerContext caller,
+        Guid retrospectiveId,
+        UpdateReviewStateRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var facilitatorCheck = await RequireFacilitatorAsync(caller, retrospectiveId, tracking: true, cancellationToken);
+        if (!facilitatorCheck.IsSuccess)
+        {
+            return Result<RetrospectiveReviewStateDto>.Failure(facilitatorCheck.Message, facilitatorCheck.Error);
+        }
+
+        var retrospective = facilitatorCheck.Data!;
+
+        if (request.Active)
+        {
+            if (request.Filter == ReviewFilterType.Participant)
+            {
+                if (!request.FilterParticipantId.HasValue)
+                {
+                    return Result<RetrospectiveReviewStateDto>.Failure(
+                        "Select a participant to filter by.",
+                        ResultError.Invalid);
+                }
+
+                var validFilterParticipant = await db.Participants.AnyAsync(
+                    p => p.Id == request.FilterParticipantId.Value
+                        && p.RetrospectiveId == retrospectiveId
+                        && !p.IsAnonymous,
+                    cancellationToken);
+                if (!validFilterParticipant)
+                {
+                    return Result<RetrospectiveReviewStateDto>.Failure(
+                        "Select a non-anonymous participant to filter by.",
+                        ResultError.Invalid);
+                }
+            }
+
+            if (request.SpeakerParticipantId.HasValue)
+            {
+                var validSpeaker = await db.Participants.AnyAsync(
+                    p => p.Id == request.SpeakerParticipantId.Value
+                        && p.RetrospectiveId == retrospectiveId
+                        && !p.IsAnonymous,
+                    cancellationToken);
+                if (!validSpeaker)
+                {
+                    return Result<RetrospectiveReviewStateDto>.Failure(
+                        "The selected speaker must be a non-anonymous participant.",
+                        ResultError.Invalid);
+                }
+            }
+        }
+
+        try
+        {
+            retrospective.SetReviewState(
+                request.Active,
+                request.Filter,
+                request.FilterParticipantId,
+                request.SpeakerParticipantId);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result<RetrospectiveReviewStateDto>.Failure(ex.Message, ResultError.Conflict);
+        }
+        catch (ArgumentException ex)
+        {
+            return Result<RetrospectiveReviewStateDto>.Failure(ex.Message, ResultError.Invalid);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        var state = MapReviewState(retrospective);
+        await notifier.ReviewStateChangedAsync(retrospective.Id, state, cancellationToken);
+        return Result<RetrospectiveReviewStateDto>.Success(state);
     }
 
     public async Task<Result<List<ParticipantDto>>> GetParticipantsAsync(
@@ -687,6 +765,14 @@ public sealed class RetrospectiveService(
         int participantCount,
         int feedbackCount)
         => Map(retrospective, participantCount, feedbackCount, team, workspace, createdBy);
+
+    private static RetrospectiveReviewStateDto MapReviewState(Retrospective retrospective) => new()
+    {
+        Active = retrospective.IsReviewModeActive,
+        Filter = retrospective.ReviewFilter,
+        FilterParticipantId = retrospective.ReviewFilterParticipantId,
+        SpeakerParticipantId = retrospective.ReviewSpeakerParticipantId
+    };
 
     private static bool IsInvitationActive(Retrospective retrospective)
         => retrospective.InvitationTokenHash is not null &&

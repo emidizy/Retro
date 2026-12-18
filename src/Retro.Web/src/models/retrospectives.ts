@@ -6,6 +6,15 @@ export type RetrospectiveStatus = 'Draft' | 'Collecting' | 'Discussing' | 'Compl
 
 export type RetrospectiveTemplate = 'Classic' | 'StartStopContinue' | 'FourLs';
 
+export type ReviewFilterType = 'All' | 'Participant' | 'Anonymous';
+
+export interface ReviewState {
+  active: boolean;
+  filter: ReviewFilterType;
+  filterParticipantId?: string | null;
+  speakerParticipantId?: string | null;
+}
+
 export interface RetrospectiveColumn {
   id: string;
   title: string;
@@ -53,6 +62,7 @@ export interface RetrospectiveDetail extends Retrospective {
   actionItems: ActionItem[];
   isFacilitator: boolean;
   currentParticipantId?: string | null;
+  reviewState: ReviewState;
   votesUsed: number;
   votesRemaining: number;
 }

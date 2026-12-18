@@ -86,6 +86,13 @@ public sealed class RetrospectivesController(IRetrospectiveService retrospective
         return result.IsSuccess ? Ok(result) : Failure(result);
     }
 
+    [HttpPut("{retrospectiveId:guid}/review-state")]
+    public async Task<IActionResult> UpdateReviewState(Guid retrospectiveId, [FromBody] UpdateReviewStateRequest request, CancellationToken cancellationToken)
+    {
+        var result = await retrospectiveService.SetReviewStateAsync(Caller, retrospectiveId, request, cancellationToken);
+        return result.IsSuccess ? Ok(result) : Failure(result);
+    }
+
     [HttpGet("{retrospectiveId:guid}/participants")]
     public async Task<IActionResult> GetParticipants(Guid retrospectiveId, CancellationToken cancellationToken)
     {

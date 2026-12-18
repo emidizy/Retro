@@ -8,6 +8,7 @@ export interface FeedbackStackProps {
   expanded: boolean;
   busy: boolean;
   canManage: boolean;
+  speaking: boolean;
   menuOpen: boolean;
   editingTitle: boolean;
   editTitle: string;
@@ -27,6 +28,7 @@ export function renderFeedbackStack({
   expanded,
   busy,
   canManage,
+  speaking,
   menuOpen,
   editingTitle,
   editTitle,
@@ -60,6 +62,7 @@ export function renderFeedbackStack({
         'feedback-stack': true,
         'feedback-stack--expanded': expanded,
         'feedback-stack--collapsed': !expanded,
+        'feedback-stack--speaking': speaking,
       }}
       data-group-id={group.id}
       key={group.id}

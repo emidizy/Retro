@@ -9,6 +9,7 @@ using Retro.Application.Feedback.Dtos;
 using Retro.Application.Identity.Dtos;
 using Retro.Application.Retrospectives.Dtos;
 using Retro.Application.Workspaces.Dtos;
+using Retro.Domain.Retrospectives.Enums;
 using Retro.Domain.Workspaces.Enums;
 
 namespace Retro.IntegrationTests;
@@ -113,6 +114,52 @@ public class RealtimeIntegrationTests
         // Assert
         Assert.That(created.Status, Is.EqualTo(HttpStatusCode.Created));
         Assert.That(secondReceived.Task.IsCompleted, Is.False);
+    }
+
+    [Test]
+    public async Task ReviewStateChanged_IsDeliveredAndOnlyFacilitatorCanChangeIt()
+    {
+        // Arrange
+        using var api = new TestApi();
+        var facilitator = await api.SignInAsync("realtime-review-fac@test.local", "Facilitator");
+        var workspace = await api.GetFirstWorkspaceAsync(facilitator.Token);
+        var team = await api.CreateTeamAsync(facilitator.Token, workspace.Id, "Review Realtime Team");
+        var active = await CreateActiveRetroAsync(api, facilitator, team.Id, "Review Realtime Retro");
+        var discuss = await api.SendAsync<RetrospectiveDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{active.RetrospectiveId}/discuss",
+            null,
+            active.FacilitatorToken);
+        Assert.That(discuss.Status, Is.EqualTo(HttpStatusCode.OK));
+        await using var facilitatorConnection = await ConnectAsync(api, active.FacilitatorToken, active.RetrospectiveId);
+        await using var guestConnection = await ConnectAsync(api, active.GuestToken, active.RetrospectiveId);
+        var facilitatorReceived = new TaskCompletionSource<RetrospectiveReviewStateDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var guestReceived = new TaskCompletionSource<RetrospectiveReviewStateDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        facilitatorConnection.On<RetrospectiveReviewStateDto>("ReviewStateChanged", dto => facilitatorReceived.TrySetResult(dto));
+        guestConnection.On<RetrospectiveReviewStateDto>("ReviewStateChanged", dto => guestReceived.TrySetResult(dto));
+
+        // Act
+        var denied = await api.SendAsync<RetrospectiveReviewStateDto>(
+            HttpMethod.Put,
+            $"/api/retrospectives/{active.RetrospectiveId}/review-state",
+            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.Anonymous },
+            active.GuestToken);
+        var updated = await api.SendAsync<RetrospectiveReviewStateDto>(
+            HttpMethod.Put,
+            $"/api/retrospectives/{active.RetrospectiveId}/review-state",
+            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.All },
+            active.FacilitatorToken);
+        var facilitatorEvent = await facilitatorReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var guestEvent = await guestReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.That(denied.Status, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That(updated.Status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(updated.Body!.Data!.Active, Is.True);
+        Assert.That(updated.Body.Data.Filter, Is.EqualTo(ReviewFilterType.All));
+        Assert.That(facilitatorEvent.Active, Is.True);
+        Assert.That(guestEvent.Active, Is.True);
+        Assert.That(guestEvent.Filter, Is.EqualTo(ReviewFilterType.All));
     }
 
     private static async Task<ActiveRetro> CreateActiveRetroAsync(

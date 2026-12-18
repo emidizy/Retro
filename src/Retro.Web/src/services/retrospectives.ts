@@ -5,6 +5,8 @@ import type {
   Retrospective,
   RetrospectiveDetail,
   RetrospectiveTemplate,
+  ReviewFilterType,
+  ReviewState,
 } from '../models/retrospectives';
 import { api } from './api';
 
@@ -37,6 +39,19 @@ export const completeRetrospective = (retrospectiveId: string, token?: string) =
 
 export const lockRetrospective = (retrospectiveId: string, locked: boolean, token?: string) =>
   api<Retrospective>(`/retrospectives/${retrospectiveId}/${locked ? 'lock' : 'unlock'}`, { method: 'POST' }, token);
+
+export interface UpdateReviewStateRequest {
+  active: boolean;
+  filter: ReviewFilterType;
+  filterParticipantId?: string | null;
+  speakerParticipantId?: string | null;
+}
+
+export const updateReviewState = (
+  retrospectiveId: string,
+  request: UpdateReviewStateRequest,
+  token?: string,
+) => api<ReviewState>(`/retrospectives/${retrospectiveId}/review-state`, { method: 'PUT', body: JSON.stringify(request) }, token);
 
 export const joinRetrospective = (retrospectiveId: string, request: JoinRetrospectiveRequest, token?: string) =>
   api<JoinRetrospectiveResponse>(

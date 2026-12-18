@@ -4,7 +4,7 @@ import type { ActionItem, ActionItemStatus } from '../../models/action-items';
 import type { ReactionType } from '../../models/engagement';
 import type { FeedbackDraft } from '../../models/drafts';
 import type { FeedbackGroup, FeedbackItem } from '../../models/feedback';
-import type { RetrospectiveColumn, RetrospectiveDetail, RetroSession } from '../../models/retrospectives';
+import type { RetrospectiveColumn, RetrospectiveDetail, RetroSession, ReviewFilterType } from '../../models/retrospectives';
 import { ApiError } from '../../services/api';
 import { createAction, deleteAction, updateAction } from '../../services/action-items';
 import { confirmAction } from '../../services/confirm';
@@ -31,6 +31,7 @@ import {
   revokeInvitation,
   startRetrospective,
   updateRetrospective,
+  updateReviewState,
 } from '../../services/retrospectives';
 import { connectRetroRealtime } from '../../services/realtime';
 import { getRetroSession, getSession, setRetroSession } from '../../services/session';
@@ -39,9 +40,17 @@ import { columnAccent, describeError } from '../../utils/format';
 import {
   applyFeedbackUpsert as upsertFeedback,
   applyRealtimeEvent,
+  applyReviewFilter,
   columnBoardEntries,
+  inactiveReviewState,
+  normalizeReviewState,
   orderedColumns,
   remainingVotes,
+  reviewAnonymousCount,
+  reviewFilterParticipants,
+  reviewItemIsSpeaking,
+  reviewSpeakerCandidates,
+  reviewVisibleFeedback,
   upsertActionItem,
 } from './retro-board-state';
 import { renderActionsPanel } from './parts/actions-panel';
@@ -54,6 +63,7 @@ import { renderFeedbackComposer } from './parts/feedback-composer';
 import { renderFeedbackStack } from './parts/feedback-stack';
 import { renderRealtimeStatus } from './parts/realtime-status';
 import type { RealtimeStatus } from './parts/realtime-status';
+import { renderReviewBar } from './parts/review-bar';
 
 @Component({
   tag: 'retro-board',
@@ -108,6 +118,8 @@ export class RetroBoard {
   @State() private votesDraft = '';
 
   @State() private settingsError: string | null = null;
+
+  @State() private spokenParticipantIds: string[] = [];
 
   @State() private invitationLink: string | null = null;
 
@@ -302,6 +314,9 @@ export class RetroBoard {
     const detail = await getRetrospective(this.retrospectiveId, this.token);
     this.detail = detail;
     this.ownFeedbackIds = new Set(detail.feedback.filter((item) => item.isOwn).map((item) => item.id));
+    if (!normalizeReviewState(detail.reviewState).active || detail.status !== 'Discussing') {
+      this.spokenParticipantIds = [];
+    }
     this.ensureSelectedColumn(detail);
     await this.reloadDrafts();
   }
@@ -353,6 +368,12 @@ export class RetroBoard {
     );
     this.detail = next.detail;
     this.ownFeedbackIds = next.ownFeedbackIds;
+    if (
+      (event === 'ReviewStateChanged' && !normalizeReviewState(next.detail.reviewState).active) ||
+      (event === 'RetrospectiveStatusChanged' && next.detail.status !== 'Discussing')
+    ) {
+      this.spokenParticipantIds = [];
+    }
     this.ensureSelectedColumn(next.detail);
   }
 
@@ -1054,6 +1075,95 @@ export class RetroBoard {
       }
       this.votesDraft = String(updated.votesPerParticipant);
     }, 'Could not update the session settings.');
+  }
+
+  private async updateReview(
+    request: {
+      active: boolean;
+      filter: ReviewFilterType;
+      filterParticipantId?: string | null;
+      speakerParticipantId?: string | null;
+    },
+    options: { clearSpoken?: boolean } = {},
+  ): Promise<void> {
+    if (!this.token) {
+      return;
+    }
+
+    await this.run(async () => {
+      const updated = await updateReviewState(this.retrospectiveId, request, this.token!);
+      const reviewState = normalizeReviewState(updated);
+      if (this.detail) {
+        this.detail = { ...this.detail, reviewState };
+      }
+      if (options.clearSpoken || !reviewState.active) {
+        this.spokenParticipantIds = [];
+      }
+    }, 'Could not update review mode.');
+  }
+
+  private readonly toggleReviewMode = (): void => {
+    const active = !normalizeReviewState(this.detail?.reviewState).active;
+    void this.updateReview(
+      { active, filter: 'All', filterParticipantId: null, speakerParticipantId: null },
+      { clearSpoken: !active },
+    );
+  };
+
+  private readonly changeReviewFilter = (filter: ReviewFilterType, participantId?: string | null): void => {
+    void this.updateReview({
+      active: true,
+      filter,
+      filterParticipantId: filter === 'Participant' ? participantId ?? null : null,
+      speakerParticipantId: null,
+    });
+  };
+
+  private readonly resetReview = (): void => {
+    void this.updateReview(
+      { active: true, filter: 'All', filterParticipantId: null, speakerParticipantId: null },
+      { clearSpoken: true },
+    );
+  };
+
+  private async pickRandomSpeaker(): Promise<void> {
+    if (!this.token || !this.detail || this.detail.status !== 'Discussing') {
+      return;
+    }
+
+    const reviewState = normalizeReviewState(this.detail.reviewState);
+    if (!reviewState.active) {
+      return;
+    }
+
+    const candidates = reviewSpeakerCandidates(this.detail, reviewState);
+    if (candidates.length === 0) {
+      return;
+    }
+
+    const remaining = candidates.filter((participant) => !this.spokenParticipantIds.includes(participant.id));
+    const resetPool = remaining.length === 0;
+    const pool = resetPool ? candidates : remaining;
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    const nextSpoken = resetPool ? [chosen.id] : [...this.spokenParticipantIds, chosen.id];
+
+    await this.run(async () => {
+      const updated = await updateReviewState(
+        this.retrospectiveId,
+        {
+          active: true,
+          filter: reviewState.filter,
+          filterParticipantId:
+            reviewState.filter === 'Participant' ? reviewState.filterParticipantId ?? null : null,
+          speakerParticipantId: chosen.id,
+        },
+        this.token!,
+      );
+      if (this.detail) {
+        this.detail = { ...this.detail, reviewState: normalizeReviewState(updated) };
+      }
+      this.spokenParticipantIds = nextSpoken;
+    }, 'Could not pick a random speaker.');
   }
 
   private getColumnElement(columnId: string): HTMLElement | null {
@@ -1851,6 +1961,15 @@ export class RetroBoard {
     const columns = orderedColumns(detail.columns ?? []);
     const selectedColumnId = this.selectedColumnId(detail);
     const isCompleted = detail.status === 'Completed';
+    const reviewState = detail.status === 'Discussing' ? normalizeReviewState(detail.reviewState) : inactiveReviewState();
+    const reviewFiltering = reviewState.active && reviewState.filter !== 'All';
+    const reviewDetail = applyReviewFilter({ ...detail, reviewState });
+    const visibleReviewFeedback = reviewState.active
+      ? reviewVisibleFeedback(detail, reviewState)
+      : detail.feedback;
+    const reviewFilterChoices = reviewFilterParticipants(detail, reviewState.filterParticipantId);
+    const reviewAnonymousCards = reviewAnonymousCount(detail);
+    const speakerCandidates = reviewState.active ? reviewSpeakerCandidates(detail, reviewState) : [];
     const canReorderColumns = !isCompleted && (hasParticipant || isFacilitator);
     const canManageColumns = isFacilitator && detail.workspacePlan === 'Pro' && !isCompleted;
     const canDragCards = hasParticipant && detail.status === 'Discussing' && !this.busy;
@@ -1874,6 +1993,7 @@ export class RetroBoard {
         votesRemaining,
         canDrag: canDragCards,
         inStack,
+        speaking: reviewItemIsSpeaking(item, reviewState),
         menuOpen: this.openCardMenuId === item.id,
         onCardPointerDown: (target, event) => {
           this.onCardPointerDown(target, event);
@@ -2102,14 +2222,35 @@ export class RetroBoard {
           </div>
         ) : null}
 
+        {detail.status === 'Discussing'
+          ? renderReviewBar({
+              detail,
+              isFacilitator,
+              busy: this.busy,
+              reviewState,
+              filterParticipants: reviewFilterChoices,
+              speakerCandidates,
+              anonymousCount: reviewAnonymousCards,
+              visibleFeedback: visibleReviewFeedback,
+              spokenParticipantIds: this.spokenParticipantIds,
+              onToggle: () => this.toggleReviewMode(),
+              onFilterChange: (filter, participantId) => this.changeReviewFilter(filter, participantId),
+              onPickSpeaker: () => {
+                void this.pickRandomSpeaker();
+              },
+              onReset: () => this.resetReview(),
+            })
+          : null}
+
         <div class="board-columns">
           {columns.map((column) => {
             const accent = columnAccent(column.title);
-            const entries = columnBoardEntries(detail, column.id);
+            const entries = columnBoardEntries(reviewDetail, column.id);
             const itemCount = entries.reduce(
               (total, entry) => total + (entry.type === 'stack' ? entry.items.length : 1),
               0,
             );
+            const totalColumnCount = detail.feedback.filter((item) => item.columnId === column.id).length;
             const isEditingColumn = this.editingColumnId === column.id;
             const isMenuOpen = this.openColumnMenuId === column.id;
             return (
@@ -2160,7 +2301,12 @@ export class RetroBoard {
                     <h2>{column.title}</h2>
                   )}
                   <div class="board-column__tools">
-                    <span class="board-column__count">{itemCount}</span>
+                    <span
+                      class={{ 'board-column__count': true, 'board-column__count--filtered': reviewFiltering }}
+                      title={reviewFiltering ? `Showing ${itemCount} of ${totalColumnCount} cards` : undefined}
+                    >
+                      {reviewFiltering ? `${itemCount}/${totalColumnCount}` : itemCount}
+                    </span>
                     {canReorderColumns ? (
                       <button
                         class="column-grip"
@@ -2214,7 +2360,11 @@ export class RetroBoard {
                 <div class="board-column__cards">
                   {entries.length === 0 ? (
                     <p class="board-column__empty">
-                      {detail.status === 'Draft' ? 'Waiting for the session to start.' : 'Nothing here yet.'}
+                      {detail.status === 'Draft'
+                        ? 'Waiting for the session to start.'
+                        : reviewFiltering
+                          ? 'No cards match this filter.'
+                          : 'Nothing here yet.'}
                     </p>
                   ) : (
                     entries.map((entry) =>
@@ -2225,6 +2375,7 @@ export class RetroBoard {
                             expanded: this.expandedGroupIds.includes(entry.group.id),
                             busy: this.busy,
                             canManage: hasParticipant && detail.status === 'Discussing' && !this.busy,
+                            speaking: entry.items.some((item) => reviewItemIsSpeaking(item, reviewState)),
                             menuOpen: this.openStackMenuId === entry.group.id,
                             editingTitle: this.editingGroupId === entry.group.id,
                             editTitle: this.editGroupTitle,

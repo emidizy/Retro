@@ -48,4 +48,6 @@ public interface IRetrospectiveNotifier
     Task ActionItemDeletedAsync(Guid retrospectiveId, ActionItemDeletedEvent payload, CancellationToken cancellationToken = default);
 
     Task RetrospectiveStatusChangedAsync(Guid retrospectiveId, RetrospectiveStatusChangedEvent payload, CancellationToken cancellationToken = default);
+
+    Task ReviewStateChangedAsync(Guid retrospectiveId, RetrospectiveReviewStateDto state, CancellationToken cancellationToken = default);
 }

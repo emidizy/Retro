@@ -8,6 +8,7 @@ export interface FeedbackItem {
   groupId?: string | null;
   isAnonymous: boolean;
   isPrivate: boolean;
+  authorParticipantId?: string | null;
   authorDisplayName: string;
   createdAt: string;
   updatedAt?: string | null;
