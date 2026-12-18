@@ -52,7 +52,7 @@ public sealed class RetrospectiveService(
             return Result<List<RetrospectiveDto>>.Failure("Team not found.", ResultError.NotFound);
         }
 
-        var cutoff = planService.GetHistoryCutoff(team.Workspace.Plan);
+        var cutoff = await planService.GetHistoryCutoffAsync(team.Workspace.Plan, cancellationToken);
         var query = db.Retrospectives
             .AsNoTracking()
             .Include(r => r.Team)
@@ -114,7 +114,7 @@ public sealed class RetrospectiveService(
             return Result<RetrospectiveDto>.Failure("Team not found.", ResultError.NotFound);
         }
 
-        var templateCheck = planService.EnsureTemplateAllowed(team.Workspace.Plan, request.TemplateType);
+        var templateCheck = await planService.EnsureTemplateAllowedAsync(team.Workspace.Plan, request.TemplateType, cancellationToken);
         if (!templateCheck.IsSuccess)
         {
             return Result<RetrospectiveDto>.Failure(templateCheck.Message, templateCheck.Error);
@@ -274,7 +274,7 @@ public sealed class RetrospectiveService(
                 return Result<RetrospectiveDto>.Failure("Only draft retrospectives can change template.", ResultError.Conflict);
             }
 
-            var templateCheck = planService.EnsureTemplateAllowed(retrospective.Team.Workspace.Plan, request.TemplateType.Value);
+            var templateCheck = await planService.EnsureTemplateAllowedAsync(retrospective.Team.Workspace.Plan, request.TemplateType.Value, cancellationToken);
             if (!templateCheck.IsSuccess)
             {
                 return Result<RetrospectiveDto>.Failure(templateCheck.Message, templateCheck.Error);
@@ -639,6 +639,15 @@ public sealed class RetrospectiveService(
             .SingleOrDefaultAsync(p => p.RetrospectiveId == retrospectiveId && p.UserId == userId, cancellationToken);
         if (participant is null)
         {
+            var planCheck = await planService.EnsureCanAddParticipantAsync(
+                retrospective.Team.WorkspaceId,
+                retrospectiveId,
+                cancellationToken);
+            if (!planCheck.IsSuccess)
+            {
+                return Result<JoinRetrospectiveResponse>.Failure(planCheck.Message, planCheck.Error);
+            }
+
             var displayName = string.IsNullOrWhiteSpace(request.DisplayName) ? user.DisplayName : request.DisplayName.Trim();
             participant = new RetrospectiveParticipant(retrospectiveId, userId, displayName, request.IsAnonymous);
             await db.Participants.AddAsync(participant, cancellationToken);
@@ -682,6 +691,7 @@ public sealed class RetrospectiveService(
 
         var hash = HashToken(token);
         var retrospective = await db.Retrospectives
+            .Include(r => r.Team)
             .SingleOrDefaultAsync(r =>
                 r.InvitationTokenHash == hash &&
                 r.InvitationRevokedAt == null &&
@@ -712,6 +722,15 @@ public sealed class RetrospectiveService(
             }
             else
             {
+                var planCheck = await planService.EnsureCanAddParticipantAsync(
+                    retrospective.Team.WorkspaceId,
+                    retrospective.Id,
+                    cancellationToken);
+                if (!planCheck.IsSuccess)
+                {
+                    return Result<JoinRetrospectiveResponse>.Failure(planCheck.Message, planCheck.Error);
+                }
+
                 var displayName = string.IsNullOrWhiteSpace(request.DisplayName) ? user.DisplayName : request.DisplayName.Trim();
                 participant = new RetrospectiveParticipant(retrospective.Id, userId, displayName, request.IsAnonymous);
                 await db.Participants.AddAsync(participant, cancellationToken);
@@ -720,6 +739,15 @@ public sealed class RetrospectiveService(
         }
         else
         {
+            var planCheck = await planService.EnsureCanAddParticipantAsync(
+                retrospective.Team.WorkspaceId,
+                retrospective.Id,
+                cancellationToken);
+            if (!planCheck.IsSuccess)
+            {
+                return Result<JoinRetrospectiveResponse>.Failure(planCheck.Message, planCheck.Error);
+            }
+
             var rawName = string.IsNullOrWhiteSpace(request.DisplayName) ? "Guest" : request.DisplayName.Trim();
             var isAnonymous = request.IsAnonymous || string.IsNullOrWhiteSpace(request.DisplayName);
             participant = new RetrospectiveParticipant(retrospective.Id, null, rawName, isAnonymous);

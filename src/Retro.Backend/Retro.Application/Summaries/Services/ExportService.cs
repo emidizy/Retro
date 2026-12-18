@@ -77,7 +77,7 @@ public sealed class ExportService(
             .Where(w => w.Id == workspaceId)
             .Select(w => w.Plan)
             .SingleAsync(cancellationToken);
-        return planService.EnsureExportAllowed(plan, format);
+        return await planService.EnsureExportAllowedAsync(plan, format, cancellationToken);
     }
 
     private static string BuildMarkdown(RetrospectiveSummaryDto summary)

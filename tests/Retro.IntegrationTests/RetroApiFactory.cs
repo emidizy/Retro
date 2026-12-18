@@ -15,6 +15,8 @@ using Retro.Application.Retrospectives.Dtos;
 using Retro.Application.Teams.Dtos;
 using Retro.Application.Workspaces.Dtos;
 using Retro.Domain.Retrospectives.Enums;
+using Retro.Domain.Workspaces.Entities;
+using Retro.Domain.Workspaces.Enums;
 using Retro.Infrastructure.Persistence;
 
 namespace Retro.IntegrationTests;
@@ -105,6 +107,16 @@ public sealed class TestApi : IDisposable
         {
             AllowAutoRedirect = false
         });
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RetroDbContext>();
+        if (!db.PlanLimits.Any())
+        {
+            db.PlanLimits.AddRange(
+                new PlanLimit(WorkspacePlan.Free, 1, 1, 8, 8, 30, false, false, false),
+                new PlanLimit(WorkspacePlan.Pro, null, null, null, null, null, true, true, true));
+            db.SaveChanges();
+        }
     }
 
     public RetroApiFactory Factory => _factory;

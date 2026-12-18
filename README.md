@@ -93,7 +93,7 @@ Create an OAuth 2.0 **Web** client ID in Google Cloud Console, add your app orig
 - **Lifecycle:** Draft → Collecting → Discussing → Completed. Only the facilitator (session creator) can change stages, lock submissions, manage invitations or create/edit action items. Completed sessions are read-only.
 - **Anonymous participation:** Invitation links (`/join/{token}`, 7-day expiry, revocable, stored hashed) create a server-issued participant token. Anonymous feedback responses never include the author's user or participant id.
 - **Collaboration:** SignalR group `retrospective:{id}` broadcasts feedback, groups, reactions, votes, action items, presence and status changes. REST mutations persist first, then broadcast; reconnecting clients reload the full board from the API.
-- **Plans:** `Free` includes one workspace, one team, up to 8 members, Classic template, 30-day history and Markdown export. `Pro` unlocks more teams/members, all templates, unlimited history and CSV export. Owners can switch plans manually from the workspace dashboard (or `PUT /api/workspaces/{id}/plan`).
+- **Plans:** `Free` includes one workspace, one team, up to 8 members, up to 8 participants per retrospective, Classic template, 30-day history and Markdown export. `Pro` unlocks more teams/members, unlimited retrospective participants, all templates, unlimited history and CSV export. Limits are configured in the `PlanLimits` table. Owners can switch plans manually from the workspace dashboard (or `PUT /api/workspaces/{id}/plan`).
 - **Summary/export:** Deterministic summary generated from completed session data; Markdown, CSV (Pro) and print-friendly browser PDF via CSS print styles.
 
 ## API overview

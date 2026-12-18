@@ -7,6 +7,7 @@ using Retro.Domain.Identity.Entities;
 using Retro.Domain.Retrospectives.Entities;
 using Retro.Domain.Teams.Entities;
 using Retro.Domain.Workspaces.Entities;
+using Retro.Domain.Workspaces.Enums;
 
 namespace Retro.Infrastructure.Persistence.Configurations;
 
@@ -55,6 +56,27 @@ public sealed class WorkspaceMemberConfiguration : IEntityTypeConfiguration<Work
         builder.HasOne(x => x.Workspace).WithMany(w => w.Members).HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => new { x.WorkspaceId, x.UserId }).IsUnique();
+    }
+}
+
+public sealed class PlanLimitConfiguration : IEntityTypeConfiguration<PlanLimit>
+{
+    public void Configure(EntityTypeBuilder<PlanLimit> builder)
+    {
+        builder.ToTable("PlanLimits");
+        builder.HasKey(x => x.Plan);
+        builder.Property(x => x.Plan).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.MaxWorkspaces);
+        builder.Property(x => x.MaxTeamsPerWorkspace);
+        builder.Property(x => x.MaxMembersPerWorkspace);
+        builder.Property(x => x.MaxParticipantsPerRetrospective);
+        builder.Property(x => x.HistoryDays);
+        builder.Property(x => x.AllowsNonClassicTemplates).IsRequired();
+        builder.Property(x => x.AllowsCustomColumns).IsRequired();
+        builder.Property(x => x.AllowsCsvExport).IsRequired();
+        builder.HasData(
+            new PlanLimit(WorkspacePlan.Free, 1, 1, 8, 8, 30, false, false, false),
+            new PlanLimit(WorkspacePlan.Pro, null, null, null, null, null, true, true, true));
     }
 }
 

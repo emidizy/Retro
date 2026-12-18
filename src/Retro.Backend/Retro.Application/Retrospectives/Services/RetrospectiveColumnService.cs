@@ -272,7 +272,7 @@ public sealed class RetrospectiveColumnService(
             .Where(w => w.Id == context.WorkspaceId)
             .Select(w => w.Plan)
             .SingleAsync(cancellationToken);
-        return planService.EnsureCustomColumnsAllowed(plan);
+        return await planService.EnsureCustomColumnsAllowedAsync(plan, cancellationToken);
     }
 
     private static string? NormalizeTitle(string? title)

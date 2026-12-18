@@ -523,6 +523,62 @@ namespace Retro.Infrastructure.Persistence.Migrations
                     b.ToTable("Teams", (string)null);
                 });
 
+            modelBuilder.Entity("Retro.Domain.Workspaces.Entities.PlanLimit", b =>
+                {
+                    b.Property<string>("Plan")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("AllowsCsvExport")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AllowsCustomColumns")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AllowsNonClassicTemplates")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("HistoryDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxMembersPerWorkspace")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxParticipantsPerRetrospective")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxTeamsPerWorkspace")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("MaxWorkspaces")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Plan");
+
+                    b.ToTable("PlanLimits", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Plan = "Free",
+                            AllowsCsvExport = false,
+                            AllowsCustomColumns = false,
+                            AllowsNonClassicTemplates = false,
+                            HistoryDays = 30,
+                            MaxMembersPerWorkspace = 8,
+                            MaxParticipantsPerRetrospective = 8,
+                            MaxTeamsPerWorkspace = 1,
+                            MaxWorkspaces = 1
+                        },
+                        new
+                        {
+                            Plan = "Pro",
+                            AllowsCsvExport = true,
+                            AllowsCustomColumns = true,
+                            AllowsNonClassicTemplates = true
+                        });
+                });
+
             modelBuilder.Entity("Retro.Domain.Workspaces.Entities.Workspace", b =>
                 {
                     b.Property<Guid>("Id")

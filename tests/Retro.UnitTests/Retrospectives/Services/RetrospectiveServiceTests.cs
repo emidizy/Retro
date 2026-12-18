@@ -649,6 +649,46 @@ public class RetrospectiveServiceTests
     }
 
     [Test]
+    public async Task Join_OnFreePlan_BlocksNewParticipantsAtEightButAllowsExisting()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        for (var i = 0; i < 7; i++)
+        {
+            await TestData.AddParticipantAsync(database, seeded, $"Guest {i}", isAnonymous: i % 2 == 0);
+        }
+
+        var newUser = await TestData.AddUserAsync(database, "newmember@test.local", "New Member");
+        await TestData.AddWorkspaceMemberAsync(database, seeded, newUser);
+        var notifier = new RecordingNotifier();
+        var service = CreateService(database, notifier);
+        var facilitator = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+        var invitation = await service.GenerateInvitationAsync(facilitator, seeded.Retrospective.Id);
+
+        // Act
+        var newMemberBlocked = await service.JoinAsync(
+            new CallerContext(newUser.Id, null, null),
+            seeded.Retrospective.Id,
+            new JoinRetrospectiveRequest { DisplayName = "New Member", IsAnonymous = false });
+        var guestBlocked = await service.JoinByInvitationAsync(
+            new CallerContext(null, null, null),
+            invitation.Data!.Token,
+            new JoinRetrospectiveRequest { DisplayName = "Late Guest", IsAnonymous = true });
+        var existingAllowed = await service.JoinByInvitationAsync(
+            facilitator,
+            invitation.Data.Token,
+            new JoinRetrospectiveRequest { DisplayName = "Facilitator", IsAnonymous = false });
+
+        // Assert
+        Assert.That(newMemberBlocked.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(newMemberBlocked.Message, Does.Contain("8 participants"));
+        Assert.That(guestBlocked.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(existingAllowed.IsSuccess, Is.True);
+        Assert.That(await database.Context.Participants.CountAsync(p => p.RetrospectiveId == seeded.Retrospective.Id), Is.EqualTo(8));
+    }
+
+    [Test]
     public async Task SetReviewState_RequiresFacilitatorDiscussionAndValidParticipants()
     {
         // Arrange

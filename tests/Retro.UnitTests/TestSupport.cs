@@ -30,6 +30,7 @@ public sealed class TestDatabase : IDisposable
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
         Context = new RetroDbContext(options);
+        Context.Database.EnsureCreated();
     }
 
     public void Dispose() => Context.Dispose();

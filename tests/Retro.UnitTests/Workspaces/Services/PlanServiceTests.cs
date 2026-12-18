@@ -125,18 +125,65 @@ public class PlanServiceTests
     }
 
     [Test]
-    public void TemplatesAndExports_AreEnforcedByPlan()
+    public async Task FreeWorkspace_BlocksParticipantsAtEight()
     {
         // Arrange
-        var service = new PlanService(null!);
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        for (var i = 0; i < 7; i++)
+        {
+            await TestData.AddParticipantAsync(database, seeded, $"Guest {i}", isAnonymous: i % 2 == 0);
+        }
+
+        var service = new PlanService(database.Context);
 
         // Act
-        var freeClassic = service.EnsureTemplateAllowed(WorkspacePlan.Free, RetrospectiveTemplate.Classic);
-        var freeFourLs = service.EnsureTemplateAllowed(WorkspacePlan.Free, RetrospectiveTemplate.FourLs);
-        var proFourLs = service.EnsureTemplateAllowed(WorkspacePlan.Pro, RetrospectiveTemplate.FourLs);
-        var freeMarkdown = service.EnsureExportAllowed(WorkspacePlan.Free, ExportFormat.Markdown);
-        var freeCsv = service.EnsureExportAllowed(WorkspacePlan.Free, ExportFormat.Csv);
-        var proCsv = service.EnsureExportAllowed(WorkspacePlan.Pro, ExportFormat.Csv);
+        var blocked = await service.EnsureCanAddParticipantAsync(seeded.Workspace.Id, seeded.Retrospective.Id);
+        database.Context.Participants.Remove(database.Context.Participants.First(p => p.Id != seeded.FacilitatorParticipant.Id));
+        await database.Context.SaveChangesAsync();
+        var allowed = await service.EnsureCanAddParticipantAsync(seeded.Workspace.Id, seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(blocked.IsSuccess, Is.False);
+        Assert.That(blocked.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(blocked.Message, Does.Contain("8 participants"));
+        Assert.That(allowed.IsSuccess, Is.True);
+    }
+
+    [Test]
+    public async Task ProWorkspace_AllowsParticipantsBeyondEight()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting, plan: WorkspacePlan.Pro);
+        for (var i = 0; i < 10; i++)
+        {
+            await TestData.AddParticipantAsync(database, seeded, $"Guest {i}", isAnonymous: false);
+        }
+
+        var service = new PlanService(database.Context);
+
+        // Act
+        var result = await service.EnsureCanAddParticipantAsync(seeded.Workspace.Id, seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+    }
+
+    [Test]
+    public async Task TemplatesAndExports_AreEnforcedByPlan()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var service = new PlanService(database.Context);
+
+        // Act
+        var freeClassic = await service.EnsureTemplateAllowedAsync(WorkspacePlan.Free, RetrospectiveTemplate.Classic);
+        var freeFourLs = await service.EnsureTemplateAllowedAsync(WorkspacePlan.Free, RetrospectiveTemplate.FourLs);
+        var proFourLs = await service.EnsureTemplateAllowedAsync(WorkspacePlan.Pro, RetrospectiveTemplate.FourLs);
+        var freeMarkdown = await service.EnsureExportAllowedAsync(WorkspacePlan.Free, ExportFormat.Markdown);
+        var freeCsv = await service.EnsureExportAllowedAsync(WorkspacePlan.Free, ExportFormat.Csv);
+        var proCsv = await service.EnsureExportAllowedAsync(WorkspacePlan.Pro, ExportFormat.Csv);
 
         // Assert
         Assert.That(freeClassic.IsSuccess, Is.True);
@@ -148,14 +195,15 @@ public class PlanServiceTests
     }
 
     [Test]
-    public void CustomColumns_AreAllowedOnlyOnProPlan()
+    public async Task CustomColumns_AreAllowedOnlyOnProPlan()
     {
         // Arrange
-        var service = new PlanService(null!);
+        using var database = new TestDatabase();
+        var service = new PlanService(database.Context);
 
         // Act
-        var free = service.EnsureCustomColumnsAllowed(WorkspacePlan.Free);
-        var pro = service.EnsureCustomColumnsAllowed(WorkspacePlan.Pro);
+        var free = await service.EnsureCustomColumnsAllowedAsync(WorkspacePlan.Free);
+        var pro = await service.EnsureCustomColumnsAllowedAsync(WorkspacePlan.Pro);
 
         // Assert
         Assert.That(free.IsSuccess, Is.False);
@@ -165,14 +213,15 @@ public class PlanServiceTests
     }
 
     [Test]
-    public void HistoryCutoff_IsOnlyAppliedToFreePlan()
+    public async Task HistoryCutoff_IsOnlyAppliedToFreePlan()
     {
         // Arrange
-        var service = new PlanService(null!);
+        using var database = new TestDatabase();
+        var service = new PlanService(database.Context);
 
         // Act
-        var freeCutoff = service.GetHistoryCutoff(WorkspacePlan.Free);
-        var proCutoff = service.GetHistoryCutoff(WorkspacePlan.Pro);
+        var freeCutoff = await service.GetHistoryCutoffAsync(WorkspacePlan.Free);
+        var proCutoff = await service.GetHistoryCutoffAsync(WorkspacePlan.Pro);
 
         // Assert
         Assert.That(freeCutoff, Is.Not.Null);
