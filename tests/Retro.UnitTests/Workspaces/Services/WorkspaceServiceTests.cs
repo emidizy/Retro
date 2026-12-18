@@ -217,52 +217,6 @@ public class WorkspaceServiceTests
     }
 
     [Test]
-    public async Task AddMember_ValidatesAdminRoleOwnerRoleAndDuplicates()
-    {
-        // Arrange
-        using var database = new TestDatabase();
-        var seeded = await TestData.CreateRetroAsync(database, plan: WorkspacePlan.Pro);
-        var member = await TestData.AddUserAsync(database, "member@test.local", "Member");
-        await TestData.AddWorkspaceMemberAsync(database, seeded, member);
-        var target = await TestData.AddUserAsync(database, "target@test.local", "Target");
-        var service = CreateService(database);
-
-        // Act
-        var nonAdmin = await service.AddMemberAsync(
-            member.Id,
-            seeded.Workspace.Id,
-            new AddWorkspaceMemberRequest { Email = target.Email, Role = WorkspaceRole.Member });
-        var ownerAssignment = await service.AddMemberAsync(
-            seeded.Facilitator.Id,
-            seeded.Workspace.Id,
-            new AddWorkspaceMemberRequest { Email = target.Email, Role = WorkspaceRole.Owner });
-        var missingUser = await service.AddMemberAsync(
-            seeded.Facilitator.Id,
-            seeded.Workspace.Id,
-            new AddWorkspaceMemberRequest { Email = "missing@test.local", Role = WorkspaceRole.Member });
-        var duplicate = await service.AddMemberAsync(
-            seeded.Facilitator.Id,
-            seeded.Workspace.Id,
-            new AddWorkspaceMemberRequest { Email = seeded.Facilitator.Email, Role = WorkspaceRole.Member });
-        var success = await service.AddMemberAsync(
-            seeded.Facilitator.Id,
-            seeded.Workspace.Id,
-            new AddWorkspaceMemberRequest { Email = target.Email, Role = WorkspaceRole.Admin });
-
-        // Assert
-        Assert.That(nonAdmin.IsSuccess, Is.False);
-        Assert.That(nonAdmin.Error, Is.EqualTo(ResultError.Forbidden));
-        Assert.That(ownerAssignment.IsSuccess, Is.False);
-        Assert.That(missingUser.IsSuccess, Is.False);
-        Assert.That(missingUser.Error, Is.EqualTo(ResultError.Conflict));
-        Assert.That(duplicate.IsSuccess, Is.False);
-        Assert.That(duplicate.Error, Is.EqualTo(ResultError.Conflict));
-        Assert.That(missingUser.Message, Is.EqualTo(duplicate.Message));
-        Assert.That(success.IsSuccess, Is.True);
-        Assert.That(success.Data!.Role, Is.EqualTo(WorkspaceRole.Admin));
-    }
-
-    [Test]
     public async Task RemoveMember_RemovesMembersAndProtectsOwner()
     {
         // Arrange

@@ -18,7 +18,7 @@ import {
   removeWorkspaceMember,
   revokeWorkspaceInvitation,
 } from '../../services/workspaces';
-import { describeError, formatDate, initials } from '../../utils/format';
+import { describeError, formatDate, formatDateTime, initials } from '../../utils/format';
 import { memberAccessLabel } from '../../utils/members';
 
 @Component({
@@ -616,7 +616,9 @@ export class RetroMembers {
                   <div class="member-row__identity">
                     <strong>{member.displayName}</strong>
                     {member.email ? <span class="muted">{member.email}</span> : null}
-                    <span class="member-row__access">{memberAccessLabel(member, this.teams)}</span>
+                    <span class="member-row__access">
+                      {memberAccessLabel(member, this.teams)} · Joined {formatDateTime(member.joinedAt)}
+                    </span>
                   </div>
                   <span class="badge">{member.role}</span>
                   {this.canManage && member.role !== 'Owner' && !member.isCurrentUser ? (

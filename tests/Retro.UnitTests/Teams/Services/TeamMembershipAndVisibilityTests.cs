@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NUnit.Framework;
 using Retro.Application.Common;
+using Retro.Application.Notifications.Options;
+using Retro.Application.Outbox.Services;
 using Retro.Application.Teams.Services;
 using Retro.Application.Workspaces.Dtos;
 using Retro.Application.Workspaces.Services;
@@ -15,7 +18,7 @@ namespace Retro.UnitTests.Teams.Services;
 public sealed class TeamMembershipAndVisibilityTests
 {
     [Test]
-    public async Task AddMember_WithSelectedTeams_RequiresAndPersistsValidTeams()
+    public async Task Invitation_WithSelectedTeams_RequiresValidTeamsAndPersistsOnAccept()
     {
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, plan: WorkspacePlan.Pro);
@@ -25,12 +28,12 @@ public sealed class TeamMembershipAndVisibilityTests
         var target = await TestData.AddUserAsync(database, "selected@test.local", "Selected");
         var invalidTarget = await TestData.AddUserAsync(database, "invalid@test.local", "Invalid");
         var missingTarget = await TestData.AddUserAsync(database, "missing@test.local", "Missing");
-        var service = CreateWorkspaceService(database);
+        var service = CreateInvitationService(database);
 
-        var success = await service.AddMemberAsync(
+        var success = await service.CreateAsync(
             seeded.Facilitator.Id,
             seeded.Workspace.Id,
-            new AddWorkspaceMemberRequest
+            new CreateWorkspaceInvitationRequest
             {
                 Email = target.Email,
                 Role = WorkspaceRole.Member,
@@ -41,14 +44,38 @@ public sealed class TeamMembershipAndVisibilityTests
         Assert.That(success.IsSuccess, Is.True, success.Message);
         Assert.That(success.Data!.TeamAccessScope, Is.EqualTo(TeamAccessScope.SelectedTeams));
         Assert.That(success.Data!.TeamIds, Is.EqualTo(new[] { seeded.Team.Id }));
+        Assert.That(success.Data!.EmailSent, Is.True);
+        Assert.That(success.Data!.InviteLink, Does.Contain("/invite/"));
+        Assert.That(database.Context.OutboxMessages.Count(), Is.EqualTo(1));
+
+        var token = success.Data!.InviteLink!.Split("/invite/")[1];
+        var mismatchPreview = await service.GetPreviewAsync(invalidTarget.Id, token);
+        var matchedPreview = await service.GetPreviewAsync(target.Id, token);
+        Assert.That(mismatchPreview.IsSuccess, Is.True);
+        Assert.That(mismatchPreview.Data!.EmailMatches, Is.False);
+        Assert.That(mismatchPreview.Data!.Email, Is.Null);
+        Assert.That(matchedPreview.IsSuccess, Is.True);
+        Assert.That(matchedPreview.Data!.EmailMatches, Is.True);
+        Assert.That(matchedPreview.Data!.Email, Is.EqualTo(target.Email));
+
+        var wrongUser = await service.AcceptAsync(invalidTarget.Id, token);
+        Assert.That(wrongUser.IsSuccess, Is.False);
+        Assert.That(wrongUser.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(wrongUser.Message, Does.Not.Contain(target.Email));
+
+        var accepted = await service.AcceptAsync(target.Id, token);
+        Assert.That(accepted.IsSuccess, Is.True, accepted.Message);
+        var membership = await database.Context.WorkspaceMembers
+            .SingleAsync(m => m.WorkspaceId == seeded.Workspace.Id && m.UserId == target.Id);
+        Assert.That(membership.TeamAccessScope, Is.EqualTo(TeamAccessScope.SelectedTeams));
         var persisted = await database.Context.TeamMembers
             .SingleOrDefaultAsync(tm => tm.UserId == target.Id && tm.TeamId == seeded.Team.Id);
         Assert.That(persisted, Is.Not.Null);
 
-        var missingTeam = await service.AddMemberAsync(
+        var missingTeam = await service.CreateAsync(
             seeded.Facilitator.Id,
             seeded.Workspace.Id,
-            new AddWorkspaceMemberRequest
+            new CreateWorkspaceInvitationRequest
             {
                 Email = missingTarget.Email,
                 Role = WorkspaceRole.Member,
@@ -57,10 +84,10 @@ public sealed class TeamMembershipAndVisibilityTests
             });
         Assert.That(missingTeam.IsSuccess, Is.False);
 
-        var invalidTeam = await service.AddMemberAsync(
+        var invalidTeam = await service.CreateAsync(
             seeded.Facilitator.Id,
             seeded.Workspace.Id,
-            new AddWorkspaceMemberRequest
+            new CreateWorkspaceInvitationRequest
             {
                 Email = invalidTarget.Email,
                 Role = WorkspaceRole.Member,
@@ -69,6 +96,71 @@ public sealed class TeamMembershipAndVisibilityTests
             });
         Assert.That(invalidTeam.IsSuccess, Is.False);
         Assert.That(invalidTeam.Error, Is.EqualTo(ResultError.Invalid));
+
+        var duplicatePending = await service.CreateAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            new CreateWorkspaceInvitationRequest
+            {
+                Email = invalidTarget.Email,
+                Role = WorkspaceRole.Admin
+            });
+        Assert.That(duplicatePending.IsSuccess, Is.True);
+        var secondDuplicate = await service.CreateAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            new CreateWorkspaceInvitationRequest
+            {
+                Email = invalidTarget.Email,
+                Role = WorkspaceRole.Member
+            });
+        Assert.That(secondDuplicate.IsSuccess, Is.True);
+        var activeForEmail = await database.Context.WorkspaceInvitations
+            .Where(i => i.WorkspaceId == seeded.Workspace.Id && i.Email == invalidTarget.Email && i.RevokedAt == null && i.AcceptedAt == null)
+            .CountAsync();
+        Assert.That(activeForEmail, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task Invitation_ValidatesPermissionsRoleEmailAndExistingMember()
+    {
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, plan: WorkspacePlan.Free);
+        var member = await TestData.AddUserAsync(database, "member@test.local", "Member");
+        await TestData.AddWorkspaceMemberAsync(database, seeded, member);
+        var service = CreateInvitationService(database);
+
+        var nonAdmin = await service.CreateAsync(
+            member.Id,
+            seeded.Workspace.Id,
+            new CreateWorkspaceInvitationRequest { Email = "new@test.local" });
+        var ownerAssignment = await service.CreateAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            new CreateWorkspaceInvitationRequest { Email = "new@test.local", Role = WorkspaceRole.Owner });
+        var invalidEmail = await service.CreateAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            new CreateWorkspaceInvitationRequest { Email = "not-an-email" });
+        var existingMember = await service.CreateAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            new CreateWorkspaceInvitationRequest { Email = seeded.Facilitator.Email });
+        var freeInvite = await service.CreateAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            new CreateWorkspaceInvitationRequest { Email = "new@test.local" });
+
+        Assert.That(nonAdmin.IsSuccess, Is.False);
+        Assert.That(nonAdmin.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(ownerAssignment.IsSuccess, Is.False);
+        Assert.That(invalidEmail.IsSuccess, Is.False);
+        Assert.That(existingMember.IsSuccess, Is.False);
+        Assert.That(existingMember.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(freeInvite.IsSuccess, Is.True, freeInvite.Message);
+        Assert.That(freeInvite.Data!.EmailSent, Is.False);
+        Assert.That(freeInvite.Data!.InviteLink, Does.Contain("/invite/"));
+        Assert.That(database.Context.OutboxMessages.Any(), Is.False);
     }
 
     [Test]
@@ -141,12 +233,22 @@ public sealed class TeamMembershipAndVisibilityTests
         Assert.That(summaryAfterShare.IsSuccess, Is.True, summaryAfterShare.Message);
     }
 
-    private static WorkspaceService CreateWorkspaceService(TestDatabase database)
-        => new(
+    private static WorkspaceInvitationService CreateInvitationService(TestDatabase database)
+    {
+        var workspaceService = new WorkspaceService(
             database.Context,
             new PlanService(database.Context),
             NullLogger<WorkspaceService>.Instance,
             NoopRetroMetrics.Instance);
+        return new WorkspaceInvitationService(
+            database.Context,
+            workspaceService,
+            new PlanService(database.Context),
+            new Retro.Application.Outbox.Services.Outbox(database.Context),
+            Options.Create(new EmailOptions { PublicBaseUrl = "http://localhost:5152" }),
+            NoopRetroMetrics.Instance,
+            NullLogger<WorkspaceInvitationService>.Instance);
+    }
 
     private static TeamService CreateTeamService(TestDatabase database)
     {
