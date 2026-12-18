@@ -1257,14 +1257,11 @@ The first commercial validation objective should be to recruit 5–10 teams, obs
 - Closure state is stored on the user record as `ClosedAt`; authentication is rejected for closed accounts.
 - Unit and integration tests cover closure, blocked sign-in, invalidated tokens, and retention cleanup.
 
-# 20. Data Privacy Policy — Draft Task
+# 20. Data Privacy Policy
 
-- [ ] Draft a Data Privacy Policy covering EU, US, and all other continental regions.
-- Include GDPR requirements for EU users: lawful bases, data subject rights, export/portability, erasure, retention periods, controller/contact details, and international transfer safeguards.
-- Include US state privacy law coverage (CCPA/CPRA and applicable state laws): notice at collection, access/deletion/correction rights, opt-out rights, and non-discrimination.
-- Cover other regions and frameworks as applicable, including UK GDPR, Canada PIPEDA, Brazil LGPD, and Australia’s Privacy Act.
-- Document data categories: account/profile data, workspace/team data, retrospective content, participant/feedback data, authentication data, support emails, and technical logs.
-- Document retention and deletion: 90-day closed-account retention, automatic purge, immediate deletion contact process, and backup retention caveats.
-- Document third-party processors and subprocessors (Google OAuth, hosting/database providers, email/support tooling, logging/monitoring).
-- Add security measures, breach notification approach, children’s data position, cookies/analytics position, policy change notice, and privacy contact email.
-- Obtain legal review before publishing and link the policy from the sign-in and account pages.
+- [x] Draft an initial Data Privacy Policy at `docs/legal/privacy-policy-draft.md` covering EU, US, and all other continental regions.
+- Draft covers GDPR requirements for EU users, US state privacy laws (including CCPA/CPRA), UK GDPR, Canada PIPEDA, Brazil LGPD, Australia’s Privacy Act, and other regional frameworks.
+- Draft documents data categories, lawful bases, retention and deletion (including configurable closed-account retention and automatic purge), processors, international transfers, security, cookies, children’s privacy, and user rights.
+- [ ] Complete all bracketed legal/entity/subprocessor/address placeholders.
+- [ ] Obtain legal review for target launch markets.
+- [ ] Publish the policy at a stable URL and link it from the sign-in and account pages.
