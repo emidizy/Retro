@@ -21,6 +21,7 @@ export interface WorkspaceMember {
   role: WorkspaceRole;
   teamAccessScope: TeamAccessScope;
   teamIds: string[];
+  isCurrentUser: boolean;
   joinedAt: string;
 }
 

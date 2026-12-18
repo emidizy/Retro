@@ -447,7 +447,7 @@ export class RetroMembers {
                     <span class="member-row__access">{memberAccessLabel(member, this.teams)}</span>
                   </div>
                   <span class="badge">{member.role}</span>
-                  {this.canManage && member.role !== 'Owner' ? (
+                  {this.canManage && member.role !== 'Owner' && !member.isCurrentUser ? (
                     <button
                       class="btn btn--small btn--danger"
                       type="button"

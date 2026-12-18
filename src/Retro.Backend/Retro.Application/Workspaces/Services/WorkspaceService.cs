@@ -230,6 +230,7 @@ public sealed class WorkspaceService(
                 TeamIds = m.TeamAccessScope == TeamAccessScope.SelectedTeams
                     ? assignmentsByUser.GetValueOrDefault(m.UserId, [])
                     : [],
+                IsCurrentUser = m.UserId == userId,
                 JoinedAt = m.JoinedAt
             })
             .ToList();
@@ -329,6 +330,7 @@ public sealed class WorkspaceService(
             Role = member.Role,
             TeamAccessScope = member.TeamAccessScope,
             TeamIds = selectedTeamIds,
+            IsCurrentUser = targetUser.Id == userId,
             JoinedAt = member.JoinedAt
         });
     }
@@ -351,6 +353,11 @@ public sealed class WorkspaceService(
         if (member.Role == WorkspaceRole.Owner)
         {
             return Result<bool>.Failure("The workspace owner cannot be removed.");
+        }
+
+        if (member.UserId == userId)
+        {
+            return Result<bool>.Failure("You cannot remove yourself from the workspace.", ResultError.Forbidden);
         }
 
         var workspaceTeamIds = await db.Teams

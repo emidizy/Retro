@@ -297,6 +297,25 @@ public class WorkspaceServiceTests
     }
 
     [Test]
+    public async Task RemoveMember_AdminCannotRemoveSelf()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, plan: WorkspacePlan.Pro);
+        var admin = await TestData.AddUserAsync(database, "admin@test.local", "Admin");
+        var adminMembership = await TestData.AddWorkspaceMemberAsync(database, seeded, admin, WorkspaceRole.Admin);
+        var service = CreateService(database);
+
+        // Act
+        var removeSelf = await service.RemoveMemberAsync(admin.Id, seeded.Workspace.Id, adminMembership.Id);
+
+        // Assert
+        Assert.That(removeSelf.IsSuccess, Is.False);
+        Assert.That(removeSelf.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(await database.Context.WorkspaceMembers.AnyAsync(m => m.Id == adminMembership.Id), Is.True);
+    }
+
+    [Test]
     public async Task UpdatePlan_OnlyOwnerCanChangePlan()
     {
         // Arrange

@@ -16,5 +16,7 @@ public sealed class WorkspaceMemberDto
 
     public IReadOnlyList<Guid> TeamIds { get; init; } = [];
 
+    public bool IsCurrentUser { get; init; }
+
     public DateTime JoinedAt { get; init; }
 }
