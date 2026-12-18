@@ -150,6 +150,11 @@ export function renderReviewBar({
           </div>
 
           <div class="review-speaker">
+            {speakerCandidates.length > 0 ? (
+              <span class="muted review-bar__spoken">
+                {spokenCandidates}/{speakerCandidates.length} spoken
+              </span>
+            ) : null}
             <button
               class="btn btn--small"
               type="button"
@@ -166,11 +171,6 @@ export function renderReviewBar({
             <button class="btn btn--small btn--ghost" type="button" disabled={busy} onClick={onReset}>
               Reset
             </button>
-            {speakerCandidates.length > 0 ? (
-              <span class="muted review-bar__spoken">
-                {spokenCandidates}/{speakerCandidates.length} spoken
-              </span>
-            ) : null}
           </div>
         </div>
       ) : null}

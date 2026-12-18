@@ -676,6 +676,10 @@
   flex-wrap: wrap;
 }
 
+.review-speaker {
+  margin-left: auto;
+}
+
 .filter-chip {
   display: inline-flex;
   align-items: center;
