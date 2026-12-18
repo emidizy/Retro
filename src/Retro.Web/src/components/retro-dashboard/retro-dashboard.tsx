@@ -10,13 +10,11 @@ import {
   getWorkspaceMembers,
   listWorkspaces,
   removeWorkspaceMember,
-  updateWorkspacePlan,
 } from '../../services/workspaces';
 import { navigate } from '../../services/router';
 import { confirmAction } from '../../services/confirm';
 import { describeError } from '../../utils/format';
 import { renderMembersPanel } from './parts/members-panel';
-import { renderPlanPanel } from './parts/plan-panel';
 import { renderTeamsPanel } from './parts/teams-panel';
 import { renderWorkspaceSummary } from './parts/workspace-summary';
 import { renderWorkspacesPanel } from './parts/workspaces-panel';
@@ -177,19 +175,6 @@ export class RetroDashboard {
     }, 'Could not remove the member.');
   }
 
-  private async togglePlan(): Promise<void> {
-    const workspace = this.selectedWorkspace;
-    if (!workspace) {
-      return;
-    }
-
-    const nextPlan = workspace.plan === 'Free' ? 'Pro' : 'Free';
-    await this.run(async () => {
-      await updateWorkspacePlan(workspace.id, nextPlan);
-      this.workspaces = await listWorkspaces();
-    }, 'Could not change the plan.');
-  }
-
   render() {
     const selected = this.selectedWorkspace;
 
@@ -243,15 +228,9 @@ export class RetroDashboard {
                 <div class="empty-state">Create a workspace to get started.</div>
               ) : (
                 <Fragment>
-                  {renderWorkspaceSummary({ selected })}
-
-                  {renderPlanPanel({
+                  {renderWorkspaceSummary({
                     selected,
-                    plans: this.plans,
-                    busy: this.busy,
-                    onTogglePlan: () => {
-                      void this.togglePlan();
-                    },
+                    onManagePlan: () => navigate(`/plans/${selected.id}`),
                   })}
 
                   {renderTeamsPanel({

@@ -89,6 +89,11 @@ export class RetroApp {
       return <retro-team teamId={teamMatch[1]}></retro-team>;
     }
 
+    const plansMatch = /^\/plans\/([0-9a-fA-F-]{36})$/.exec(this.path);
+    if (plansMatch) {
+      return <retro-plans workspaceId={plansMatch[1]}></retro-plans>;
+    }
+
     if (this.path === HomePath) {
       return <retro-dashboard></retro-dashboard>;
     }

@@ -16,6 +16,9 @@ export namespace Components {
     interface RetroJoin {
         "token": string;
     }
+    interface RetroPlans {
+        "workspaceId": string;
+    }
     interface RetroSignIn {
     }
     interface RetroSummary {
@@ -50,6 +53,12 @@ declare global {
         prototype: HTMLRetroJoinElement;
         new (): HTMLRetroJoinElement;
     };
+    interface HTMLRetroPlansElement extends Components.RetroPlans, HTMLStencilElement {
+    }
+    var HTMLRetroPlansElement: {
+        prototype: HTMLRetroPlansElement;
+        new (): HTMLRetroPlansElement;
+    };
     interface HTMLRetroSignInElement extends Components.RetroSignIn, HTMLStencilElement {
     }
     var HTMLRetroSignInElement: {
@@ -73,6 +82,7 @@ declare global {
         "retro-board": HTMLRetroBoardElement;
         "retro-dashboard": HTMLRetroDashboardElement;
         "retro-join": HTMLRetroJoinElement;
+        "retro-plans": HTMLRetroPlansElement;
         "retro-sign-in": HTMLRetroSignInElement;
         "retro-summary": HTMLRetroSummaryElement;
         "retro-team": HTMLRetroTeamElement;
@@ -91,6 +101,9 @@ declare namespace LocalJSX {
     interface RetroJoin {
         "token": string;
     }
+    interface RetroPlans {
+        "workspaceId": string;
+    }
     interface RetroSignIn {
     }
     interface RetroSummary {
@@ -106,6 +119,9 @@ declare namespace LocalJSX {
     interface RetroJoinAttributes {
         "token": string;
     }
+    interface RetroPlansAttributes {
+        "workspaceId": string;
+    }
     interface RetroSummaryAttributes {
         "retrospectiveId": string;
     }
@@ -118,6 +134,7 @@ declare namespace LocalJSX {
         "retro-board": Omit<RetroBoard, keyof RetroBoardAttributes> & { [K in keyof RetroBoard & keyof RetroBoardAttributes]?: RetroBoard[K] } & { [K in keyof RetroBoard & keyof RetroBoardAttributes as `attr:${K}`]?: RetroBoardAttributes[K] } & { [K in keyof RetroBoard & keyof RetroBoardAttributes as `prop:${K}`]?: RetroBoard[K] } & OneOf<"retrospectiveId", RetroBoard["retrospectiveId"], RetroBoardAttributes["retrospectiveId"]>;
         "retro-dashboard": RetroDashboard;
         "retro-join": Omit<RetroJoin, keyof RetroJoinAttributes> & { [K in keyof RetroJoin & keyof RetroJoinAttributes]?: RetroJoin[K] } & { [K in keyof RetroJoin & keyof RetroJoinAttributes as `attr:${K}`]?: RetroJoinAttributes[K] } & { [K in keyof RetroJoin & keyof RetroJoinAttributes as `prop:${K}`]?: RetroJoin[K] } & OneOf<"token", RetroJoin["token"], RetroJoinAttributes["token"]>;
+        "retro-plans": Omit<RetroPlans, keyof RetroPlansAttributes> & { [K in keyof RetroPlans & keyof RetroPlansAttributes]?: RetroPlans[K] } & { [K in keyof RetroPlans & keyof RetroPlansAttributes as `attr:${K}`]?: RetroPlansAttributes[K] } & { [K in keyof RetroPlans & keyof RetroPlansAttributes as `prop:${K}`]?: RetroPlans[K] } & OneOf<"workspaceId", RetroPlans["workspaceId"], RetroPlansAttributes["workspaceId"]>;
         "retro-sign-in": RetroSignIn;
         "retro-summary": Omit<RetroSummary, keyof RetroSummaryAttributes> & { [K in keyof RetroSummary & keyof RetroSummaryAttributes]?: RetroSummary[K] } & { [K in keyof RetroSummary & keyof RetroSummaryAttributes as `attr:${K}`]?: RetroSummaryAttributes[K] } & { [K in keyof RetroSummary & keyof RetroSummaryAttributes as `prop:${K}`]?: RetroSummary[K] } & OneOf<"retrospectiveId", RetroSummary["retrospectiveId"], RetroSummaryAttributes["retrospectiveId"]>;
         "retro-team": Omit<RetroTeam, keyof RetroTeamAttributes> & { [K in keyof RetroTeam & keyof RetroTeamAttributes]?: RetroTeam[K] } & { [K in keyof RetroTeam & keyof RetroTeamAttributes as `attr:${K}`]?: RetroTeamAttributes[K] } & { [K in keyof RetroTeam & keyof RetroTeamAttributes as `prop:${K}`]?: RetroTeam[K] } & OneOf<"teamId", RetroTeam["teamId"], RetroTeamAttributes["teamId"]>;
@@ -131,6 +148,7 @@ declare module "@stencil/core" {
             "retro-board": LocalJSX.IntrinsicElements["retro-board"] & JSXBase.HTMLAttributes<HTMLRetroBoardElement>;
             "retro-dashboard": LocalJSX.IntrinsicElements["retro-dashboard"] & JSXBase.HTMLAttributes<HTMLRetroDashboardElement>;
             "retro-join": LocalJSX.IntrinsicElements["retro-join"] & JSXBase.HTMLAttributes<HTMLRetroJoinElement>;
+            "retro-plans": LocalJSX.IntrinsicElements["retro-plans"] & JSXBase.HTMLAttributes<HTMLRetroPlansElement>;
             "retro-sign-in": LocalJSX.IntrinsicElements["retro-sign-in"] & JSXBase.HTMLAttributes<HTMLRetroSignInElement>;
             "retro-summary": LocalJSX.IntrinsicElements["retro-summary"] & JSXBase.HTMLAttributes<HTMLRetroSummaryElement>;
             "retro-team": LocalJSX.IntrinsicElements["retro-team"] & JSXBase.HTMLAttributes<HTMLRetroTeamElement>;
