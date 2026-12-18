@@ -67,6 +67,7 @@ public class AuthServiceTests
         Assert.That(result.IsSuccess, Is.True);
         var user = await database.Context.Users.SingleAsync();
         Assert.That(result.Data!.Token, Is.EqualTo($"user-token:{user.Id}"));
+        Assert.That(result.Data.ExpiresAt, Is.GreaterThan(DateTimeOffset.UtcNow));
         Assert.That(result.Data.User.Email, Is.EqualTo("alice@test.local"));
         Assert.That(user.ExternalProvider, Is.EqualTo("Google"));
         Assert.That(user.ExternalProviderId, Is.EqualTo("google-sub"));

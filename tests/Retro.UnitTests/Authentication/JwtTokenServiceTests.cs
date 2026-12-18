@@ -22,12 +22,14 @@ public class JwtTokenServiceTests
         var userId = Guid.NewGuid();
 
         // Act
-        var token = service.CreateUserToken(userId);
+        var issued = service.CreateUserToken(userId);
+        var token = issued.Token;
         var result = await new JsonWebTokenHandler().ValidateTokenAsync(token, CreateValidationParameters());
 
         // Assert
         Assert.That(token.Split('.').Length, Is.EqualTo(5));
         Assert.That(token, Does.Not.Contain(userId.ToString()));
+        Assert.That(issued.ExpiresAt, Is.GreaterThan(DateTimeOffset.UtcNow).And.LessThan(DateTimeOffset.UtcNow.AddHours(2)));
         Assert.That(result.IsValid, Is.True);
         Assert.That(result.ClaimsIdentity.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, Is.EqualTo(userId.ToString()));
         Assert.That(result.ClaimsIdentity.FindFirst("nameid"), Is.Null);

@@ -189,7 +189,7 @@ public sealed class NoopRetroMetrics : IRetroMetrics
 
 public sealed class StubJwtTokenService : IJwtTokenService
 {
-    public string CreateUserToken(Guid userId) => $"user-token:{userId}";
+    public IssuedToken CreateUserToken(Guid userId) => new($"user-token:{userId}", DateTimeOffset.UtcNow.AddHours(24));
 
     public string CreateParticipantToken(Guid participantId, Guid retrospectiveId, Guid? userId) => $"participant-token:{participantId}";
 }
