@@ -5,14 +5,44 @@ import type {
   JoinRetrospectiveResponse,
   Retrospective,
   RetrospectiveDetail,
+  RetrospectivePage,
+  RetrospectiveStatus,
   RetrospectiveTemplate,
   ReviewFilterType,
   ReviewState,
 } from '../models/retrospectives';
 import { api } from './api';
 
-export const listRetrospectives = (teamId: string) =>
-  api<Retrospective[]>(`/teams/${teamId}/retrospectives`);
+export interface ListRetrospectivesParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: RetrospectiveStatus | '';
+  from?: string;
+  to?: string;
+}
+
+export const listRetrospectives = (teamId: string, params: ListRetrospectivesParams = {}) => {
+  const query = new URLSearchParams({
+    page: String(params.page ?? 1),
+    pageSize: String(params.pageSize ?? 10),
+  });
+  const search = params.search?.trim();
+  if (search) {
+    query.set('search', search);
+  }
+  if (params.status) {
+    query.set('status', params.status);
+  }
+  if (params.from) {
+    query.set('from', params.from);
+  }
+  if (params.to) {
+    query.set('to', params.to);
+  }
+
+  return api<RetrospectivePage>(`/teams/${teamId}/retrospectives?${query.toString()}`);
+};
 
 export const createRetrospective = (teamId: string, title: string, templateType: RetrospectiveTemplate) =>
   api<Retrospective>(`/teams/${teamId}/retrospectives`, {

@@ -1,11 +1,21 @@
 using Retro.Application.Common;
 using Retro.Application.Retrospectives.Dtos;
+using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.Application.Retrospectives.Interfaces;
 
 public interface IRetrospectiveService
 {
-    Task<Result<List<RetrospectiveDto>>> ListByTeamAsync(Guid userId, Guid teamId, CancellationToken cancellationToken = default);
+    Task<Result<RetrospectivePageDto>> ListByTeamAsync(
+        Guid userId,
+        Guid teamId,
+        int page = 1,
+        int pageSize = 10,
+        string? search = null,
+        RetrospectiveStatus? status = null,
+        DateOnly? from = null,
+        DateOnly? to = null,
+        CancellationToken cancellationToken = default);
 
     Task<Result<RetrospectiveDto>> CreateAsync(Guid userId, Guid teamId, CreateRetrospectiveRequest request, CancellationToken cancellationToken = default);
 

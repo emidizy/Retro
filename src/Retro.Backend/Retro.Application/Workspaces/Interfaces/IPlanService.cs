@@ -1,5 +1,6 @@
 using Retro.Application.Common;
 using Retro.Application.Summaries.Dtos;
+using Retro.Application.Workspaces.Dtos;
 using Retro.Domain.Retrospectives.Enums;
 using Retro.Domain.Workspaces.Enums;
 
@@ -7,6 +8,8 @@ namespace Retro.Application.Workspaces.Interfaces;
 
 public interface IPlanService
 {
+    Task<Result<List<PlanLimitDto>>> GetPlanLimitsAsync(CancellationToken cancellationToken = default);
+
     Task<Result<bool>> EnsureCanCreateWorkspaceAsync(Guid userId, CancellationToken cancellationToken = default);
 
     Task<Result<bool>> EnsureCanCreateTeamAsync(Guid workspaceId, CancellationToken cancellationToken = default);

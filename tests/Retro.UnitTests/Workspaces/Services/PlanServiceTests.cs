@@ -12,6 +12,41 @@ namespace Retro.UnitTests.Workspaces.Services;
 public class PlanServiceTests
 {
     [Test]
+    public async Task GetPlanLimits_ReturnsConfiguredFreeAndProLimits()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var service = new PlanService(database.Context);
+
+        // Act
+        var result = await service.GetPlanLimitsAsync();
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data, Has.Count.EqualTo(2));
+
+        var free = result.Data!.Single(plan => plan.Plan == WorkspacePlan.Free);
+        Assert.That(free.MaxWorkspaces, Is.EqualTo(1));
+        Assert.That(free.MaxTeamsPerWorkspace, Is.EqualTo(1));
+        Assert.That(free.MaxMembersPerWorkspace, Is.EqualTo(8));
+        Assert.That(free.MaxParticipantsPerRetrospective, Is.EqualTo(8));
+        Assert.That(free.HistoryDays, Is.EqualTo(30));
+        Assert.That(free.AllowsNonClassicTemplates, Is.False);
+        Assert.That(free.AllowsCustomColumns, Is.False);
+        Assert.That(free.AllowsCsvExport, Is.False);
+
+        var pro = result.Data!.Single(plan => plan.Plan == WorkspacePlan.Pro);
+        Assert.That(pro.MaxWorkspaces, Is.Null);
+        Assert.That(pro.MaxTeamsPerWorkspace, Is.Null);
+        Assert.That(pro.MaxMembersPerWorkspace, Is.Null);
+        Assert.That(pro.MaxParticipantsPerRetrospective, Is.Null);
+        Assert.That(pro.HistoryDays, Is.Null);
+        Assert.That(pro.AllowsNonClassicTemplates, Is.True);
+        Assert.That(pro.AllowsCustomColumns, Is.True);
+        Assert.That(pro.AllowsCsvExport, Is.True);
+    }
+
+    [Test]
     public async Task FreeWorkspace_CannotCreateSecondWorkspace()
     {
         // Arrange

@@ -6,6 +6,7 @@ using Retro.Application.Realtime.Dtos;
 using Retro.Application.Retrospectives.Dtos;
 using Retro.Application.Retrospectives.Services;
 using Retro.Application.Workspaces.Services;
+using Retro.Domain.Retrospectives.Entities;
 using Retro.Domain.Retrospectives.Enums;
 using Retro.Domain.Workspaces.Enums;
 
@@ -29,10 +30,162 @@ public class RetrospectiveServiceTests
 
         // Assert
         Assert.That(success.IsSuccess, Is.True);
-        Assert.That(success.Data, Has.Count.EqualTo(1));
-        Assert.That(success.Data![0].Title, Is.EqualTo("Sprint Test"));
+        Assert.That(success.Data!.Items, Has.Count.EqualTo(1));
+        Assert.That(success.Data.Items[0].Title, Is.EqualTo("Sprint Test"));
+        Assert.That(success.Data.Page, Is.EqualTo(1));
+        Assert.That(success.Data.TotalCount, Is.EqualTo(1));
         Assert.That(missingTeam.Error, Is.EqualTo(ResultError.NotFound));
         Assert.That(nonMember.Error, Is.EqualTo(ResultError.NotFound));
+    }
+
+    [Test]
+    public async Task ListByTeam_PaginatesNewestFirstWithCountsAndValidation()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var db = database.Context;
+        var now = DateTime.UtcNow;
+        await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Note", seeded.Columns[0].Id);
+
+        var seededEntry = await db.Retrospectives.FindAsync(seeded.Retrospective.Id);
+        db.Entry(seededEntry!).Property(r => r.CreatedAt).CurrentValue = now.AddMinutes(-30);
+
+        var titles = new[] { "Newest", "Second", "Third", "Oldest" };
+        for (var i = 0; i < titles.Length; i++)
+        {
+            var retro = new Retrospective(seeded.Team.Id, titles[i], RetrospectiveTemplate.Classic, seeded.Facilitator.Id);
+            await db.Retrospectives.AddAsync(retro);
+            db.Entry(retro).Property(r => r.CreatedAt).CurrentValue = now.AddMinutes(-(i + 1));
+        }
+
+        await db.SaveChangesAsync();
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var firstPage = await service.ListByTeamAsync(seeded.Facilitator.Id, seeded.Team.Id, page: 1, pageSize: 2);
+        var lastPage = await service.ListByTeamAsync(seeded.Facilitator.Id, seeded.Team.Id, page: 3, pageSize: 2);
+        var invalidPage = await service.ListByTeamAsync(seeded.Facilitator.Id, seeded.Team.Id, page: 0, pageSize: 10);
+        var invalidSize = await service.ListByTeamAsync(seeded.Facilitator.Id, seeded.Team.Id, page: 1, pageSize: 51);
+
+        // Assert
+        Assert.That(firstPage.IsSuccess, Is.True);
+        Assert.That(firstPage.Data!.Items.Select(r => r.Title), Is.EqualTo(new[] { "Newest", "Second" }));
+        Assert.That(firstPage.Data.Page, Is.EqualTo(1));
+        Assert.That(firstPage.Data.PageSize, Is.EqualTo(2));
+        Assert.That(firstPage.Data.TotalCount, Is.EqualTo(5));
+        Assert.That(firstPage.Data.TotalPages, Is.EqualTo(3));
+        Assert.That(firstPage.Data.HasPreviousPage, Is.False);
+        Assert.That(firstPage.Data.HasNextPage, Is.True);
+        Assert.That(lastPage.Data!.Items.Select(r => r.Title), Is.EqualTo(new[] { "Sprint Test" }));
+        Assert.That(lastPage.Data.HasPreviousPage, Is.True);
+        Assert.That(lastPage.Data.HasNextPage, Is.False);
+        Assert.That(lastPage.Data.Items[0].FeedbackCount, Is.EqualTo(1));
+        Assert.That(lastPage.Data.Items[0].ParticipantCount, Is.EqualTo(1));
+        Assert.That(invalidPage.IsSuccess, Is.False);
+        Assert.That(invalidSize.IsSuccess, Is.False);
+    }
+
+    [Test]
+    public async Task ListByTeam_AppliesFreeHistoryCutoffBeforePaging()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var db = database.Context;
+        var seededEntry = await db.Retrospectives.FindAsync(seeded.Retrospective.Id);
+        db.Entry(seededEntry!).Property(r => r.CreatedAt).CurrentValue = DateTime.UtcNow.AddDays(-45);
+        var recent = new Retrospective(seeded.Team.Id, "Recent", RetrospectiveTemplate.Classic, seeded.Facilitator.Id);
+        await db.Retrospectives.AddAsync(recent);
+        await db.SaveChangesAsync();
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var free = await service.ListByTeamAsync(seeded.Facilitator.Id, seeded.Team.Id, page: 1, pageSize: 10);
+        var workspace = await db.Workspaces.FindAsync(seeded.Workspace.Id);
+        workspace!.ChangePlan(WorkspacePlan.Pro);
+        await db.SaveChangesAsync();
+        var pro = await service.ListByTeamAsync(seeded.Facilitator.Id, seeded.Team.Id, page: 1, pageSize: 10);
+
+        // Assert
+        Assert.That(free.Data!.Items.Select(r => r.Title), Is.EqualTo(new[] { "Recent" }));
+        Assert.That(free.Data.TotalCount, Is.EqualTo(1));
+        Assert.That(pro.Data!.Items.Select(r => r.Title), Is.EqualTo(new[] { "Recent", "Sprint Test" }));
+        Assert.That(pro.Data.TotalCount, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task ListByTeam_FiltersBySearchStatusAndDateRangeBeforePaging()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var db = database.Context;
+        var now = DateTime.UtcNow;
+        var seededEntry = await db.Retrospectives.FindAsync(seeded.Retrospective.Id);
+        db.Entry(seededEntry!).Property(r => r.CreatedAt).CurrentValue = now.AddDays(-20);
+
+        var draft = new Retrospective(seeded.Team.Id, "Sprint Planning", RetrospectiveTemplate.Classic, seeded.Facilitator.Id);
+        await db.Retrospectives.AddAsync(draft);
+        db.Entry(draft).Property(r => r.CreatedAt).CurrentValue = now.AddDays(-10);
+
+        var release = new Retrospective(seeded.Team.Id, "Release Review", RetrospectiveTemplate.FourLs, seeded.Facilitator.Id);
+        release.Start();
+        release.MoveToDiscussion();
+        release.Complete();
+        await db.Retrospectives.AddAsync(release);
+        db.Entry(release).Property(r => r.CreatedAt).CurrentValue = now.AddDays(-2);
+        await db.SaveChangesAsync();
+        var service = CreateService(database, new RecordingNotifier());
+
+        // Act
+        var search = await service.ListByTeamAsync(seeded.Facilitator.Id, seeded.Team.Id, search: "SPRINT");
+        var status = await service.ListByTeamAsync(seeded.Facilitator.Id, seeded.Team.Id, status: RetrospectiveStatus.Draft);
+        var fromRecent = await service.ListByTeamAsync(
+            seeded.Facilitator.Id,
+            seeded.Team.Id,
+            from: DateOnly.FromDateTime(now.AddDays(-5)));
+        var toOlder = await service.ListByTeamAsync(
+            seeded.Facilitator.Id,
+            seeded.Team.Id,
+            to: DateOnly.FromDateTime(now.AddDays(-15)));
+        var window = await service.ListByTeamAsync(
+            seeded.Facilitator.Id,
+            seeded.Team.Id,
+            from: DateOnly.FromDateTime(now.AddDays(-11)),
+            to: DateOnly.FromDateTime(now.AddDays(-5)));
+        var combined = await service.ListByTeamAsync(
+            seeded.Facilitator.Id,
+            seeded.Team.Id,
+            search: "review",
+            status: RetrospectiveStatus.Completed,
+            from: DateOnly.FromDateTime(now.AddDays(-5)));
+        var noMatches = await service.ListByTeamAsync(
+            seeded.Facilitator.Id,
+            seeded.Team.Id,
+            search: "sprint",
+            status: RetrospectiveStatus.Completed);
+        var invalidRange = await service.ListByTeamAsync(
+            seeded.Facilitator.Id,
+            seeded.Team.Id,
+            from: DateOnly.FromDateTime(now),
+            to: DateOnly.FromDateTime(now.AddDays(-1)));
+
+        // Assert
+        Assert.That(search.Data!.Items.Select(r => r.Title), Is.EquivalentTo(new[] { "Sprint Test", "Sprint Planning" }));
+        Assert.That(search.Data.TotalCount, Is.EqualTo(2));
+        Assert.That(status.Data!.Items.Select(r => r.Title), Is.EqualTo(new[] { "Sprint Planning" }));
+        Assert.That(status.Data.TotalCount, Is.EqualTo(1));
+        Assert.That(fromRecent.Data!.Items.Select(r => r.Title), Is.EqualTo(new[] { "Release Review" }));
+        Assert.That(toOlder.Data!.Items.Select(r => r.Title), Is.EqualTo(new[] { "Sprint Test" }));
+        Assert.That(window.Data!.Items.Select(r => r.Title), Is.EqualTo(new[] { "Sprint Planning" }));
+        Assert.That(combined.Data!.Items.Select(r => r.Title), Is.EqualTo(new[] { "Release Review" }));
+        Assert.That(combined.Data.TotalCount, Is.EqualTo(1));
+        Assert.That(noMatches.Data!.Items, Is.Empty);
+        Assert.That(noMatches.Data.TotalCount, Is.EqualTo(0));
+        Assert.That(noMatches.Data.TotalPages, Is.EqualTo(0));
+        Assert.That(invalidRange.IsSuccess, Is.False);
+        Assert.That(invalidRange.Message, Does.Contain("start date"));
     }
 
     [Test]

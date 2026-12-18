@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Retro.Application.Common;
 using Retro.Application.Summaries.Dtos;
+using Retro.Application.Workspaces.Dtos;
 using Retro.Application.Workspaces.Interfaces;
 using Retro.Domain.Retrospectives.Enums;
 using Retro.Domain.Workspaces.Entities;
@@ -10,6 +11,30 @@ namespace Retro.Application.Workspaces.Services;
 
 public sealed class PlanService(IRetroDbContext db) : IPlanService
 {
+    public async Task<Result<List<PlanLimitDto>>> GetPlanLimitsAsync(CancellationToken cancellationToken = default)
+    {
+        var limits = await db.PlanLimits
+            .AsNoTracking()
+            .ToListAsync(cancellationToken);
+
+        return Result<List<PlanLimitDto>>.Success(
+            limits
+                .OrderBy(limit => limit.Plan)
+                .Select(limit => new PlanLimitDto
+                {
+                    Plan = limit.Plan,
+                    MaxWorkspaces = limit.MaxWorkspaces,
+                    MaxTeamsPerWorkspace = limit.MaxTeamsPerWorkspace,
+                    MaxMembersPerWorkspace = limit.MaxMembersPerWorkspace,
+                    MaxParticipantsPerRetrospective = limit.MaxParticipantsPerRetrospective,
+                    HistoryDays = limit.HistoryDays,
+                    AllowsNonClassicTemplates = limit.AllowsNonClassicTemplates,
+                    AllowsCustomColumns = limit.AllowsCustomColumns,
+                    AllowsCsvExport = limit.AllowsCsvExport
+                })
+                .ToList());
+    }
+
     public async Task<Result<bool>> EnsureCanCreateWorkspaceAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         var freeLimit = await FindPlanLimitAsync(WorkspacePlan.Free, cancellationToken);

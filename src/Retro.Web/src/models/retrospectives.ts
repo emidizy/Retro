@@ -53,6 +53,16 @@ export interface Retrospective {
   invitationIsActive: boolean;
 }
 
+export interface RetrospectivePage {
+  items: Retrospective[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+}
+
 export interface Participant {
   id: string;
   displayName: string;

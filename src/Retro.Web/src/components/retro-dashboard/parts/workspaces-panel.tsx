@@ -1,9 +1,12 @@
 import { h } from '@stencil/core';
+import type { PlanLimit } from '../../../models/plans';
 import type { Workspace } from '../../../models/workspaces';
+import { describeFreePlan } from '../../../utils/plans';
 
 export interface WorkspacesPanelProps {
   workspaces: Workspace[];
   selectedWorkspaceId: string | null;
+  freePlan: PlanLimit | null;
   busy: boolean;
   newWorkspaceName: string;
   onSelectWorkspace: (workspaceId: string) => void;
@@ -14,6 +17,7 @@ export interface WorkspacesPanelProps {
 export function renderWorkspacesPanel({
   workspaces,
   selectedWorkspaceId,
+  freePlan,
   busy,
   newWorkspaceName,
   onSelectWorkspace,
@@ -76,7 +80,7 @@ export function renderWorkspacesPanel({
               Add
             </button>
           </div>
-          <p class="muted dashboard__hint">Free includes one workspace, one team and up to 8 members.</p>
+          {freePlan ? <p class="muted dashboard__hint">{describeFreePlan(freePlan)}</p> : null}
         </form>
       </div>
     </aside>

@@ -35,29 +35,51 @@ public sealed class RetrospectiveService(
 {
     private const int InvitationLifetimeDays = 7;
     private const int MaxTitleLength = 300;
+    private const int MaxHistoryPageSize = 50;
 
-    public async Task<Result<List<RetrospectiveDto>>> ListByTeamAsync(Guid userId, Guid teamId, CancellationToken cancellationToken = default)
+    public async Task<Result<RetrospectivePageDto>> ListByTeamAsync(
+        Guid userId,
+        Guid teamId,
+        int page = 1,
+        int pageSize = 10,
+        string? search = null,
+        RetrospectiveStatus? status = null,
+        DateOnly? from = null,
+        DateOnly? to = null,
+        CancellationToken cancellationToken = default)
     {
+        if (page < 1)
+        {
+            return Result<RetrospectivePageDto>.Failure("Page must be at least 1.");
+        }
+
+        if (pageSize is < 1 or > MaxHistoryPageSize)
+        {
+            return Result<RetrospectivePageDto>.Failure($"Page size must be between 1 and {MaxHistoryPageSize}.");
+        }
+
+        if (from.HasValue && to.HasValue && from.Value > to.Value)
+        {
+            return Result<RetrospectivePageDto>.Failure("The start date cannot be after the end date.");
+        }
+
         var team = await db.Teams
             .AsNoTracking()
             .Include(t => t.Workspace)
             .SingleOrDefaultAsync(t => t.Id == teamId, cancellationToken);
         if (team is null)
         {
-            return Result<List<RetrospectiveDto>>.Failure("Team not found.", ResultError.NotFound);
+            return Result<RetrospectivePageDto>.Failure("Team not found.", ResultError.NotFound);
         }
 
         if (!await workspaceService.IsMemberAsync(userId, team.WorkspaceId, cancellationToken))
         {
-            return Result<List<RetrospectiveDto>>.Failure("Team not found.", ResultError.NotFound);
+            return Result<RetrospectivePageDto>.Failure("Team not found.", ResultError.NotFound);
         }
 
         var cutoff = await planService.GetHistoryCutoffAsync(team.Workspace.Plan, cancellationToken);
         var query = db.Retrospectives
             .AsNoTracking()
-            .Include(r => r.Team)
-            .ThenInclude(t => t.Workspace)
-            .Include(r => r.CreatedBy)
             .Where(r => r.TeamId == teamId);
 
         if (cutoff.HasValue)
@@ -65,28 +87,81 @@ public sealed class RetrospectiveService(
             query = query.Where(r => r.CreatedAt >= cutoff.Value);
         }
 
-        var retrospectives = await query.OrderByDescending(r => r.CreatedAt).ToListAsync(cancellationToken);
-        var ids = retrospectives.Select(r => r.Id).ToList();
-        var participantCounts = await db.Participants
-            .AsNoTracking()
-            .Where(p => ids.Contains(p.RetrospectiveId))
-            .GroupBy(p => p.RetrospectiveId)
-            .Select(g => new { RetrospectiveId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.RetrospectiveId, x => x.Count, cancellationToken);
-        var feedbackCounts = await db.FeedbackItems
-            .AsNoTracking()
-            .Where(f => ids.Contains(f.RetrospectiveId))
-            .GroupBy(f => f.RetrospectiveId)
-            .Select(g => new { RetrospectiveId = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(x => x.RetrospectiveId, x => x.Count, cancellationToken);
+        var searchTerm = search?.Trim();
+        if (!string.IsNullOrEmpty(searchTerm))
+        {
+            var lowered = searchTerm.ToLowerInvariant();
+            query = query.Where(r => r.Title.ToLower().Contains(lowered));
+        }
 
-        return Result<List<RetrospectiveDto>>.Success(
-            retrospectives
+        if (status.HasValue)
+        {
+            query = query.Where(r => r.Status == status.Value);
+        }
+
+        if (from.HasValue)
+        {
+            var fromUtc = from.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            query = query.Where(r => r.CreatedAt >= fromUtc);
+        }
+
+        if (to.HasValue)
+        {
+            var toExclusive = to.Value == DateOnly.MaxValue
+                ? DateTime.MaxValue
+                : to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
+            query = query.Where(r => r.CreatedAt < toExclusive);
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var totalPages = totalCount == 0
+            ? 0
+            : (int)Math.Ceiling(totalCount / (double)pageSize);
+
+        var skip = (long)(page - 1) * pageSize;
+        var retrospectives = skip >= int.MaxValue
+            ? []
+            : await query
+                .Include(r => r.Team)
+                .ThenInclude(t => t.Workspace)
+                .Include(r => r.CreatedBy)
+                .OrderByDescending(r => r.CreatedAt)
+                .ThenByDescending(r => r.Id)
+                .Skip((int)skip)
+                .Take(pageSize)
+                .ToListAsync(cancellationToken);
+
+        var ids = retrospectives.Select(r => r.Id).ToList();
+        var participantCounts = ids.Count == 0
+            ? new Dictionary<Guid, int>()
+            : await db.Participants
+                .AsNoTracking()
+                .Where(p => ids.Contains(p.RetrospectiveId))
+                .GroupBy(p => p.RetrospectiveId)
+                .Select(g => new { RetrospectiveId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.RetrospectiveId, x => x.Count, cancellationToken);
+        var feedbackCounts = ids.Count == 0
+            ? new Dictionary<Guid, int>()
+            : await db.FeedbackItems
+                .AsNoTracking()
+                .Where(f => ids.Contains(f.RetrospectiveId))
+                .GroupBy(f => f.RetrospectiveId)
+                .Select(g => new { RetrospectiveId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.RetrospectiveId, x => x.Count, cancellationToken);
+
+        return Result<RetrospectivePageDto>.Success(new RetrospectivePageDto
+        {
+            Items = retrospectives
                 .Select(r => Map(
                     r,
                     participantCounts.GetValueOrDefault(r.Id),
                     feedbackCounts.GetValueOrDefault(r.Id)))
-                .ToList());
+                .ToList(),
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount,
+            TotalPages = totalPages
+        });
     }
 
     public async Task<Result<RetrospectiveDto>> CreateAsync(

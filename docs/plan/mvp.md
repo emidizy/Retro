@@ -1244,3 +1244,19 @@ Potential additions:
 The first commercial validation objective should be to recruit 5–10 teams, observe repeat usage and establish whether teams are willing to pay for the product.
 
 **MVP success is not measured by feature count. It is measured by whether teams repeatedly use the product to conduct and document their retrospectives.**
+
+---
+
+# 19. Deferred Implementation Notes
+
+The following items are acknowledged and deferred until after the current MVP hardening work.
+
+## 19.1 Account closure
+
+- Authenticated users should be able to close their account from the account/profile area.
+- Closing an account should sign the user out, prevent future sign-ins, and show a clear closure confirmation message.
+- Account closure is a soft closure for now: data is retained and is not automatically deleted.
+- Permanent data deletion requires the user to explicitly contact support by email. The closure UI and confirmation should state this clearly and show the configured support email address.
+- Store closure state on the user record (for example, a `ClosedAt` timestamp) and reject authentication for closed accounts.
+- Before implementation, confirm how closure behaves for workspaces owned by the user and for active retrospective participation.
+- Add unit and integration tests for closure, blocked sign-in, and the confirmation/error responses.

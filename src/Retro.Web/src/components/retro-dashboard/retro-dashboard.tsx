@@ -1,6 +1,8 @@
 import { Component, Fragment, State, h } from '@stencil/core';
+import type { PlanLimit } from '../../models/plans';
 import type { Team } from '../../models/teams';
 import type { Workspace, WorkspaceMember, WorkspaceRole } from '../../models/workspaces';
+import { listPlans } from '../../services/plans';
 import { createTeam, listTeams } from '../../services/teams';
 import {
   addWorkspaceMember,
@@ -14,6 +16,7 @@ import { navigate } from '../../services/router';
 import { confirmAction } from '../../services/confirm';
 import { describeError } from '../../utils/format';
 import { renderMembersPanel } from './parts/members-panel';
+import { renderPlanPanel } from './parts/plan-panel';
 import { renderTeamsPanel } from './parts/teams-panel';
 import { renderWorkspaceSummary } from './parts/workspace-summary';
 import { renderWorkspacesPanel } from './parts/workspaces-panel';
@@ -29,6 +32,8 @@ export class RetroDashboard {
   @State() private teams: Team[] = [];
 
   @State() private members: WorkspaceMember[] = [];
+
+  @State() private plans: PlanLimit[] = [];
 
   @State() private selectedWorkspaceId: string | null = null;
 
@@ -69,9 +74,10 @@ export class RetroDashboard {
     this.loading = true;
     this.error = null;
     try {
-      const [workspaces, teams] = await Promise.all([listWorkspaces(), listTeams()]);
+      const [workspaces, teams, plans] = await Promise.all([listWorkspaces(), listTeams(), listPlans()]);
       this.workspaces = workspaces;
       this.teams = teams;
+      this.plans = plans;
       const selected = this.selectedWorkspaceId && workspaces.some((w) => w.id === this.selectedWorkspaceId)
         ? this.selectedWorkspaceId
         : workspaces[0]?.id ?? null;
@@ -212,6 +218,7 @@ export class RetroDashboard {
             {renderWorkspacesPanel({
               workspaces: this.workspaces,
               selectedWorkspaceId: this.selectedWorkspaceId,
+              freePlan: this.plans.find((plan) => plan.plan === 'Free') ?? null,
               busy: this.busy,
               newWorkspaceName: this.newWorkspaceName,
               onSelectWorkspace: (workspaceId) => {
@@ -236,8 +243,11 @@ export class RetroDashboard {
                 <div class="empty-state">Create a workspace to get started.</div>
               ) : (
                 <Fragment>
-                  {renderWorkspaceSummary({
+                  {renderWorkspaceSummary({ selected })}
+
+                  {renderPlanPanel({
                     selected,
+                    plans: this.plans,
                     busy: this.busy,
                     onTogglePlan: () => {
                       void this.togglePlan();

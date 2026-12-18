@@ -112,6 +112,95 @@
   font-size: 13px;
 }
 
+.plan-panel__body {
+  display: grid;
+  gap: 16px;
+}
+
+.plan-usage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.plan-usage__item {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+
+.plan-usage__item .muted {
+  font-size: 12px;
+}
+
+.plan-usage__item strong {
+  font-size: 16px;
+}
+
+.plan-panel__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.plan-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.plan-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px;
+  background: var(--surface);
+  display: grid;
+  gap: 10px;
+}
+
+.plan-card--current {
+  border-color: var(--cobalt);
+  background: var(--cobalt-soft);
+}
+
+.plan-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.plan-card__head h3 {
+  font-size: 18px;
+}
+
+.plan-card__limits {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.plan-card__limits > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.plan-card__limits dt {
+  color: var(--ink-faint);
+}
+
+.plan-card__limits dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+}
+
 .team-list,
 .member-list {
   list-style: none;

@@ -1,13 +1,18 @@
-import { Component, Prop, State, h } from '@stencil/core';
-import type { Retrospective, RetrospectiveTemplate } from '../../models/retrospectives';
+import { Component, Fragment, Prop, State, h } from '@stencil/core';
+import type { PlanLimit } from '../../models/plans';
+import type { Retrospective, RetrospectivePage, RetrospectiveStatus, RetrospectiveTemplate } from '../../models/retrospectives';
 import type { Team } from '../../models/teams';
 import type { WorkspaceRole } from '../../models/workspaces';
+import { listPlans } from '../../services/plans';
 import { createRetrospective, listRetrospectives } from '../../services/retrospectives';
 import { deleteTeam, getTeam, updateTeam } from '../../services/teams';
 import { listWorkspaces } from '../../services/workspaces';
 import { navigate } from '../../services/router';
 import { confirmAction } from '../../services/confirm';
 import { describeError, formatDateTime, statusClass, statusLabel, templateLabel } from '../../utils/format';
+
+const HistoryPageSize = 10;
+const HistoryStatuses: RetrospectiveStatus[] = ['Draft', 'Collecting', 'IceBreaker', 'Discussing', 'Completed'];
 
 @Component({
   tag: 'retro-team',
@@ -19,7 +24,33 @@ export class RetroTeam {
 
   @State() private team: Team | null = null;
 
+  @State() private planLimit: PlanLimit | null = null;
+
   @State() private retrospectives: Retrospective[] = [];
+
+  @State() private historyPage = 1;
+
+  @State() private historyTotalCount = 0;
+
+  @State() private historyTotalPages = 0;
+
+  @State() private historyHasPrevious = false;
+
+  @State() private historyHasNext = false;
+
+  @State() private historyLoading = false;
+
+  @State() private historySearch = '';
+
+  @State() private historyStatusFilter: RetrospectiveStatus | '' = '';
+
+  @State() private historyFromDate = '';
+
+  @State() private historyToDate = '';
+
+  private historyRequestId = 0;
+
+  private searchTimer?: number;
 
   @State() private role: WorkspaceRole = 'Member';
 
@@ -33,6 +64,10 @@ export class RetroTeam {
 
   @State() private renameInput = '';
 
+  @State() private editingName = false;
+
+  private nameInput?: HTMLInputElement;
+
   @State() private newTitle = '';
 
   @State() private newTemplate: RetrospectiveTemplate = 'Classic';
@@ -41,13 +76,15 @@ export class RetroTeam {
     this.loading = true;
     this.error = null;
     try {
-      const [team, retrospectives, workspaces] = await Promise.all([
+      const [team, history, workspaces, plans] = await Promise.all([
         getTeam(this.teamId),
-        listRetrospectives(this.teamId),
+        listRetrospectives(this.teamId, { page: 1, pageSize: HistoryPageSize }),
         listWorkspaces(),
+        listPlans(),
       ]);
       this.team = team;
-      this.retrospectives = retrospectives;
+      this.planLimit = plans.find((plan) => plan.plan === team.workspacePlan) ?? null;
+      this.applyHistory(history);
       this.role = workspaces.find((workspace) => workspace.id === team.workspaceId)?.role ?? 'Member';
       this.renameInput = team.name;
     } catch (error) {
@@ -57,12 +94,115 @@ export class RetroTeam {
     }
   }
 
+  disconnectedCallback() {
+    if (this.searchTimer !== undefined) {
+      window.clearTimeout(this.searchTimer);
+    }
+  }
+
   private get canManage(): boolean {
     return this.role === 'Owner' || this.role === 'Admin';
   }
 
-  private get isPro(): boolean {
-    return this.team?.workspacePlan === 'Pro';
+  private get hasHistoryFilters(): boolean {
+    return Boolean(this.historySearch.trim() || this.historyStatusFilter || this.historyFromDate || this.historyToDate);
+  }
+
+  private get historyStart(): number {
+    return this.historyTotalCount === 0 ? 0 : (this.historyPage - 1) * HistoryPageSize + 1;
+  }
+
+  private get historyEnd(): number {
+    return Math.min(this.historyPage * HistoryPageSize, this.historyTotalCount);
+  }
+
+  private applyHistory(history: RetrospectivePage): void {
+    this.retrospectives = history.items;
+    this.historyPage = history.page;
+    this.historyTotalCount = history.totalCount;
+    this.historyTotalPages = history.totalPages;
+    this.historyHasPrevious = history.hasPreviousPage;
+    this.historyHasNext = history.hasNextPage;
+  }
+
+  private async loadHistory(page: number): Promise<void> {
+    if (page < 1) {
+      return;
+    }
+
+    const requestId = ++this.historyRequestId;
+    this.historyLoading = true;
+    this.actionError = null;
+    try {
+      const history = await listRetrospectives(this.teamId, {
+        page,
+        pageSize: HistoryPageSize,
+        search: this.historySearch,
+        status: this.historyStatusFilter,
+        from: this.historyFromDate,
+        to: this.historyToDate,
+      });
+      if (requestId !== this.historyRequestId) {
+        return;
+      }
+      this.applyHistory(history);
+    } catch (error) {
+      if (requestId !== this.historyRequestId) {
+        return;
+      }
+      this.actionError = describeError(error, 'Could not load session history.');
+    } finally {
+      if (requestId === this.historyRequestId) {
+        this.historyLoading = false;
+      }
+    }
+  }
+
+  private cancelSearchTimer(): void {
+    if (this.searchTimer !== undefined) {
+      window.clearTimeout(this.searchTimer);
+      this.searchTimer = undefined;
+    }
+  }
+
+  private onHistorySearchInput(value: string): void {
+    this.historySearch = value;
+    this.cancelSearchTimer();
+    this.searchTimer = window.setTimeout(() => {
+      this.searchTimer = undefined;
+      void this.loadHistory(1);
+    }, 250);
+  }
+
+  private onHistoryStatusFilterChange(value: string): void {
+    this.cancelSearchTimer();
+    this.historyStatusFilter = value as RetrospectiveStatus | '';
+    void this.loadHistory(1);
+  }
+
+  private onHistoryFromDateChange(value: string): void {
+    this.cancelSearchTimer();
+    this.historyFromDate = value;
+    void this.loadHistory(1);
+  }
+
+  private onHistoryToDateChange(value: string): void {
+    this.cancelSearchTimer();
+    this.historyToDate = value;
+    void this.loadHistory(1);
+  }
+
+  private clearHistoryFilters(): void {
+    this.cancelSearchTimer();
+    this.historySearch = '';
+    this.historyStatusFilter = '';
+    this.historyFromDate = '';
+    this.historyToDate = '';
+    void this.loadHistory(1);
+  }
+
+  private get allowsNonClassicTemplates(): boolean {
+    return this.planLimit?.allowsNonClassicTemplates ?? this.team?.workspacePlan === 'Pro';
   }
 
   private async run(action: () => Promise<void>, fallback: string): Promise<void> {
@@ -77,6 +217,28 @@ export class RetroTeam {
     }
   }
 
+  private startRename(): void {
+    if (!this.team) {
+      return;
+    }
+
+    this.renameInput = this.team.name;
+    this.editingName = true;
+    window.requestAnimationFrame(() => {
+      this.nameInput?.focus();
+      this.nameInput?.select();
+    });
+  }
+
+  private cancelRename(): void {
+    if (this.busy) {
+      return;
+    }
+
+    this.editingName = false;
+    this.renameInput = this.team?.name ?? '';
+  }
+
   private async submitRename(event: Event): Promise<void> {
     event.preventDefault();
     const name = this.renameInput.trim();
@@ -87,6 +249,7 @@ export class RetroTeam {
     await this.run(async () => {
       this.team = await updateTeam(this.teamId, name);
       this.renameInput = this.team.name;
+      this.editingName = false;
     }, 'Could not rename the team.');
   }
 
@@ -165,7 +328,74 @@ export class RetroTeam {
         <header class="panel team-header">
           <div class="team-header__main">
             <p class="eyebrow">{this.team.workspaceName}</p>
-            <h1>{this.team.name}</h1>
+            <div class="team-name-row">
+              {this.editingName ? (
+                <form class="team-name-form" onSubmit={(event) => this.submitRename(event)}>
+                  <label class="visually-hidden" htmlFor="team-name">
+                    Team name
+                  </label>
+                  <input
+                    ref={(el) => (this.nameInput = el as HTMLInputElement)}
+                    class="input team-name-input"
+                    id="team-name"
+                    type="text"
+                    maxLength={200}
+                    required
+                    disabled={this.busy}
+                    value={this.renameInput}
+                    onInput={(event) => (this.renameInput = (event.target as HTMLInputElement).value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        this.cancelRename();
+                      }
+                    }}
+                  />
+                  <button
+                    class="team-name-action team-name-action--save"
+                    type="submit"
+                    disabled={this.busy}
+                    aria-label="Save team name"
+                    title="Save team name"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M5 12.5l4.2 4.2L19 7" />
+                    </svg>
+                  </button>
+                  <button
+                    class="team-name-action"
+                    type="button"
+                    disabled={this.busy}
+                    aria-label="Cancel team name edit"
+                    title="Cancel"
+                    onClick={() => this.cancelRename()}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M6 6l12 12M18 6L6 18" />
+                    </svg>
+                  </button>
+                </form>
+              ) : (
+                <Fragment>
+                  <h1>{this.team.name}</h1>
+                  {this.canManage ? (
+                    <button
+                      class="team-name-edit"
+                      type="button"
+                      disabled={this.busy}
+                      aria-label="Edit team name"
+                      title="Edit team name"
+                      onClick={() => this.startRename()}
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" />
+                        <path d="M13.5 5.5l5 5" />
+                      </svg>
+                    </button>
+                  ) : null}
+                </Fragment>
+              )}
+            </div>
             <div class="team-header__badges">
               <span class={`badge ${this.team.workspacePlan === 'Pro' ? 'badge--plan-pro' : 'badge--plan-free'}`}>
                 {this.team.workspacePlan} plan
@@ -176,24 +406,6 @@ export class RetroTeam {
 
           {this.canManage ? (
             <div class="team-header__manage">
-              <form class="inline-form" onSubmit={(event) => this.submitRename(event)}>
-                <label class="visually-hidden" htmlFor="team-name">
-                  Team name
-                </label>
-                <input
-                  class="input"
-                  id="team-name"
-                  type="text"
-                  maxLength={200}
-                  required
-                  disabled={this.busy}
-                  value={this.renameInput}
-                  onInput={(event) => (this.renameInput = (event.target as HTMLInputElement).value)}
-                />
-                <button class="btn" type="submit" disabled={this.busy}>
-                  Rename
-                </button>
-              </form>
               <button class="btn btn--danger btn--small" type="button" disabled={this.busy} onClick={() => void this.removeTeam()}>
                 Delete team
               </button>
@@ -237,16 +449,16 @@ export class RetroTeam {
                     <option value="Classic" selected={this.newTemplate === 'Classic'}>
                       Classic
                     </option>
-                    <option value="StartStopContinue" disabled={!this.isPro} selected={this.newTemplate === 'StartStopContinue'}>
-                      Start / Stop / Continue {this.isPro ? '' : '(Pro)'}
+                    <option value="StartStopContinue" disabled={!this.allowsNonClassicTemplates} selected={this.newTemplate === 'StartStopContinue'}>
+                      Start / Stop / Continue {this.allowsNonClassicTemplates ? '' : '(Pro)'}
                     </option>
-                    <option value="FourLs" disabled={!this.isPro} selected={this.newTemplate === 'FourLs'}>
-                      Four Ls {this.isPro ? '' : '(Pro)'}
+                    <option value="FourLs" disabled={!this.allowsNonClassicTemplates} selected={this.newTemplate === 'FourLs'}>
+                      Four Ls {this.allowsNonClassicTemplates ? '' : '(Pro)'}
                     </option>
                   </select>
-                  {!this.isPro ? (
+                  {!this.allowsNonClassicTemplates ? (
                     <p class="muted team-create__hint">
-                      The Free plan includes the Classic template. Switch the workspace to Pro for more.
+                      The {this.team.workspacePlan} plan includes the Classic template. Switch the workspace to Pro for more.
                     </p>
                   ) : null}
                 </div>
@@ -260,46 +472,154 @@ export class RetroTeam {
           <section class="panel team-history">
             <div class="panel__header">
               <h2>Session history</h2>
-              <span class="badge">{this.retrospectives.length}</span>
+              <span class="badge">{this.historyTotalCount}</span>
             </div>
-            <div class="panel__body">
-              {this.retrospectives.length === 0 ? (
-                <p class="empty-state">No retrospectives yet. Create the first session on the left.</p>
-              ) : (
-                <ul class="retro-list">
-                  {this.retrospectives.map((retro) => (
-                    <li class="retro-row" key={retro.id}>
-                      <div class="retro-row__main">
-                        <div class="retro-row__title">
-                          <h3>{retro.title}</h3>
-                          <span class={statusClass(retro.status)}>{statusLabel(retro.status)}</span>
-                        </div>
-                        <p class="muted retro-row__meta">
-                          {templateLabel(retro.templateType)} · Facilitated by {retro.facilitatorDisplayName} ·{' '}
-                          {formatDateTime(retro.createdAt)}
-                        </p>
-                        <p class="muted retro-row__meta">
-                          {retro.participantCount} participants · {retro.feedbackCount} feedback items
-                          {retro.status === 'Discussing' && retro.isFeedbackLocked ? ' · submissions locked' : ''}
-                        </p>
-                      </div>
-                      <div class="retro-row__actions">
-                        <button class="btn btn--small" type="button" onClick={() => navigate(`/retrospectives/${retro.id}`)}>
-                          Open board
-                        </button>
-                        {retro.status === 'Completed' ? (
-                          <button
-                            class="btn btn--small btn--primary"
-                            type="button"
-                            onClick={() => navigate(`/retrospectives/${retro.id}/summary`)}
-                          >
-                            Summary
-                          </button>
-                        ) : null}
-                      </div>
-                    </li>
+            <div
+              class={{ 'panel__body': true, 'team-history__body--loading': this.historyLoading }}
+              aria-busy={this.historyLoading ? 'true' : 'false'}
+            >
+              <div class="history-filters">
+                <div class="history-filters__search">
+                  <label class="visually-hidden" htmlFor="history-search">
+                    Search sessions
+                  </label>
+                  <input
+                    class="input"
+                    id="history-search"
+                    type="search"
+                    placeholder="Search session titles…"
+                    value={this.historySearch}
+                    onInput={(event) => this.onHistorySearchInput((event.target as HTMLInputElement).value)}
+                  />
+                </div>
+                <select
+                  class="select"
+                  aria-label="Filter by status"
+                  onChange={(event) => this.onHistoryStatusFilterChange((event.target as HTMLSelectElement).value)}
+                >
+                  <option value="" selected={this.historyStatusFilter === ''}>
+                    All statuses
+                  </option>
+                  {HistoryStatuses.map((status) => (
+                    <option value={status} selected={this.historyStatusFilter === status}>
+                      {statusLabel(status)}
+                    </option>
                   ))}
-                </ul>
+                </select>
+                <div class="history-filters__dates" role="group" aria-label="Filter by date">
+                  <label class="history-filters__date">
+                    <span class="history-filters__date-label">From</span>
+                    <input
+                      class="input"
+                      type="date"
+                      aria-label="From date"
+                      value={this.historyFromDate}
+                      max={this.historyToDate || undefined}
+                      onChange={(event) => this.onHistoryFromDateChange((event.target as HTMLInputElement).value)}
+                    />
+                  </label>
+                  <label class="history-filters__date">
+                    <span class="history-filters__date-label">To</span>
+                    <input
+                      class="input"
+                      type="date"
+                      aria-label="To date"
+                      value={this.historyToDate}
+                      min={this.historyFromDate || undefined}
+                      onChange={(event) => this.onHistoryToDateChange((event.target as HTMLInputElement).value)}
+                    />
+                  </label>
+                </div>
+                {this.hasHistoryFilters ? (
+                  <button
+                    class="history-filters__clear"
+                    type="button"
+                    aria-label="Clear filters"
+                    title="Clear filters"
+                    onClick={() => this.clearHistoryFilters()}
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M6 6l12 12M18 6L6 18" />
+                    </svg>
+                  </button>
+                ) : null}
+              </div>
+
+              {this.retrospectives.length === 0 ? (
+                <p class="empty-state">
+                  {this.historyLoading
+                    ? 'Loading session history…'
+                    : this.hasHistoryFilters
+                      ? 'No sessions match your search and filters.'
+                      : 'No retrospectives yet. Create the first session on the left.'}
+                </p>
+              ) : (
+                <Fragment>
+                  <ul class="retro-list">
+                    {this.retrospectives.map((retro) => (
+                      <li class="retro-row" key={retro.id}>
+                        <div class="retro-row__main">
+                          <div class="retro-row__title">
+                            <h3>{retro.title}</h3>
+                            <span class={statusClass(retro.status)}>{statusLabel(retro.status)}</span>
+                          </div>
+                          <p class="muted retro-row__meta">
+                            {templateLabel(retro.templateType)} · Facilitated by {retro.facilitatorDisplayName} ·{' '}
+                            {formatDateTime(retro.createdAt)}
+                          </p>
+                          <p class="muted retro-row__meta">
+                            {retro.participantCount} participants · {retro.feedbackCount} feedback items
+                            {retro.status === 'Discussing' && retro.isFeedbackLocked ? ' · submissions locked' : ''}
+                          </p>
+                        </div>
+                        <div class="retro-row__actions">
+                          <button class="btn btn--small" type="button" onClick={() => navigate(`/retrospectives/${retro.id}`)}>
+                            Open board
+                          </button>
+                          {retro.status === 'Completed' ? (
+                            <button
+                              class="btn btn--small btn--primary"
+                              type="button"
+                              onClick={() => navigate(`/retrospectives/${retro.id}/summary`)}
+                            >
+                              Summary
+                            </button>
+                          ) : null}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div class="history-pager">
+                    <p class="muted history-pager__summary">
+                      Showing {this.historyStart}–{this.historyEnd} of {this.historyTotalCount}{' '}
+                      {this.hasHistoryFilters ? 'matching sessions' : 'sessions'}
+                    </p>
+                    {this.historyTotalPages > 1 ? (
+                      <div class="history-pager__controls">
+                        <button
+                          class="btn btn--small"
+                          type="button"
+                          disabled={this.historyLoading || !this.historyHasPrevious}
+                          onClick={() => void this.loadHistory(this.historyPage - 1)}
+                        >
+                          Previous
+                        </button>
+                        <span class="muted history-pager__position" aria-live="polite">
+                          Page {this.historyPage} of {this.historyTotalPages}
+                        </span>
+                        <button
+                          class="btn btn--small"
+                          type="button"
+                          disabled={this.historyLoading || !this.historyHasNext}
+                          onClick={() => void this.loadHistory(this.historyPage + 1)}
+                        >
+                          Next
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                </Fragment>
               )}
             </div>
           </section>

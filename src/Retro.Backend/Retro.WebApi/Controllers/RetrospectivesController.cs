@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Retro.Application.Common;
 using Retro.Application.Retrospectives.Dtos;
 using Retro.Application.Retrospectives.Interfaces;
+using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.WebApi.Controllers;
 
@@ -9,14 +10,31 @@ namespace Retro.WebApi.Controllers;
 public sealed class RetrospectivesController(IRetrospectiveService retrospectiveService) : BaseController
 {
     [HttpGet("~/api/teams/{teamId:guid}/retrospectives")]
-    public async Task<IActionResult> ListByTeam(Guid teamId, CancellationToken cancellationToken)
+    public async Task<IActionResult> ListByTeam(
+        Guid teamId,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? search = null,
+        [FromQuery] RetrospectiveStatus? status = null,
+        [FromQuery] DateOnly? from = null,
+        [FromQuery] DateOnly? to = null,
+        CancellationToken cancellationToken = default)
     {
         if (Caller.UserId is not Guid userId)
         {
-            return Failure(Result<List<RetrospectiveDto>>.Failure("Authentication required.", ResultError.Unauthorized));
+            return Failure(Result<RetrospectivePageDto>.Failure("Authentication required.", ResultError.Unauthorized));
         }
 
-        var result = await retrospectiveService.ListByTeamAsync(userId, teamId, cancellationToken);
+        var result = await retrospectiveService.ListByTeamAsync(
+            userId,
+            teamId,
+            page,
+            pageSize,
+            search,
+            status,
+            from,
+            to,
+            cancellationToken);
         return result.IsSuccess ? Ok(result) : Failure(result);
     }
 
