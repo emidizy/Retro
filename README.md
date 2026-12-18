@@ -93,7 +93,8 @@ Create an OAuth 2.0 **Web** client ID in Google Cloud Console, add your app orig
 - **Lifecycle:** Draft → Collecting → Discussing → Completed. Only the facilitator (session creator) can change stages, lock submissions, manage invitations or create/edit action items. Completed sessions are read-only.
 - **Anonymous participation:** Invitation links (`/join/{token}`, 7-day expiry, revocable, stored hashed) create a server-issued participant token. Anonymous feedback responses never include the author's user or participant id.
 - **Collaboration:** SignalR group `retrospective:{id}` broadcasts feedback, groups, reactions, votes, action items, presence and status changes. REST mutations persist first, then broadcast; reconnecting clients reload the full board from the API.
-- **Plans:** `Free` includes one workspace, one team, up to 8 members, up to 8 participants per retrospective, Classic template, 30-day history and Markdown export. `Pro` unlocks more teams/members, unlimited retrospective participants, all templates, unlimited history and CSV export. Limits are configured in the `PlanLimits` table. Owners can switch plans manually from the workspace dashboard (or `PUT /api/workspaces/{id}/plan`).
+- **Plans:** `Free` includes one workspace, one team, up to 8 members, up to 8 participants per retrospective, Classic template, 30-day history and Markdown export. `Pro` unlocks more teams/members, unlimited retrospective participants, all templates, unlimited history and CSV export. Limits are configured in the `PlanLimits` table and shown in the workspace dashboard from `GET /api/plans`. Owners can switch plans manually from the workspace dashboard (or `PUT /api/workspaces/{id}/plan`).
+- **Session history:** Team retrospectives are returned newest-first in pages from `GET /api/teams/{teamId}/retrospectives?page=1&pageSize=10&search=&status=&from=&to=`, with title search, status filter, created-date range, and pagination controls on the team page.
 - **Summary/export:** Deterministic summary generated from completed session data; Markdown, CSV (Pro) and print-friendly browser PDF via CSS print styles.
 
 ## API overview
@@ -101,7 +102,8 @@ Create an OAuth 2.0 **Web** client ID in Google Cloud Console, add your app orig
 - Auth: `GET /api/auth/config`, `POST /api/auth/google`, `POST /api/auth/dev`, `GET /api/me`
 - Workspaces: `/api/workspaces`, `/api/workspaces/{id}/members`, `/api/workspaces/{id}/plan`
 - Teams: `/api/teams`, `/api/teams/{id}`
-- Retrospectives: `/api/teams/{teamId}/retrospectives`, `/api/retrospectives/{id}`, `start`, `discuss`, `complete`, `lock`, `unlock`, `join`, `participants`, `invitation`
+- Plans: `GET /api/plans`
+- Retrospectives: `/api/teams/{teamId}/retrospectives?page=1&pageSize=10&search=&status=&from=&to=`, `/api/retrospectives/{id}`, `start`, `discuss`, `complete`, `lock`, `unlock`, `join`, `participants`, `invitation`
 - Feedback/groups: `/api/retrospectives/{id}/feedback`, `/api/feedback/{id}`, `/api/feedback/{id}/move`, `/api/retrospectives/{id}/groups`, `/api/groups/{id}/feedback`
 - Reactions/votes: `/api/feedback/{id}/reactions`, `/api/feedback/{id}/votes`
 - Action items: `/api/retrospectives/{id}/actions`, `/api/actions/{id}`

@@ -137,15 +137,19 @@
 }
 
 .board-header__presence {
-  flex: 1 1 320px;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 520px;
+  margin-left: auto;
   display: grid;
+  justify-items: end;
   gap: 8px;
 }
 
 .board-header__presence-head {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
   font-size: 12px;
@@ -159,6 +163,7 @@
 
 .presence {
   display: flex;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 6px;
 }
