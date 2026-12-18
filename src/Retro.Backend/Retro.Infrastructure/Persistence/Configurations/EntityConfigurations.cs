@@ -23,6 +23,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.ProfileImageUrl).HasMaxLength(1000);
         builder.Property(x => x.ExternalProvider).HasMaxLength(50).IsRequired();
         builder.Property(x => x.ExternalProviderId).HasMaxLength(255).IsRequired();
+        builder.Property(x => x.ClosedAt);
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.HasIndex(x => x.Reference).IsUnique();
         builder.HasIndex(x => x.Email).IsUnique();

@@ -42,4 +42,12 @@ public sealed class RetrospectiveParticipant : BaseEntity
         DisplayName = displayName.Trim();
         TouchPresence();
     }
+
+    public void AnonymizeForClosedAccount()
+    {
+        UserId = null;
+        DisplayName = "Anonymous";
+        IsAnonymous = true;
+        TouchPresence();
+    }
 }

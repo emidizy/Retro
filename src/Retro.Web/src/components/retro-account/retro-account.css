@@ -1,0 +1,64 @@
+.account-page {
+  display: grid;
+  gap: 18px;
+}
+
+.account-page > p {
+  margin: 0;
+}
+
+.account-card {
+  padding: 20px;
+}
+
+.account-profile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.account-profile__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--cobalt-soft);
+  color: var(--cobalt-dark);
+  font-weight: 600;
+}
+
+.account-profile h1 {
+  margin: 6px 0 2px;
+  font-size: clamp(26px, 3vw, 34px);
+}
+
+.account-danger {
+  border-color: #e4a39b;
+}
+
+.account-danger .panel__header {
+  border-bottom-color: #f0c5bf;
+}
+
+.account-danger__body {
+  display: grid;
+  gap: 12px;
+}
+
+.account-danger__body p {
+  font-size: 14px;
+}
+
+.account-danger__body a {
+  color: var(--cobalt-dark);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.account-danger__actions {
+  display: flex;
+  justify-content: flex-start;
+}

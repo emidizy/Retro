@@ -115,6 +115,19 @@
   margin-top: -8px;
 }
 
+.signin__closed {
+  border-color: #9ccbb3;
+  background: var(--went-well-soft);
+  color: var(--success);
+  line-height: 1.5;
+}
+
+.signin__closed a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 .signin__google {
   min-height: 44px;
 }

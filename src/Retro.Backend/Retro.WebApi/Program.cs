@@ -5,12 +5,15 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Retro.Application.Common;
 using Retro.Application.Identity.Options;
 using Retro.Application.Realtime.Interfaces;
 using Retro.Infrastructure.Extensions;
 using Retro.Infrastructure.Observability.Services;
+using Retro.WebApi.Automation;
 using Retro.WebApi.Hubs;
 using Retro.WebApi.Middleware;
 using Retro.WebApi.Authorization;
@@ -46,6 +49,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplication();
 builder.Services.AddSingleton<RetroConnectionRegistry>();
 builder.Services.AddScoped<IRetrospectiveNotifier, SignalRRetrospectiveNotifier>();
+builder.Services.AddHostedService<AccountRetentionWorker>();
 builder.Services.AddExceptionHandler<ExceptionHandler>();
 builder.Services.AddHealthChecks();
 builder.Services.AddHsts(options => options.MaxAge = TimeSpan.FromDays(365));
@@ -124,6 +128,23 @@ builder.Services
                 }
 
                 return Task.CompletedTask;
+            },
+            OnTokenValidated = async context =>
+            {
+                var subject = context.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+                if (!Guid.TryParse(subject, out var userId))
+                {
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<IRetroDbContext>();
+                var active = await db.Users
+                    .AsNoTracking()
+                    .AnyAsync(user => user.Id == userId && user.ClosedAt == null);
+                if (!active)
+                {
+                    context.Fail("This account is closed.");
+                }
             }
         };
     });

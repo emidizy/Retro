@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using Retro.Application.Common;
 using Retro.Application.Identity.Dtos;
 using Retro.Application.Identity.Interfaces;
+using Retro.Application.Identity.Options;
 using Retro.WebApi.RateLimiting;
 
 namespace Retro.WebApi.Controllers;
@@ -13,7 +15,8 @@ namespace Retro.WebApi.Controllers;
 public sealed class AuthController(
     IAuthService authService,
     IConfiguration configuration,
-    IHostEnvironment environment) : BaseController
+    IHostEnvironment environment,
+    IOptions<AccountRetentionOptions> accountRetentionOptions) : BaseController
 {
     [AllowAnonymous]
     [HttpGet("config")]
@@ -22,7 +25,9 @@ public sealed class AuthController(
         var response = new AuthConfigResponse
         {
             GoogleClientId = configuration["Authentication:Google:ClientId"],
-            DevLoginEnabled = IsDevLoginEnabled()
+            DevLoginEnabled = IsDevLoginEnabled(),
+            SupportEmail = configuration["Support:Email"],
+            AccountRetentionDays = accountRetentionOptions.Value.ClosedAccountRetentionDays
         };
 
         return Ok(Result<AuthConfigResponse>.Success(response));

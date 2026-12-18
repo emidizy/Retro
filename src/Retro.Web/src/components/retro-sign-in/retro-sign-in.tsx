@@ -26,6 +26,8 @@ export class RetroSignIn {
 
   @State() private googleReady = false;
 
+  @State() private accountClosed = false;
+
   @State() private devEmail = '';
 
   @State() private devName = '';
@@ -35,6 +37,11 @@ export class RetroSignIn {
   private googleRendered = false;
 
   async connectedCallback() {
+    this.accountClosed = sessionStorage.getItem('retro.accountClosed') === 'true';
+    if (this.accountClosed) {
+      sessionStorage.removeItem('retro.accountClosed');
+    }
+
     try {
       this.config = await getAuthConfig();
       if (this.config.googleClientId) {
@@ -178,6 +185,22 @@ export class RetroSignIn {
             <p class="muted signin__card-lede">
               Use your Google account. Your personal workspace is created automatically.
             </p>
+
+            {this.accountClosed ? (
+              <div class="notice signin__closed" role="status">
+                <strong>Your account is closed.</strong> You have been signed out and can no longer sign in. Your
+                workspaces and retrospective data are retained for {this.config?.accountRetentionDays ?? 90} days and will be
+                automatically deleted afterwards.{' '}
+                {this.config?.supportEmail ? (
+                  <span>
+                    To request immediate deletion, email{' '}
+                    <a href={`mailto:${this.config.supportEmail}`}>{this.config.supportEmail}</a>.
+                  </span>
+                ) : (
+                  <span>To request immediate deletion, contact support.</span>
+                )}
+              </div>
+            ) : null}
 
             {this.error ? (
               <p class="error-banner" role="alert">

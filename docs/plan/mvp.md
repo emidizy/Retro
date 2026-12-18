@@ -1247,16 +1247,24 @@ The first commercial validation objective should be to recruit 5–10 teams, obs
 
 ---
 
-# 19. Deferred Implementation Notes
+# 19. Account Closure
 
-The following items are acknowledged and deferred until after the current MVP hardening work.
+- Authenticated users can close their account from the Account page.
+- Closing an account signs the user out, prevents future sign-ins, and invalidates existing tokens.
+- Owned workspaces and retrospective data are retained for a configurable retention window (`AccountRetention:ClosedAccountRetentionDays`, default 90 days) and automatically purged by the retention worker afterwards.
+- Users can request immediate deletion by emailing the configured `Support:Email` address.
+- Remaining participation in other workspaces is anonymized when the retention worker purges the account.
+- Closure state is stored on the user record as `ClosedAt`; authentication is rejected for closed accounts.
+- Unit and integration tests cover closure, blocked sign-in, invalidated tokens, and retention cleanup.
 
-## 19.1 Account closure
+# 20. Data Privacy Policy — Draft Task
 
-- Authenticated users should be able to close their account from the account/profile area.
-- Closing an account should sign the user out, prevent future sign-ins, and show a clear closure confirmation message.
-- Account closure is a soft closure for now: data is retained and is not automatically deleted.
-- Permanent data deletion requires the user to explicitly contact support by email. The closure UI and confirmation should state this clearly and show the configured support email address.
-- Store closure state on the user record (for example, a `ClosedAt` timestamp) and reject authentication for closed accounts.
-- Before implementation, confirm how closure behaves for workspaces owned by the user and for active retrospective participation.
-- Add unit and integration tests for closure, blocked sign-in, and the confirmation/error responses.
+- [ ] Draft a Data Privacy Policy covering EU, US, and all other continental regions.
+- Include GDPR requirements for EU users: lawful bases, data subject rights, export/portability, erasure, retention periods, controller/contact details, and international transfer safeguards.
+- Include US state privacy law coverage (CCPA/CPRA and applicable state laws): notice at collection, access/deletion/correction rights, opt-out rights, and non-discrimination.
+- Cover other regions and frameworks as applicable, including UK GDPR, Canada PIPEDA, Brazil LGPD, and Australia’s Privacy Act.
+- Document data categories: account/profile data, workspace/team data, retrospective content, participant/feedback data, authentication data, support emails, and technical logs.
+- Document retention and deletion: 90-day closed-account retention, automatic purge, immediate deletion contact process, and backup retention caveats.
+- Document third-party processors and subprocessors (Google OAuth, hosting/database providers, email/support tooling, logging/monitoring).
+- Add security measures, breach notification approach, children’s data position, cookies/analytics position, policy change notice, and privacy contact email.
+- Obtain legal review before publishing and link the policy from the sign-in and account pages.

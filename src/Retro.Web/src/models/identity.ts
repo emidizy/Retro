@@ -12,4 +12,6 @@ export interface AuthResponse {
 export interface AuthConfig {
   googleClientId?: string | null;
   devLoginEnabled: boolean;
+  supportEmail?: string | null;
+  accountRetentionDays?: number | null;
 }

@@ -23,3 +23,5 @@ export async function devSignIn(email: string, displayName: string): Promise<Aut
   startSession({ token: result.token, user: result.user });
   return result;
 }
+
+export const closeAccount = () => api<boolean>('/me/close', { method: 'POST' });

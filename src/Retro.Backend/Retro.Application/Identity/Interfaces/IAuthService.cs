@@ -10,4 +10,6 @@ public interface IAuthService
     Task<Result<AuthResponse>> DevSignInAsync(DevSignInRequest request, CancellationToken cancellationToken = default);
 
     Task<Result<UserProfileDto>> GetMeAsync(Guid userId, CancellationToken cancellationToken = default);
+
+    Task<Result<bool>> CloseAccountAsync(Guid userId, CancellationToken cancellationToken = default);
 }

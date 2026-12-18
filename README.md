@@ -82,6 +82,8 @@ Local non-secret defaults live in `appsettings.Development.json`. Production con
 | `Authentication:Google:ClientId` | Google OAuth web client ID used to validate ID tokens |
 | `Authentication:DevLogin:Enabled` | Development-only sign-in endpoint; keep `false` in production |
 | `Metrics:ApiKey` | Shared key required in `X-Metrics-Key` header for `/metrics`; when unset, `/metrics` is enabled only in Development/Testing |
+| `Support:Email` | Support email shown to users requesting immediate deletion after account closure |
+| `AccountRetention:ClosedAccountRetentionDays` | Number of days closed accounts and owned data are retained before automatic purge (default `90`) |
 | `Cors:AllowedOrigins` | Optional origins when running the Stencil dev server on port 3333 |
 
 ### Google sign-in
@@ -95,11 +97,12 @@ Create an OAuth 2.0 **Web** client ID in Google Cloud Console, add your app orig
 - **Collaboration:** SignalR group `retrospective:{id}` broadcasts feedback, groups, reactions, votes, action items, presence and status changes. REST mutations persist first, then broadcast; reconnecting clients reload the full board from the API.
 - **Plans:** `Free` includes one workspace, one team, up to 8 members, up to 8 participants per retrospective, Classic template, 30-day history and Markdown export. `Pro` unlocks more teams/members, unlimited retrospective participants, all templates, unlimited history and CSV export. Limits are configured in the `PlanLimits` table and shown in the PlanView from `GET /api/plans`. Owners can switch plans from the PlanView (or `PUT /api/workspaces/{id}/plan`).
 - **Session history:** Team retrospectives are returned newest-first in pages from `GET /api/teams/{teamId}/retrospectives?page=1&pageSize=10&search=&status=&from=&to=`, with title search, status filter, created-date range, and pagination controls on the team page.
+- **Account closure:** Users can close their account from the Account page. Closure signs them out, blocks future sign-ins and invalidates existing tokens. Owned workspaces and retrospective data are retained for the configured `AccountRetention:ClosedAccountRetentionDays` window (default 90 days) and then automatically purged by the retention worker; users can request immediate deletion by emailing the configured `Support:Email` address.
 - **Summary/export:** Deterministic summary generated from completed session data; Markdown, CSV (Pro) and print-friendly browser PDF via CSS print styles.
 
 ## API overview
 
-- Auth: `GET /api/auth/config`, `POST /api/auth/google`, `POST /api/auth/dev`, `GET /api/me`
+- Auth: `GET /api/auth/config`, `POST /api/auth/google`, `POST /api/auth/dev`, `GET /api/me`, `POST /api/me/close`
 - Workspaces: `/api/workspaces`, `/api/workspaces/{id}/members`, `/api/workspaces/{id}/plan`
 - Teams: `/api/teams`, `/api/teams/{id}`
 - Plans: `GET /api/plans`

@@ -164,6 +164,38 @@ public class AuthServiceTests
     }
 
     [Test]
+    public async Task CloseAccount_SetsClosedAtAndBlocksFutureSignIn()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var validator = new StubGoogleTokenValidator
+        {
+            NextResult = Result<GoogleUserInfo>.Success(
+                new GoogleUserInfo("google-sub", "close@test.local", "Closed User", null))
+        };
+        var service = new AuthService(database.Context, validator, new StubJwtTokenService(), NullLogger<AuthService>.Instance, NoopRetroMetrics.Instance);
+        var signedIn = await service.DevSignInAsync(new DevSignInRequest { Email = "close@test.local", DisplayName = "Closed User" });
+        var user = await database.Context.Users.SingleAsync();
+
+        // Act
+        var closed = await service.CloseAccountAsync(user.Id);
+        var devAgain = await service.DevSignInAsync(new DevSignInRequest { Email = "close@test.local", DisplayName = "Closed User" });
+        var googleAgain = await service.GoogleSignInAsync(new GoogleSignInRequest { IdToken = "token" });
+        var me = await service.GetMeAsync(user.Id);
+
+        // Assert
+        Assert.That(signedIn.IsSuccess, Is.True);
+        Assert.That(closed.IsSuccess, Is.True);
+        Assert.That((await database.Context.Users.SingleAsync()).ClosedAt, Is.Not.Null);
+        Assert.That(devAgain.IsSuccess, Is.False);
+        Assert.That(devAgain.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(devAgain.Message, Does.Contain("closed"));
+        Assert.That(googleAgain.IsSuccess, Is.False);
+        Assert.That(googleAgain.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(me.IsSuccess, Is.False);
+    }
+
+    [Test]
     public async Task GetMe_ReturnsProfileOrNotFound()
     {
         // Arrange

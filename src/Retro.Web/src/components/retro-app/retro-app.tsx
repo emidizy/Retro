@@ -84,6 +84,10 @@ export class RetroApp {
       return null;
     }
 
+    if (this.path === '/account') {
+      return <retro-account></retro-account>;
+    }
+
     const teamMatch = /^\/teams\/([0-9a-fA-F-]{36})$/.exec(this.path);
     if (teamMatch) {
       return <retro-team teamId={teamMatch[1]}></retro-team>;
@@ -142,12 +146,23 @@ export class RetroApp {
 
             {this.session ? (
               <div class="site-header__account">
-                <span class="site-header__user">
+                <button
+                  class={{
+                    'site-header__user': true,
+                    'site-header__user--link': true,
+                    'site-header__user--active': this.path === '/account',
+                  }}
+                  type="button"
+                  aria-label="Account"
+                  aria-current={this.path === '/account' ? 'page' : undefined}
+                  title="Account"
+                  onClick={() => navigate('/account')}
+                >
                   <span class="avatar" aria-hidden="true">
                     {initials(this.session.user.displayName)}
                   </span>
                   {this.session.user.displayName}
-                </span>
+                </button>
                 <button class="btn btn--ghost btn--small" type="button" onClick={() => endSession()}>
                   Sign out
                 </button>

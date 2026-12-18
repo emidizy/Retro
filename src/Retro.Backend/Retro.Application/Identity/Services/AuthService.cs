@@ -19,6 +19,7 @@ public sealed class AuthService(
     IRetroMetrics metrics) : IAuthService
 {
     private const string GoogleProvider = "Google";
+    private const string ClosedAccountMessage = "This account is closed. Contact support for any assistance related to account closure.";
 
     public async Task<Result<AuthResponse>> GoogleSignInAsync(GoogleSignInRequest request, CancellationToken cancellationToken = default)
     {
@@ -51,12 +52,22 @@ public sealed class AuthService(
             }
             else
             {
+                if (user.IsClosed)
+                {
+                    return ClosedAccountFailure<AuthResponse>();
+                }
+
                 user.LinkExternalProvider(GoogleProvider, googleUser.Subject);
                 user.UpdateProfile(googleUser.Name, googleUser.PictureUrl);
             }
         }
         else
         {
+            if (user.IsClosed)
+            {
+                return ClosedAccountFailure<AuthResponse>();
+            }
+
             user.UpdateProfile(googleUser.Name, googleUser.PictureUrl);
         }
 
@@ -83,6 +94,11 @@ public sealed class AuthService(
         var email = request.Email.Trim();
         var user = await db.Users
             .SingleOrDefaultAsync(u => u.ExternalProvider == "Dev" && u.ExternalProviderId == email.ToLower(), cancellationToken);
+        if (user?.IsClosed == true)
+        {
+            return ClosedAccountFailure<AuthResponse>();
+        }
+
         var isNewUser = false;
         if (user is null)
         {
@@ -107,10 +123,32 @@ public sealed class AuthService(
     public async Task<Result<UserProfileDto>> GetMeAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
-        return user is null
-            ? Result<UserProfileDto>.Failure("User not found.", ResultError.NotFound)
+        if (user is null)
+        {
+            return Result<UserProfileDto>.Failure("User not found.", ResultError.NotFound);
+        }
+
+        return user.IsClosed
+            ? ClosedAccountFailure<UserProfileDto>()
             : Result<UserProfileDto>.Success(user.ToProfileDto());
     }
+
+    public async Task<Result<bool>> CloseAccountAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
+        if (user is null)
+        {
+            return Result<bool>.Failure("User not found.", ResultError.NotFound);
+        }
+
+        user.CloseAccount();
+        await db.SaveChangesAsync(cancellationToken);
+        logger.LogInformation("User {UserReference} closed their account", user.Reference);
+        return Result<bool>.Success(true);
+    }
+
+    private static Result<T> ClosedAccountFailure<T>()
+        => Result<T>.Failure(ClosedAccountMessage, ResultError.Forbidden);
 
     private async Task EnsurePersonalWorkspaceAsync(User user, CancellationToken cancellationToken)
     {

@@ -6,6 +6,8 @@
  */
 import { HTMLStencilElement, JSXBase } from "@stencil/core/internal";
 export namespace Components {
+    interface RetroAccount {
+    }
     interface RetroApp {
     }
     interface RetroBoard {
@@ -29,6 +31,12 @@ export namespace Components {
     }
 }
 declare global {
+    interface HTMLRetroAccountElement extends Components.RetroAccount, HTMLStencilElement {
+    }
+    var HTMLRetroAccountElement: {
+        prototype: HTMLRetroAccountElement;
+        new (): HTMLRetroAccountElement;
+    };
     interface HTMLRetroAppElement extends Components.RetroApp, HTMLStencilElement {
     }
     var HTMLRetroAppElement: {
@@ -78,6 +86,7 @@ declare global {
         new (): HTMLRetroTeamElement;
     };
     interface HTMLElementTagNameMap {
+        "retro-account": HTMLRetroAccountElement;
         "retro-app": HTMLRetroAppElement;
         "retro-board": HTMLRetroBoardElement;
         "retro-dashboard": HTMLRetroDashboardElement;
@@ -91,6 +100,8 @@ declare global {
 declare namespace LocalJSX {
     type OneOf<K extends string, PropT, AttrT = PropT> = { [P in K]: PropT } & { [P in `attr:${K}`]?: never } | { [P in `attr:${K}`]: AttrT } & { [P in K]?: never };
 
+    interface RetroAccount {
+    }
     interface RetroApp {
     }
     interface RetroBoard {
@@ -130,6 +141,7 @@ declare namespace LocalJSX {
     }
 
     interface IntrinsicElements {
+        "retro-account": RetroAccount;
         "retro-app": RetroApp;
         "retro-board": Omit<RetroBoard, keyof RetroBoardAttributes> & { [K in keyof RetroBoard & keyof RetroBoardAttributes]?: RetroBoard[K] } & { [K in keyof RetroBoard & keyof RetroBoardAttributes as `attr:${K}`]?: RetroBoardAttributes[K] } & { [K in keyof RetroBoard & keyof RetroBoardAttributes as `prop:${K}`]?: RetroBoard[K] } & OneOf<"retrospectiveId", RetroBoard["retrospectiveId"], RetroBoardAttributes["retrospectiveId"]>;
         "retro-dashboard": RetroDashboard;
@@ -144,6 +156,7 @@ export { LocalJSX as JSX };
 declare module "@stencil/core" {
     export namespace JSX {
         interface IntrinsicElements {
+            "retro-account": LocalJSX.IntrinsicElements["retro-account"] & JSXBase.HTMLAttributes<HTMLRetroAccountElement>;
             "retro-app": LocalJSX.IntrinsicElements["retro-app"] & JSXBase.HTMLAttributes<HTMLRetroAppElement>;
             "retro-board": LocalJSX.IntrinsicElements["retro-board"] & JSXBase.HTMLAttributes<HTMLRetroBoardElement>;
             "retro-dashboard": LocalJSX.IntrinsicElements["retro-dashboard"] & JSXBase.HTMLAttributes<HTMLRetroDashboardElement>;

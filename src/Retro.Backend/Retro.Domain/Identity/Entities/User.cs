@@ -36,6 +36,21 @@ public sealed class User : BaseEntity
 
     public string ExternalProviderId { get; private set; } = null!;
 
+    public DateTime? ClosedAt { get; private set; }
+
+    public bool IsClosed => ClosedAt.HasValue;
+
+    public void CloseAccount()
+    {
+        if (IsClosed)
+        {
+            return;
+        }
+
+        ClosedAt = DateTime.UtcNow;
+        Touch();
+    }
+
     public void UpdateProfile(string displayName, string? profileImageUrl)
     {
         DisplayName = displayName.Trim();

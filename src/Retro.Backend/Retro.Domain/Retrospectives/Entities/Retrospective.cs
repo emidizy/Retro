@@ -103,6 +103,12 @@ public sealed class Retrospective : BaseEntity
         Touch();
     }
 
+    public void ReassignCreator(Guid userId)
+    {
+        CreatedByUserId = userId;
+        Touch();
+    }
+
     public void SetVotesPerParticipant(int votes)
     {
         if (votes is < 1 or > 50)
