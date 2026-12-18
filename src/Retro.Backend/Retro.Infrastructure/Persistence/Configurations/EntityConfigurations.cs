@@ -90,6 +90,8 @@ public sealed class RetrospectiveConfiguration : IEntityTypeConfiguration<Retros
         builder.Property(x => x.ReviewFilter).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(x => x.ReviewFilterParticipantId);
         builder.Property(x => x.ReviewSpeakerParticipantId);
+        builder.Property(x => x.IsFocusModeActive).IsRequired();
+        builder.Property(x => x.FocusEntryKey).HasMaxLength(100);
         builder.HasOne(x => x.Team).WithMany(t => t.Retrospectives).HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.InvitationTokenHash).IsUnique();

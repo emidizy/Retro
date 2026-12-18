@@ -403,7 +403,9 @@ public sealed class RetrospectiveService(
                 request.Active,
                 request.Filter,
                 request.FilterParticipantId,
-                request.SpeakerParticipantId);
+                request.SpeakerParticipantId,
+                request.FocusActive,
+                request.FocusEntryKey);
         }
         catch (InvalidOperationException ex)
         {
@@ -771,7 +773,9 @@ public sealed class RetrospectiveService(
         Active = retrospective.IsReviewModeActive,
         Filter = retrospective.ReviewFilter,
         FilterParticipantId = retrospective.ReviewFilterParticipantId,
-        SpeakerParticipantId = retrospective.ReviewSpeakerParticipantId
+        SpeakerParticipantId = retrospective.ReviewSpeakerParticipantId,
+        FocusActive = retrospective.IsFocusModeActive,
+        FocusEntryKey = retrospective.FocusEntryKey
     };
 
     private static bool IsInvitationActive(Retrospective retrospective)

@@ -13,6 +13,8 @@ export interface ReviewState {
   filter: ReviewFilterType;
   filterParticipantId?: string | null;
   speakerParticipantId?: string | null;
+  focusActive: boolean;
+  focusEntryKey?: string | null;
 }
 
 export interface RetrospectiveColumn {

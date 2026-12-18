@@ -333,6 +333,10 @@ namespace Retro.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CreatedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("FocusEntryKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<DateTime?>("InvitationRevokedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -344,6 +348,9 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(64)");
 
                     b.Property<bool>("IsFeedbackLocked")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsFocusModeActive")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsReviewModeActive")

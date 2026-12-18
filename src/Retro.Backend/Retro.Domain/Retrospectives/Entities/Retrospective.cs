@@ -49,6 +49,10 @@ public sealed class Retrospective : BaseEntity
 
     public Guid? ReviewSpeakerParticipantId { get; private set; }
 
+    public bool IsFocusModeActive { get; private set; }
+
+    public string? FocusEntryKey { get; private set; }
+
     public string? InvitationTokenHash { get; private set; }
 
     public DateTime? InvitationTokenExpiresAt { get; private set; }
@@ -147,6 +151,8 @@ public sealed class Retrospective : BaseEntity
         ReviewFilter = ReviewFilterType.All;
         ReviewFilterParticipantId = null;
         ReviewSpeakerParticipantId = null;
+        IsFocusModeActive = false;
+        FocusEntryKey = null;
     }
 
     public void SetFeedbackLocked(bool locked)
@@ -164,7 +170,9 @@ public sealed class Retrospective : BaseEntity
         bool active,
         ReviewFilterType filter,
         Guid? filterParticipantId,
-        Guid? speakerParticipantId)
+        Guid? speakerParticipantId,
+        bool focusActive,
+        string? focusEntryKey)
     {
         if (Status != RetrospectiveStatus.Discussing)
         {
@@ -188,10 +196,22 @@ public sealed class Retrospective : BaseEntity
             throw new ArgumentException("A participant is required for the participant filter.", nameof(filterParticipantId));
         }
 
+        if (focusActive && string.IsNullOrWhiteSpace(focusEntryKey))
+        {
+            throw new ArgumentException("A focus entry key is required when focus mode is active.", nameof(focusEntryKey));
+        }
+
+        if (focusEntryKey is { Length: > 100 })
+        {
+            throw new ArgumentException("The focus entry key cannot exceed 100 characters.", nameof(focusEntryKey));
+        }
+
         IsReviewModeActive = true;
         ReviewFilter = filter;
         ReviewFilterParticipantId = filter == ReviewFilterType.Participant ? filterParticipantId : null;
         ReviewSpeakerParticipantId = speakerParticipantId;
+        IsFocusModeActive = focusActive;
+        FocusEntryKey = focusActive ? focusEntryKey!.Trim() : null;
         Touch();
     }
 

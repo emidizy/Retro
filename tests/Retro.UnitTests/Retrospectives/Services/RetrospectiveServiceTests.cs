@@ -588,6 +588,31 @@ public class RetrospectiveServiceTests
             facilitator,
             seeded.Retrospective.Id,
             new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.All, SpeakerParticipantId = guest.Id });
+        var missingFocusKey = await service.SetReviewStateAsync(
+            facilitator,
+            seeded.Retrospective.Id,
+            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.All, FocusActive = true });
+        var focus = await service.SetReviewStateAsync(
+            facilitator,
+            seeded.Retrospective.Id,
+            new UpdateReviewStateRequest
+            {
+                Active = true,
+                Filter = ReviewFilterType.All,
+                SpeakerParticipantId = guest.Id,
+                FocusActive = true,
+                FocusEntryKey = "group:focus-test"
+            });
+        var focusExit = await service.SetReviewStateAsync(
+            facilitator,
+            seeded.Retrospective.Id,
+            new UpdateReviewStateRequest
+            {
+                Active = true,
+                Filter = ReviewFilterType.All,
+                SpeakerParticipantId = guest.Id,
+                FocusActive = false
+            });
         var reset = await service.SetReviewStateAsync(
             facilitator,
             seeded.Retrospective.Id,
@@ -605,11 +630,19 @@ public class RetrospectiveServiceTests
         Assert.That(speaker.Data!.SpeakerParticipantId, Is.EqualTo(guest.Id));
         Assert.That(speaker.Data.Filter, Is.EqualTo(ReviewFilterType.All));
         Assert.That(speaker.Data.FilterParticipantId, Is.Null);
+        Assert.That(missingFocusKey.Error, Is.EqualTo(ResultError.Invalid));
+        Assert.That(focus.IsSuccess, Is.True);
+        Assert.That(focus.Data!.FocusActive, Is.True);
+        Assert.That(focus.Data.FocusEntryKey, Is.EqualTo("group:focus-test"));
+        Assert.That(focusExit.Data!.FocusActive, Is.False);
+        Assert.That(focusExit.Data.FocusEntryKey, Is.Null);
         Assert.That(reset.Data!.Active, Is.False);
         Assert.That(reset.Data.Filter, Is.EqualTo(ReviewFilterType.All));
         Assert.That(reset.Data.FilterParticipantId, Is.Null);
         Assert.That(reset.Data.SpeakerParticipantId, Is.Null);
-        Assert.That(notifier.Events.Count(e => e.EventType == "ReviewStateChanged"), Is.EqualTo(3));
+        Assert.That(reset.Data.FocusActive, Is.False);
+        Assert.That(reset.Data.FocusEntryKey, Is.Null);
+        Assert.That(notifier.Events.Count(e => e.EventType == "ReviewStateChanged"), Is.EqualTo(5));
         var saved = await database.Context.Retrospectives.AsNoTracking().SingleAsync(r => r.Id == seeded.Retrospective.Id);
         Assert.That(saved.IsReviewModeActive, Is.False);
     }
@@ -645,7 +678,13 @@ public class RetrospectiveServiceTests
         await service.SetReviewStateAsync(
             facilitator,
             seeded.Retrospective.Id,
-            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.All });
+            new UpdateReviewStateRequest
+            {
+                Active = true,
+                Filter = ReviewFilterType.All,
+                FocusActive = true,
+                FocusEntryKey = "card:focus-test"
+            });
 
         // Act
         var completed = await service.CompleteAsync(facilitator, seeded.Retrospective.Id);
@@ -657,6 +696,8 @@ public class RetrospectiveServiceTests
         Assert.That(detail.Data.ReviewState.Filter, Is.EqualTo(ReviewFilterType.All));
         Assert.That(detail.Data.ReviewState.FilterParticipantId, Is.Null);
         Assert.That(detail.Data.ReviewState.SpeakerParticipantId, Is.Null);
+        Assert.That(detail.Data.ReviewState.FocusActive, Is.False);
+        Assert.That(detail.Data.ReviewState.FocusEntryKey, Is.Null);
     }
 
     private static RetrospectiveService CreateService(TestDatabase database, RecordingNotifier notifier)

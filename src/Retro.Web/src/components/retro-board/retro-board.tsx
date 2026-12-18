@@ -4,7 +4,7 @@ import type { ActionItem, ActionItemStatus } from '../../models/action-items';
 import type { ReactionType } from '../../models/engagement';
 import type { FeedbackDraft } from '../../models/drafts';
 import type { FeedbackGroup, FeedbackItem } from '../../models/feedback';
-import type { RetrospectiveColumn, RetrospectiveDetail, RetroSession, ReviewFilterType } from '../../models/retrospectives';
+import type { RetrospectiveColumn, RetrospectiveDetail, RetroSession, ReviewFilterType, ReviewState } from '../../models/retrospectives';
 import { ApiError } from '../../services/api';
 import { createAction, deleteAction, updateAction } from '../../services/action-items';
 import { confirmAction } from '../../services/confirm';
@@ -33,6 +33,7 @@ import {
   updateRetrospective,
   updateReviewState,
 } from '../../services/retrospectives';
+import type { UpdateReviewStateRequest } from '../../services/retrospectives';
 import { connectRetroRealtime } from '../../services/realtime';
 import { getRetroSession, getSession, setRetroSession } from '../../services/session';
 import { navigate } from '../../services/router';
@@ -42,6 +43,9 @@ import {
   applyRealtimeEvent,
   applyReviewFilter,
   columnBoardEntries,
+  focusQueue,
+  focusSlideHasAnonymous,
+  focusSlideOwners,
   inactiveReviewState,
   normalizeReviewState,
   orderedColumns,
@@ -61,6 +65,7 @@ import { renderDraftsPanel } from './parts/drafts-panel';
 import { renderFeedbackCard } from './parts/feedback-card';
 import { renderFeedbackComposer } from './parts/feedback-composer';
 import { renderFeedbackStack } from './parts/feedback-stack';
+import { renderFocusStage } from './parts/focus-stage';
 import { renderRealtimeStatus } from './parts/realtime-status';
 import type { RealtimeStatus } from './parts/realtime-status';
 import { renderReviewBar } from './parts/review-bar';
@@ -209,6 +214,7 @@ export class RetroBoard {
 
   componentDidLoad() {
     window.addEventListener('pointerdown', this.onDocumentPointerDown);
+    window.addEventListener('keydown', this.onDocumentKeyDown);
   }
 
   componentDidRender() {
@@ -237,6 +243,13 @@ export class RetroBoard {
       input?.focus({ preventScroll: true });
       input?.select();
     }
+
+    if (this.detail && normalizeReviewState(this.detail.reviewState).focusActive) {
+      const stage = this.host.querySelector<HTMLElement>('.focus-stage');
+      if (stage && !stage.contains(document.activeElement)) {
+        stage.focus({ preventScroll: true });
+      }
+    }
   }
 
   disconnectedCallback() {
@@ -244,6 +257,7 @@ export class RetroBoard {
     this.removeColumnDragListeners();
     this.cancelCardDrag();
     window.removeEventListener('pointerdown', this.onDocumentPointerDown);
+    window.removeEventListener('keydown', this.onDocumentKeyDown);
     void this.connection?.stop();
     this.connection = null;
   }
@@ -1077,14 +1091,40 @@ export class RetroBoard {
     }, 'Could not update the session settings.');
   }
 
+  private isFacilitatorSession(): boolean {
+    return !!this.detail?.isFacilitator || !!this.retroSession?.isFacilitator;
+  }
+
+  private reviewRequest(
+    state: ReviewState,
+    speakerParticipantId: string | null,
+    focusActive: boolean,
+    focusEntryKey: string | null,
+  ): UpdateReviewStateRequest {
+    return {
+      active: true,
+      filter: state.filter,
+      filterParticipantId: state.filter === 'Participant' ? state.filterParticipantId ?? null : null,
+      speakerParticipantId,
+      focusActive,
+      focusEntryKey,
+    };
+  }
+
+  private currentFocusContext() {
+    if (!this.detail) {
+      return null;
+    }
+
+    const reviewState = normalizeReviewState(this.detail.reviewState);
+    const queue = focusQueue({ ...this.detail, reviewState });
+    const slide = queue.find((entry) => entry.key === reviewState.focusEntryKey) ?? null;
+    return { reviewState, queue, slide };
+  }
+
   private async updateReview(
-    request: {
-      active: boolean;
-      filter: ReviewFilterType;
-      filterParticipantId?: string | null;
-      speakerParticipantId?: string | null;
-    },
-    options: { clearSpoken?: boolean } = {},
+    request: UpdateReviewStateRequest,
+    options: { clearSpoken?: boolean; fallback?: string } = {},
   ): Promise<void> {
     if (!this.token) {
       return;
@@ -1099,13 +1139,20 @@ export class RetroBoard {
       if (options.clearSpoken || !reviewState.active) {
         this.spokenParticipantIds = [];
       }
-    }, 'Could not update review mode.');
+    }, options.fallback ?? 'Could not update review mode.');
   }
 
   private readonly toggleReviewMode = (): void => {
     const active = !normalizeReviewState(this.detail?.reviewState).active;
     void this.updateReview(
-      { active, filter: 'All', filterParticipantId: null, speakerParticipantId: null },
+      {
+        active,
+        filter: 'All',
+        filterParticipantId: null,
+        speakerParticipantId: null,
+        focusActive: false,
+        focusEntryKey: null,
+      },
       { clearSpoken: !active },
     );
   };
@@ -1116,14 +1163,185 @@ export class RetroBoard {
       filter,
       filterParticipantId: filter === 'Participant' ? participantId ?? null : null,
       speakerParticipantId: null,
+      focusActive: false,
+      focusEntryKey: null,
     });
   };
 
   private readonly resetReview = (): void => {
     void this.updateReview(
-      { active: true, filter: 'All', filterParticipantId: null, speakerParticipantId: null },
+      {
+        active: true,
+        filter: 'All',
+        filterParticipantId: null,
+        speakerParticipantId: null,
+        focusActive: false,
+        focusEntryKey: null,
+      },
       { clearSpoken: true },
     );
+  };
+
+  private readonly startFocus = (): void => {
+    if (!this.detail) {
+      return;
+    }
+
+    const context = this.currentFocusContext();
+    const slide = context?.queue[0];
+    if (!context || !slide || !context.reviewState.active) {
+      return;
+    }
+
+    const owners = focusSlideOwners(this.detail, slide);
+    void this.updateReview(
+      this.reviewRequest(context.reviewState, owners[0]?.id ?? null, true, slide.key),
+      { fallback: 'Could not start the focus walkthrough.' },
+    );
+  };
+
+  private readonly exitFocus = (): void => {
+    if (!this.detail) {
+      return;
+    }
+
+    const state = normalizeReviewState(this.detail.reviewState);
+    if (!state.active) {
+      return;
+    }
+
+    void this.updateReview(this.reviewRequest(state, null, false, null), {
+      fallback: 'Could not exit focus mode.',
+    });
+  };
+
+  private async navigateFocus(direction: 'prev' | 'next'): Promise<void> {
+    if (!this.detail || !this.token || this.detail.status !== 'Discussing') {
+      return;
+    }
+
+    const context = this.currentFocusContext();
+    if (!context || !context.reviewState.active || !context.reviewState.focusActive || context.queue.length === 0) {
+      return;
+    }
+
+    const currentIndex = context.slide ? context.queue.indexOf(context.slide) : 0;
+    const targetIndex = currentIndex + (direction === 'next' ? 1 : -1);
+    if (targetIndex < 0 || targetIndex >= context.queue.length) {
+      return;
+    }
+
+    const target = context.queue[targetIndex];
+    const owners = focusSlideOwners(this.detail, target);
+    await this.updateReview(
+      this.reviewRequest(context.reviewState, owners[0]?.id ?? null, true, target.key),
+      { fallback: 'Could not move the focus walkthrough.' },
+    );
+  }
+
+  private async selectFocusOwner(participantId: string): Promise<void> {
+    if (!this.detail) {
+      return;
+    }
+
+    const context = this.currentFocusContext();
+    if (!context?.slide || !context.reviewState.active || !context.reviewState.focusActive) {
+      return;
+    }
+
+    const owners = focusSlideOwners(this.detail, context.slide);
+    if (!owners.some((owner) => owner.id === participantId) || context.reviewState.speakerParticipantId === participantId) {
+      return;
+    }
+
+    await this.updateReview(
+      this.reviewRequest(context.reviewState, participantId, true, context.slide.key),
+      { fallback: 'Could not select the speaker.' },
+    );
+  }
+
+  private async jumpToFocusEntry(key: string): Promise<void> {
+    if (!this.detail || !this.token || this.detail.status !== 'Discussing') {
+      return;
+    }
+
+    const reviewState = normalizeReviewState(this.detail.reviewState);
+    if (!reviewState.active) {
+      return;
+    }
+
+    const queue = focusQueue({ ...this.detail, reviewState });
+    const slide = queue.find((entry) => entry.key === key);
+    if (!slide) {
+      return;
+    }
+
+    const owners = focusSlideOwners(this.detail, slide);
+    await this.updateReview(
+      this.reviewRequest(reviewState, owners[0]?.id ?? null, true, slide.key),
+      { fallback: 'Could not focus that entry.' },
+    );
+  }
+
+  private async nextFocusOwner(): Promise<void> {
+    if (!this.detail) {
+      return;
+    }
+
+    const context = this.currentFocusContext();
+    if (!context?.slide || !context.reviewState.active || !context.reviewState.focusActive) {
+      return;
+    }
+
+    const owners = focusSlideOwners(this.detail, context.slide);
+    if (owners.length <= 1) {
+      return;
+    }
+
+    const currentIndex = owners.findIndex((owner) => owner.id === context.reviewState.speakerParticipantId);
+    const nextOwner = owners[(currentIndex + 1) % owners.length];
+    await this.updateReview(
+      this.reviewRequest(context.reviewState, nextOwner.id, true, context.slide.key),
+      { fallback: 'Could not advance the speaker.' },
+    );
+  }
+
+  private readonly onDocumentKeyDown = (event: KeyboardEvent): void => {
+    if (!this.detail || this.detail.status !== 'Discussing') {
+      return;
+    }
+
+    const reviewState = normalizeReviewState(this.detail.reviewState);
+    if (!reviewState.active || !reviewState.focusActive) {
+      return;
+    }
+
+    if (event.target instanceof HTMLElement) {
+      const tag = event.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target.isContentEditable) {
+        return;
+      }
+    }
+
+    if (event.key === 'Escape') {
+      if (this.isFacilitatorSession()) {
+        event.preventDefault();
+        this.exitFocus();
+      }
+      return;
+    }
+
+    if (!this.isFacilitatorSession()) {
+      return;
+    }
+
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      void this.navigateFocus('next');
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      void this.navigateFocus('prev');
+    }
   };
 
   private async pickRandomSpeaker(): Promise<void> {
@@ -1156,6 +1374,8 @@ export class RetroBoard {
           filterParticipantId:
             reviewState.filter === 'Participant' ? reviewState.filterParticipantId ?? null : null,
           speakerParticipantId: chosen.id,
+          focusActive: reviewState.focusActive,
+          focusEntryKey: reviewState.focusEntryKey ?? null,
         },
         this.token!,
       );
@@ -1970,6 +2190,13 @@ export class RetroBoard {
     const reviewFilterChoices = reviewFilterParticipants(detail, reviewState.filterParticipantId);
     const reviewAnonymousCards = reviewAnonymousCount(detail);
     const speakerCandidates = reviewState.active ? reviewSpeakerCandidates(detail, reviewState) : [];
+    const reviewFocusQueue = focusQueue({ ...detail, reviewState });
+    const focusActive = reviewState.active && reviewState.focusActive;
+    const focusIndexRaw = reviewFocusQueue.findIndex((entry) => entry.key === reviewState.focusEntryKey);
+    const focusIndex = focusIndexRaw >= 0 ? focusIndexRaw : 0;
+    const focusSlide = focusActive ? reviewFocusQueue[focusIndex] ?? null : null;
+    const focusOwners = focusSlide ? focusSlideOwners(detail, focusSlide) : [];
+    const focusHasAnonymous = focusSlide ? focusSlideHasAnonymous(focusSlide) : false;
     const canReorderColumns = !isCompleted && (hasParticipant || isFacilitator);
     const canManageColumns = isFacilitator && detail.workspacePlan === 'Pro' && !isCompleted;
     const canDragCards = hasParticipant && detail.status === 'Discussing' && !this.busy;
@@ -1994,6 +2221,7 @@ export class RetroBoard {
         canDrag: canDragCards,
         inStack,
         speaking: reviewItemIsSpeaking(item, reviewState),
+        canFocus: isFacilitator && reviewState.active,
         menuOpen: this.openCardMenuId === item.id,
         onCardPointerDown: (target, event) => {
           this.onCardPointerDown(target, event);
@@ -2003,6 +2231,9 @@ export class RetroBoard {
         },
         onRemoveFromStack: (target) => {
           void this.removeFromStack(target);
+        },
+        onFocus: (target) => {
+          void this.jumpToFocusEntry(target.groupId ? `group:${target.groupId}` : `card:${target.id}`);
         },
         onStartEdit: (target) => {
           this.startEditFeedback(target);
@@ -2233,7 +2464,9 @@ export class RetroBoard {
               anonymousCount: reviewAnonymousCards,
               visibleFeedback: visibleReviewFeedback,
               spokenParticipantIds: this.spokenParticipantIds,
+              focusAvailable: reviewFocusQueue.length > 0,
               onToggle: () => this.toggleReviewMode(),
+              onStartFocus: () => this.startFocus(),
               onFilterChange: (filter, participantId) => this.changeReviewFilter(filter, participantId),
               onPickSpeaker: () => {
                 void this.pickRandomSpeaker();
@@ -2375,12 +2608,16 @@ export class RetroBoard {
                             expanded: this.expandedGroupIds.includes(entry.group.id),
                             busy: this.busy,
                             canManage: hasParticipant && detail.status === 'Discussing' && !this.busy,
+                            canFocus: isFacilitator && reviewState.active,
                             speaking: entry.items.some((item) => reviewItemIsSpeaking(item, reviewState)),
                             menuOpen: this.openStackMenuId === entry.group.id,
                             editingTitle: this.editingGroupId === entry.group.id,
                             editTitle: this.editGroupTitle,
                             onToggleExpand: (group) => {
                               this.toggleGroupExpanded(group.id);
+                            },
+                            onFocus: (group) => {
+                              void this.jumpToFocusEntry(`group:${group.id}`);
                             },
                             onToggleMenu: (group, event) => {
                               this.toggleStackMenu(group.id, event);
@@ -2467,6 +2704,36 @@ export class RetroBoard {
             },
           })}
         </div>
+
+        {focusActive
+          ? renderFocusStage({
+              isFacilitator,
+              busy: this.busy,
+              canReact: hasParticipant && detail.status === 'Discussing',
+              slide: focusSlide,
+              index: focusIndex,
+              total: reviewFocusQueue.length,
+              owners: focusOwners,
+              hasAnonymous: focusHasAnonymous,
+              speakerParticipantId: reviewState.speakerParticipantId,
+              onToggleReaction: (item, reactionType) => {
+                void this.toggleReaction(item, reactionType);
+              },
+              onExit: () => this.exitFocus(),
+              onPrev: () => {
+                void this.navigateFocus('prev');
+              },
+              onNext: () => {
+                void this.navigateFocus('next');
+              },
+              onNextOwner: () => {
+                void this.nextFocusOwner();
+              },
+              onSelectOwner: (participantId) => {
+                void this.selectFocusOwner(participantId);
+              },
+            })
+          : null}
       </div>
     );
   }

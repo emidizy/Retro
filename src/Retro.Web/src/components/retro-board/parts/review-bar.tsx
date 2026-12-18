@@ -13,7 +13,9 @@ export interface ReviewBarProps {
   anonymousCount: number;
   visibleFeedback: FeedbackItem[];
   spokenParticipantIds: string[];
+  focusAvailable: boolean;
   onToggle: () => void;
+  onStartFocus: () => void;
   onFilterChange: (filter: ReviewFilterType, participantId?: string | null) => void;
   onPickSpeaker: () => void;
   onReset: () => void;
@@ -29,7 +31,9 @@ export function renderReviewBar({
   anonymousCount,
   visibleFeedback,
   spokenParticipantIds,
+  focusAvailable,
   onToggle,
+  onStartFocus,
   onFilterChange,
   onPickSpeaker,
   onReset,
@@ -89,15 +93,28 @@ export function renderReviewBar({
           </span>
         </div>
         {isFacilitator ? (
-          <button
-            class={{ 'btn': true, 'btn--small': true, 'btn--primary': !active }}
-            type="button"
-            aria-pressed={active ? 'true' : 'false'}
-            disabled={busy}
-            onClick={onToggle}
-          >
-            {active ? 'Exit review mode' : 'Start review mode'}
-          </button>
+          <div class="review-bar__actions">
+            {active ? (
+              <button
+                class="btn btn--small"
+                type="button"
+                disabled={busy || !focusAvailable || reviewState.focusActive}
+                title="Walk through the board left to right, one group or card at a time."
+                onClick={onStartFocus}
+              >
+                {reviewState.focusActive ? 'Focus active' : 'Start focus'}
+              </button>
+            ) : null}
+            <button
+              class={{ 'btn': true, 'btn--small': true, 'btn--primary': !active }}
+              type="button"
+              aria-pressed={active ? 'true' : 'false'}
+              disabled={busy}
+              onClick={onToggle}
+            >
+              {active ? 'Exit review mode' : 'Start review mode'}
+            </button>
+          </div>
         ) : null}
       </div>
 

@@ -45,6 +45,8 @@ export interface UpdateReviewStateRequest {
   filter: ReviewFilterType;
   filterParticipantId?: string | null;
   speakerParticipantId?: string | null;
+  focusActive: boolean;
+  focusEntryKey?: string | null;
 }
 
 export const updateReviewState = (

@@ -147,7 +147,13 @@ public class RealtimeIntegrationTests
         var updated = await api.SendAsync<RetrospectiveReviewStateDto>(
             HttpMethod.Put,
             $"/api/retrospectives/{active.RetrospectiveId}/review-state",
-            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.All },
+            new UpdateReviewStateRequest
+            {
+                Active = true,
+                Filter = ReviewFilterType.All,
+                FocusActive = true,
+                FocusEntryKey = "card:realtime-focus"
+            },
             active.FacilitatorToken);
         var facilitatorEvent = await facilitatorReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var guestEvent = await guestReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -157,9 +163,13 @@ public class RealtimeIntegrationTests
         Assert.That(updated.Status, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(updated.Body!.Data!.Active, Is.True);
         Assert.That(updated.Body.Data.Filter, Is.EqualTo(ReviewFilterType.All));
+        Assert.That(updated.Body.Data.FocusActive, Is.True);
+        Assert.That(updated.Body.Data.FocusEntryKey, Is.EqualTo("card:realtime-focus"));
         Assert.That(facilitatorEvent.Active, Is.True);
         Assert.That(guestEvent.Active, Is.True);
         Assert.That(guestEvent.Filter, Is.EqualTo(ReviewFilterType.All));
+        Assert.That(guestEvent.FocusActive, Is.True);
+        Assert.That(guestEvent.FocusEntryKey, Is.EqualTo("card:realtime-focus"));
     }
 
     private static async Task<ActiveRetro> CreateActiveRetroAsync(
