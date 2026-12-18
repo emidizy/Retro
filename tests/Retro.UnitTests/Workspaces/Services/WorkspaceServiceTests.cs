@@ -325,6 +325,47 @@ public class WorkspaceServiceTests
     }
 
     [Test]
+    public async Task UpdateWorkspace_AllowsOwnerAndAdminButNotMemberOrBlankName()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var admin = await TestData.AddUserAsync(database, "admin@test.local", "Admin");
+        var member = await TestData.AddUserAsync(database, "member@test.local", "Member");
+        await TestData.AddWorkspaceMemberAsync(database, seeded, admin, WorkspaceRole.Admin);
+        await TestData.AddWorkspaceMemberAsync(database, seeded, member, WorkspaceRole.Member);
+        var service = CreateService(database);
+
+        // Act
+        var adminResult = await service.UpdateWorkspaceAsync(
+            admin.Id,
+            seeded.Workspace.Id,
+            new UpdateWorkspaceRequest { Name = "  Renamed by admin  " });
+        var ownerResult = await service.UpdateWorkspaceAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            new UpdateWorkspaceRequest { Name = "Owner workspace" });
+        var memberResult = await service.UpdateWorkspaceAsync(
+            member.Id,
+            seeded.Workspace.Id,
+            new UpdateWorkspaceRequest { Name = "Member rename" });
+        var blankResult = await service.UpdateWorkspaceAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            new UpdateWorkspaceRequest { Name = "   " });
+
+        // Assert
+        Assert.That(adminResult.IsSuccess, Is.True);
+        Assert.That(adminResult.Data!.Name, Is.EqualTo("Renamed by admin"));
+        Assert.That(ownerResult.IsSuccess, Is.True);
+        Assert.That(ownerResult.Data!.Name, Is.EqualTo("Owner workspace"));
+        Assert.That(memberResult.IsSuccess, Is.False);
+        Assert.That(memberResult.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(blankResult.IsSuccess, Is.False);
+        Assert.That((await database.Context.Workspaces.FindAsync(seeded.Workspace.Id))!.Name, Is.EqualTo("Owner workspace"));
+    }
+
+    [Test]
     public async Task FindAndAdminHelpers_BehaveByRoleAndMembership()
     {
         // Arrange

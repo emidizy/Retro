@@ -102,6 +102,108 @@
   margin: 6px 0 2px;
 }
 
+.workspace-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.workspace-name-row h2 {
+  margin: 6px 0 2px;
+}
+
+.workspace-name-edit {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.workspace-name-edit:hover:not(:disabled) {
+  background: var(--surface-muted);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.workspace-name-edit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.workspace-name-edit svg,
+.workspace-name-action svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.workspace-name-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.workspace-name-input {
+  flex: 1 1 240px;
+  width: min(420px, 100%);
+  max-width: 420px;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 2.4vw, 26px);
+  font-weight: 600;
+  line-height: 1.15;
+  padding: 4px 8px;
+}
+
+.workspace-name-action {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.workspace-name-action:hover:not(:disabled) {
+  background: var(--surface-muted);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.workspace-name-action:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.workspace-name-action--save {
+  color: var(--success);
+}
+
+.workspace-name-action--save:hover:not(:disabled) {
+  background: var(--went-well-soft);
+  border-color: var(--success);
+  color: var(--success);
+}
+
 .dashboard__badges {
   display: flex;
   gap: 6px;

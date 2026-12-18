@@ -83,6 +83,37 @@ public sealed class WorkspaceService(
         return Result<WorkspaceDto>.Success(Map(membership.Workspace, membership.Role, memberCount, teamCount));
     }
 
+    public async Task<Result<WorkspaceDto>> UpdateWorkspaceAsync(
+        Guid userId,
+        Guid workspaceId,
+        UpdateWorkspaceRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name))
+        {
+            return Result<WorkspaceDto>.Failure("Workspace name is required.");
+        }
+
+        var membership = await FindMembershipAsync(userId, workspaceId, cancellationToken);
+        if (membership is null)
+        {
+            return Result<WorkspaceDto>.Failure("Workspace not found.", ResultError.NotFound);
+        }
+
+        if (membership.Role is not (WorkspaceRole.Owner or WorkspaceRole.Admin))
+        {
+            return Result<WorkspaceDto>.Failure("Only workspace owners and admins can rename the workspace.", ResultError.Forbidden);
+        }
+
+        var workspace = await db.Workspaces.SingleAsync(w => w.Id == workspaceId, cancellationToken);
+        workspace.Rename(request.Name);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var memberCount = await db.WorkspaceMembers.CountAsync(m => m.WorkspaceId == workspaceId, cancellationToken);
+        var teamCount = await db.Teams.CountAsync(t => t.WorkspaceId == workspaceId, cancellationToken);
+        return Result<WorkspaceDto>.Success(Map(workspace, membership.Role, memberCount, teamCount));
+    }
+
     public async Task<Result<WorkspaceMemberPageDto>> GetMembersAsync(
         Guid userId,
         Guid workspaceId,

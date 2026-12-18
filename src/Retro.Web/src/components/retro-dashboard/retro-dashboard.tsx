@@ -4,7 +4,7 @@ import type { Team } from '../../models/teams';
 import type { Workspace, WorkspaceMember } from '../../models/workspaces';
 import { listPlans } from '../../services/plans';
 import { createTeam, listTeams } from '../../services/teams';
-import { createWorkspace, getWorkspaceMembers, listWorkspaces } from '../../services/workspaces';
+import { createWorkspace, getWorkspaceMembers, listWorkspaces, updateWorkspace } from '../../services/workspaces';
 import { navigate } from '../../services/router';
 import { describeError } from '../../utils/format';
 import { renderMembersPanel } from './parts/members-panel';
@@ -37,6 +37,12 @@ export class RetroDashboard {
   @State() private newWorkspaceName = '';
 
   @State() private newTeamName = '';
+
+  @State() private editingWorkspaceName = false;
+
+  @State() private workspaceNameInput = '';
+
+  private workspaceNameInputEl?: HTMLInputElement;
 
   @State() private members: WorkspaceMember[] = [];
 
@@ -146,6 +152,7 @@ export class RetroDashboard {
 
     this.selectedWorkspaceId = workspaceId;
     this.actionError = null;
+    this.editingWorkspaceName = false;
     this.members = [];
     this.membersPage = 1;
     this.membersTotalCount = 0;
@@ -180,6 +187,48 @@ export class RetroDashboard {
       this.selectedWorkspaceId = created.id;
       await this.loadAll();
     }, 'Could not create the workspace.');
+  }
+
+  private startWorkspaceRename(): void {
+    const selected = this.selectedWorkspace;
+    if (!selected) {
+      return;
+    }
+
+    this.workspaceNameInput = selected.name;
+    this.editingWorkspaceName = true;
+    window.requestAnimationFrame(() => {
+      this.workspaceNameInputEl?.focus();
+      this.workspaceNameInputEl?.select();
+    });
+  }
+
+  private cancelWorkspaceRename(): void {
+    if (this.busy) {
+      return;
+    }
+
+    this.editingWorkspaceName = false;
+    this.workspaceNameInput = this.selectedWorkspace?.name ?? '';
+  }
+
+  private async submitWorkspaceRename(event: Event): Promise<void> {
+    event.preventDefault();
+    const selected = this.selectedWorkspace;
+    const name = this.workspaceNameInput.trim();
+    if (!selected || !name) {
+      return;
+    }
+
+    await this.run(async () => {
+      const updated = await updateWorkspace(selected.id, name);
+      this.workspaces = this.workspaces.map((workspace) => (workspace.id === updated.id ? updated : workspace));
+      this.teams = this.teams.map((team) =>
+        team.workspaceId === updated.id ? { ...team, workspaceName: updated.name } : team,
+      );
+      this.workspaceNameInput = updated.name;
+      this.editingWorkspaceName = false;
+    }, 'Could not rename the workspace.');
   }
 
   private async submitTeam(event: Event): Promise<void> {
@@ -252,6 +301,21 @@ export class RetroDashboard {
                 <Fragment>
                   {renderWorkspaceSummary({
                     selected,
+                    canManage: this.canManage,
+                    editingName: this.editingWorkspaceName,
+                    nameInput: this.workspaceNameInput,
+                    busy: this.busy,
+                    nameInputRef: (el) => {
+                      this.workspaceNameInputEl = el ?? undefined;
+                    },
+                    onNameInput: (value) => {
+                      this.workspaceNameInput = value;
+                    },
+                    onStartRename: () => this.startWorkspaceRename(),
+                    onCancelRename: () => this.cancelWorkspaceRename(),
+                    onSubmitRename: (event) => {
+                      void this.submitWorkspaceRename(event);
+                    },
                     onManagePlan: () => navigate(`/plans/${selected.id}`),
                   })}
 

@@ -44,6 +44,21 @@ public sealed class WorkspacesController(IWorkspaceService workspaceService) : B
         return result.IsSuccess ? Ok(result) : Failure(result);
     }
 
+    [HttpPut("{workspaceId:guid}")]
+    public async Task<IActionResult> UpdateWorkspace(
+        Guid workspaceId,
+        [FromBody] UpdateWorkspaceRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (Caller.UserId is not Guid userId)
+        {
+            return Failure(Result<WorkspaceDto>.Failure("Authentication required.", ResultError.Unauthorized));
+        }
+
+        var result = await workspaceService.UpdateWorkspaceAsync(userId, workspaceId, request, cancellationToken);
+        return result.IsSuccess ? Ok(result) : Failure(result);
+    }
+
     [HttpGet("{workspaceId:guid}/members")]
     public async Task<IActionResult> GetMembers(
         Guid workspaceId,

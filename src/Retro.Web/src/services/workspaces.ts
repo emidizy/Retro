@@ -16,6 +16,9 @@ export const createWorkspace = (name: string) =>
 export const getWorkspace = (workspaceId: string) =>
   api<Workspace>(`/workspaces/${workspaceId}`);
 
+export const updateWorkspace = (workspaceId: string, name: string) =>
+  api<Workspace>(`/workspaces/${workspaceId}`, { method: 'PUT', body: JSON.stringify({ name }) });
+
 export interface ListWorkspaceMembersParams {
   page?: number;
   pageSize?: number;

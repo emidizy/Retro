@@ -11,6 +11,8 @@ public interface IWorkspaceService
 
     Task<Result<WorkspaceDto>> GetWorkspaceAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default);
 
+    Task<Result<WorkspaceDto>> UpdateWorkspaceAsync(Guid userId, Guid workspaceId, UpdateWorkspaceRequest request, CancellationToken cancellationToken = default);
+
     Task<Result<WorkspaceMemberPageDto>> GetMembersAsync(
         Guid userId,
         Guid workspaceId,
