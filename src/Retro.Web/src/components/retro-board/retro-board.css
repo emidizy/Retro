@@ -746,7 +746,7 @@
 .board-column {
   flex: 1 0 260px;
   min-width: 260px;
-  max-width: 380px;
+  max-width: none;
   scroll-snap-align: start;
   background: var(--surface);
   border: 1px solid var(--line);
