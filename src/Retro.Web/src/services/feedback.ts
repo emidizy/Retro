@@ -1,4 +1,4 @@
-import type { FeedbackGroup, FeedbackItem } from '../models/feedback';
+import type { FeedbackGroup, FeedbackItem, GroupWithFeedbackResponse } from '../models/feedback';
 import { api } from './api';
 
 export const createFeedback = (
@@ -34,8 +34,19 @@ export const moveFeedback = (
   token: string,
 ) => api<FeedbackItem>(`/feedback/${feedbackId}/move`, { method: 'POST', body: JSON.stringify(move) }, token);
 
-export const createGroup = (retrospectiveId: string, title: string, token: string) =>
-  api<FeedbackGroup>(`/retrospectives/${retrospectiveId}/groups`, { method: 'POST', body: JSON.stringify({ title }) }, token);
+export const createGroup = (retrospectiveId: string, columnId: string, title: string, token: string) =>
+  api<FeedbackGroup>(
+    `/retrospectives/${retrospectiveId}/groups`,
+    { method: 'POST', body: JSON.stringify({ columnId, title }) },
+    token,
+  );
+
+export const groupFeedbackWith = (feedbackId: string, targetFeedbackId: string, token: string) =>
+  api<GroupWithFeedbackResponse>(
+    `/feedback/${feedbackId}/group-with`,
+    { method: 'POST', body: JSON.stringify({ targetFeedbackId }) },
+    token,
+  );
 
 export const updateGroup = (groupId: string, title: string, token: string) =>
   api<FeedbackGroup>(`/groups/${groupId}`, { method: 'PUT', body: JSON.stringify({ title }) }, token);

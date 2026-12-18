@@ -129,7 +129,7 @@ public class AuthorizationAndFlowTests
         var group = await api.SendAsync<FeedbackGroupDto>(
             HttpMethod.Post,
             $"/api/retrospectives/{created.Id}/groups",
-            new CreateFeedbackGroupRequest { Title = "Process" },
+            new CreateFeedbackGroupRequest { ColumnId = columnId, Title = "Process" },
             facilitatorJoin.Token);
         var groupData = group.Body!.Data!;
         var move = await api.SendAsync<FeedbackDto>(
@@ -207,6 +207,7 @@ public class AuthorizationAndFlowTests
         Assert.That(feedbackData.AuthorDisplayName, Is.EqualTo("Anonymous"));
         Assert.That(discuss.Status, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(group.Status, Is.EqualTo(HttpStatusCode.Created));
+        Assert.That(groupData.ColumnId, Is.EqualTo(columnId));
         Assert.That(move.Status, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(move.Body!.Data!.GroupId, Is.EqualTo(groupData.Id));
         Assert.That(reaction.Status, Is.EqualTo(HttpStatusCode.Created));

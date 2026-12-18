@@ -215,6 +215,7 @@ public sealed class FeedbackService(
             .Include(f => f.Participant)
             .Include(f => f.Reactions)
             .Include(f => f.Votes)
+            .Include(f => f.Group)
             .SingleOrDefaultAsync(f => f.Id == feedbackId, cancellationToken);
         if (item is null)
         {
@@ -238,6 +239,11 @@ public sealed class FeedbackService(
             return Result<FeedbackDto>.Failure("Specify a tab or group to move the feedback to.");
         }
 
+        if (request.GroupId.HasValue && request.RemoveFromGroup)
+        {
+            return Result<FeedbackDto>.Failure("Choose a group or remove the card from its group, not both.");
+        }
+
         if (request.ColumnId.HasValue)
         {
             var columnExists = await db.RetrospectiveColumns
@@ -247,31 +253,98 @@ public sealed class FeedbackService(
             {
                 return Result<FeedbackDto>.Failure("Tab not found.", ResultError.NotFound);
             }
-
-            item.MoveToColumn(request.ColumnId.Value);
         }
 
-        if (request.RemoveFromGroup)
+        var previousGroupId = item.GroupId;
+        if (request.GroupId.HasValue)
         {
-            item.AssignGroup(null);
-        }
-        else if (request.GroupId.HasValue)
-        {
-            var groupExists = await db.FeedbackGroups
+            var group = await db.FeedbackGroups
                 .AsNoTracking()
-                .AnyAsync(g => g.Id == request.GroupId.Value && g.RetrospectiveId == item.RetrospectiveId, cancellationToken);
-            if (!groupExists)
+                .SingleOrDefaultAsync(
+                    g => g.Id == request.GroupId.Value && g.RetrospectiveId == item.RetrospectiveId,
+                    cancellationToken);
+            if (group is null)
             {
                 return Result<FeedbackDto>.Failure("Group not found.", ResultError.NotFound);
             }
 
-            item.AssignGroup(request.GroupId.Value);
+            if (request.ColumnId.HasValue && request.ColumnId.Value != group.ColumnId)
+            {
+                return Result<FeedbackDto>.Failure("A group can only be used in its own tab.");
+            }
+
+            if (item.ColumnId != group.ColumnId)
+            {
+                item.MoveToColumn(group.ColumnId);
+            }
+
+            item.AssignGroup(group.Id);
+        }
+        else if (request.RemoveFromGroup)
+        {
+            if (request.ColumnId.HasValue && item.ColumnId != request.ColumnId.Value)
+            {
+                item.MoveToColumn(request.ColumnId.Value);
+            }
+
+            item.AssignGroup(null);
+        }
+        else if (request.ColumnId.HasValue && item.ColumnId != request.ColumnId.Value)
+        {
+            item.MoveToColumn(request.ColumnId.Value);
+            if (item.GroupId.HasValue)
+            {
+                item.AssignGroup(null);
+            }
+        }
+
+        FeedbackItem? remainingItem = null;
+        Guid? dissolvedGroupId = null;
+        if (previousGroupId.HasValue && item.GroupId != previousGroupId)
+        {
+            var remainingMembers = await db.FeedbackItems
+                .WithDetails()
+                .Where(f => f.GroupId == previousGroupId.Value && f.Id != item.Id)
+                .ToListAsync(cancellationToken);
+            if (remainingMembers.Count <= 1)
+            {
+                if (remainingMembers.Count == 1)
+                {
+                    remainingItem = remainingMembers[0];
+                    remainingItem.AssignGroup(null);
+                }
+
+                var previousGroup = await db.FeedbackGroups
+                    .SingleOrDefaultAsync(g => g.Id == previousGroupId.Value, cancellationToken);
+                if (previousGroup is not null)
+                {
+                    db.FeedbackGroups.Remove(previousGroup);
+                    dissolvedGroupId = previousGroup.Id;
+                }
+            }
         }
 
         await db.SaveChangesAsync(cancellationToken);
         metrics.FeedbackMoved();
         var response = item.ToDto(accessContext.ParticipantId);
+        if (dissolvedGroupId.HasValue)
+        {
+            metrics.FeedbackGroupDeleted();
+            await notifier.FeedbackGroupDeletedAsync(
+                item.RetrospectiveId,
+                new FeedbackGroupDeletedEvent
+                {
+                    FeedbackGroupId = dissolvedGroupId.Value,
+                    RetrospectiveId = item.RetrospectiveId
+                },
+                cancellationToken);
+        }
+
         await notifier.FeedbackMovedAsync(item.RetrospectiveId, item.ToDto(null), cancellationToken);
+        if (remainingItem is not null)
+        {
+            await notifier.FeedbackMovedAsync(item.RetrospectiveId, remainingItem.ToDto(null), cancellationToken);
+        }
 
         return Result<FeedbackDto>.Success(response);
     }

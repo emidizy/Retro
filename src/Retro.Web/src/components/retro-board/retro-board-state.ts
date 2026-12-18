@@ -61,6 +61,7 @@ export function applyRealtimeEvent(state: BoardRealtimeState, event: string, pay
         detail: {
           ...detail,
           columns: detail.columns.filter((column) => column.id !== payload.columnId),
+          groups: detail.groups.filter((group) => group.columnId !== payload.columnId),
           feedback: detail.feedback.filter((item) => item.columnId !== payload.columnId),
         },
       };
@@ -189,6 +190,46 @@ export function feedbackForColumn(detail: RetrospectiveDetail, columnId: string)
   }
 
   return [...items].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export interface FeedbackStackEntry {
+  group: FeedbackGroup;
+  items: FeedbackItem[];
+}
+
+export type ColumnBoardEntry =
+  | { type: 'stack'; group: FeedbackGroup; items: FeedbackItem[] }
+  | { type: 'card'; item: FeedbackItem };
+
+export function columnBoardEntries(detail: RetrospectiveDetail, columnId: string): ColumnBoardEntry[] {
+  const items = feedbackForColumn(detail, columnId);
+  const groupsById = new Map(
+    detail.groups
+      .filter((group) => group.columnId === columnId)
+      .map((group) => [group.id, group] as const),
+  );
+  const seen = new Set<string>();
+  const entries: ColumnBoardEntry[] = [];
+
+  for (const item of items) {
+    const group = item.groupId ? groupsById.get(item.groupId) : undefined;
+    if (!group) {
+      entries.push({ type: 'card', item });
+      continue;
+    }
+
+    if (seen.has(group.id)) {
+      continue;
+    }
+
+    seen.add(group.id);
+    const groupItems = items
+      .filter((entry) => entry.groupId === group.id)
+      .sort((a, b) => b.voteCount - a.voteCount || a.createdAt.localeCompare(b.createdAt));
+    entries.push({ type: 'stack', group, items: groupItems });
+  }
+
+  return entries;
 }
 
 export function groupTitle(detail: RetrospectiveDetail, groupId?: string | null): string | null {

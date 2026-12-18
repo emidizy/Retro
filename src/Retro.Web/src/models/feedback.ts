@@ -20,8 +20,14 @@ export interface FeedbackItem {
 export interface FeedbackGroup {
   id: string;
   retrospectiveId: string;
-  title: string;
+  columnId: string;
+  title?: string | null;
   createdAt: string;
   updatedAt?: string | null;
   feedbackCount: number;
+}
+
+export interface GroupWithFeedbackResponse {
+  group: FeedbackGroup;
+  movedFeedbackIds: string[];
 }

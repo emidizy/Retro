@@ -185,6 +185,20 @@ public sealed class RetrospectiveColumnService(
             draft.MoveToColumn(remaining[0].Id);
         }
 
+        var columnGroups = await db.FeedbackGroups
+            .Include(g => g.FeedbackItems)
+            .Where(g => g.ColumnId == columnId)
+            .ToListAsync(cancellationToken);
+        foreach (var group in columnGroups)
+        {
+            foreach (var item in group.FeedbackItems)
+            {
+                item.AssignGroup(null);
+            }
+
+            db.FeedbackGroups.Remove(group);
+        }
+
         db.RetrospectiveColumns.Remove(column);
         for (var index = 0; index < remaining.Count; index++)
         {
@@ -192,6 +206,14 @@ public sealed class RetrospectiveColumnService(
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        foreach (var group in columnGroups)
+        {
+            await notifier.FeedbackGroupDeletedAsync(
+                retrospectiveId,
+                new FeedbackGroupDeletedEvent { FeedbackGroupId = group.Id, RetrospectiveId = retrospectiveId },
+                cancellationToken);
+        }
+
         await notifier.ColumnDeletedAsync(
             retrospectiveId,
             new ColumnDeletedEvent { ColumnId = columnId, RetrospectiveId = retrospectiveId },

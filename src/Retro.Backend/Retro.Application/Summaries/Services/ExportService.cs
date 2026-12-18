@@ -113,7 +113,7 @@ public sealed class ExportService(
         {
             foreach (var group in summary.DiscussionHighlights.Groups)
             {
-                builder.AppendLine($"#### {group.Title}");
+                builder.AppendLine($"#### {group.Title ?? "Untitled stack"}");
                 if (group.Items.Count == 0)
                 {
                     builder.AppendLine("- _No feedback in this group._");

@@ -6,7 +6,9 @@ public sealed class FeedbackGroupDto
 
     public Guid RetrospectiveId { get; init; }
 
-    public required string Title { get; init; }
+    public Guid ColumnId { get; init; }
+
+    public string? Title { get; init; }
 
     public DateTime CreatedAt { get; init; }
 

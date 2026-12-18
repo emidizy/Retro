@@ -167,10 +167,13 @@ public sealed class FeedbackGroupConfiguration : IEntityTypeConfiguration<Feedba
     {
         builder.ToTable("FeedbackGroups");
         builder.HasKey(x => x.Id);
-        builder.Property(x => x.Title).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.ColumnId).IsRequired();
+        builder.Property(x => x.Title).HasMaxLength(200);
         builder.HasOne(x => x.Retrospective).WithMany(r => r.FeedbackGroups).HasForeignKey(x => x.RetrospectiveId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.Column).WithMany().HasForeignKey(x => x.ColumnId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne(x => x.CreatedByParticipant).WithMany().HasForeignKey(x => x.CreatedByParticipantId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.RetrospectiveId);
+        builder.HasIndex(x => new { x.RetrospectiveId, x.ColumnId });
     }
 }
 

@@ -13,9 +13,9 @@ import { createDraft, deleteDraft, listDrafts, publishAllDrafts, publishDraft, u
 import { addReaction, addVote, removeReaction, removeVote } from '../../services/engagement';
 import {
   createFeedback,
-  createGroup,
   deleteFeedback,
   deleteGroup,
+  groupFeedbackWith,
   moveFeedback,
   setFeedbackPrivacy,
   updateFeedback,
@@ -38,7 +38,7 @@ import { columnAccent, describeError } from '../../utils/format';
 import {
   applyFeedbackUpsert as upsertFeedback,
   applyRealtimeEvent,
-  feedbackForColumn,
+  columnBoardEntries,
   orderedColumns,
   remainingVotes,
   upsertActionItem,
@@ -49,7 +49,7 @@ import { renderBoardHeader } from './parts/board-header';
 import { renderDraftsPanel } from './parts/drafts-panel';
 import { renderFeedbackCard } from './parts/feedback-card';
 import { renderFeedbackComposer } from './parts/feedback-composer';
-import { renderGroupsPanel } from './parts/groups-panel';
+import { renderFeedbackStack } from './parts/feedback-stack';
 import { renderRealtimeStatus } from './parts/realtime-status';
 import type { RealtimeStatus } from './parts/realtime-status';
 
@@ -91,11 +91,15 @@ export class RetroBoard {
 
   @State() private editAnonymous = false;
 
-  @State() private newGroupTitle = '';
-
   @State() private editingGroupId: string | null = null;
 
   @State() private editGroupTitle = '';
+
+  @State() private expandedGroupIds: string[] = [];
+
+  @State() private openStackMenuId: string | null = null;
+
+  @State() private openCardMenuId: string | null = null;
 
   @State() private invitationLink: string | null = null;
 
@@ -153,9 +157,31 @@ export class RetroBoard {
 
   private columnDrag: { columnId: string; pointerId: number; initialOrder: string[] } | null = null;
 
+  private cardDrag: {
+    cardId: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    ghost: HTMLDivElement | null;
+    active: boolean;
+    grabOffsetX: number;
+    grabOffsetY: number;
+    dropTarget: { type: 'card' | 'stack' | 'column'; id: string } | null;
+  } | null = null;
+
   private pendingFlip: Map<string, DOMRect> | null = null;
 
+  private pendingCardFlip: Map<string, DOMRect> | null = null;
+
+  private dragAutoScrollFrame: number | null = null;
+
+  private dragPointerX = 0;
+
+  private dragPointerY = 0;
+
   private pendingFocusColumnId: string | null = null;
+
+  private pendingFocusGroupId: string | null = null;
 
   async connectedCallback() {
     await this.initialize();
@@ -172,16 +198,31 @@ export class RetroBoard {
       this.playFlip(previous);
     }
 
+    if (this.pendingCardFlip) {
+      const previous = this.pendingCardFlip;
+      this.pendingCardFlip = null;
+      this.playCardFlip(previous);
+    }
+
     if (this.pendingFocusColumnId) {
       const columnId = this.pendingFocusColumnId;
       this.pendingFocusColumnId = null;
       this.getColumnGrip(columnId)?.focus({ preventScroll: true });
+    }
+
+    if (this.pendingFocusGroupId) {
+      const groupId = this.pendingFocusGroupId;
+      this.pendingFocusGroupId = null;
+      const input = this.host.querySelector<HTMLInputElement>(`#stack-title-${groupId}`);
+      input?.focus({ preventScroll: true });
+      input?.select();
     }
   }
 
   disconnectedCallback() {
     this.destroyed = true;
     this.removeColumnDragListeners();
+    this.cancelCardDrag();
     window.removeEventListener('pointerdown', this.onDocumentPointerDown);
     void this.connection?.stop();
     this.connection = null;
@@ -424,14 +465,349 @@ export class RetroBoard {
     }, 'Could not update feedback privacy.');
   }
 
+  private getCardElement(cardId: string): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`.feedback-card[data-card-id="${cardId}"]`);
+  }
+
+  private removeCardDragListeners(): void {
+    window.removeEventListener('pointermove', this.onCardPointerMove);
+    window.removeEventListener('pointerup', this.onCardPointerUp);
+    window.removeEventListener('pointercancel', this.onCardPointerUp);
+  }
+
+  private clearCardDropHighlight(drag = this.cardDrag): void {
+    this.host
+      .querySelectorAll(
+        '.feedback-card--drop-target, .feedback-stack--drop-target, .board-column--drop-target',
+      )
+      .forEach((element) =>
+        element.classList.remove(
+          'feedback-card--drop-target',
+          'feedback-stack--drop-target',
+          'board-column--drop-target',
+        ),
+      );
+    if (drag) {
+      drag.dropTarget = null;
+    }
+  }
+
+  private startCardDrag(event: PointerEvent): void {
+    const drag = this.cardDrag;
+    if (!drag || drag.active) {
+      return;
+    }
+
+    const sourceEl = this.getCardElement(drag.cardId);
+    if (!sourceEl) {
+      return;
+    }
+
+    drag.active = true;
+    sourceEl.classList.add('feedback-card--drag-source');
+    document.body.classList.add('is-dragging-card');
+
+    const rect = sourceEl.getBoundingClientRect();
+    const ghost = document.createElement('div');
+    ghost.className = 'card-drag-ghost';
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.style.width = `${rect.width}px`;
+    ghost.style.left = `${rect.left}px`;
+    ghost.style.top = `${rect.top}px`;
+
+    const clone = sourceEl.cloneNode(true) as HTMLElement;
+    clone.classList.remove('feedback-card--drag-source', 'feedback-card--drop-target', 'feedback-card--draggable');
+    clone.removeAttribute('data-card-id');
+    clone.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
+    clone.querySelectorAll('button, a, input, select, textarea, label').forEach((element) => {
+      element.setAttribute('tabindex', '-1');
+      element.setAttribute('aria-hidden', 'true');
+    });
+    ghost.appendChild(clone);
+    document.body.appendChild(ghost);
+
+    drag.ghost = ghost;
+    drag.grabOffsetX = drag.startX - rect.left;
+    drag.grabOffsetY = drag.startY - rect.top;
+    this.dragPointerX = event.clientX;
+    this.dragPointerY = event.clientY;
+    this.startCardDragAutoScroll();
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+  }
+
+  private startCardDragAutoScroll(): void {
+    if (this.dragAutoScrollFrame !== null) {
+      return;
+    }
+
+    const step = () => {
+      const drag = this.cardDrag;
+      if (!drag?.active) {
+        this.dragAutoScrollFrame = null;
+        return;
+      }
+
+      const edge = 80;
+      const maxSpeed = 14;
+      const y = this.dragPointerY;
+      const x = this.dragPointerX;
+      let deltaY = 0;
+      if (y < edge) {
+        deltaY = -Math.max(2, Math.round(((edge - y) / edge) * maxSpeed));
+      } else if (y > window.innerHeight - edge) {
+        deltaY = Math.max(2, Math.round(((y - (window.innerHeight - edge)) / edge) * maxSpeed));
+      }
+
+      if (deltaY !== 0) {
+        window.scrollBy(0, deltaY);
+      }
+
+      const boardColumns = this.host.querySelector<HTMLElement>('.board-columns');
+      if (boardColumns) {
+        const rect = boardColumns.getBoundingClientRect();
+        if (x > rect.left && x < rect.right && x < edge) {
+          boardColumns.scrollLeft -= Math.max(2, Math.round(((edge - x) / edge) * maxSpeed));
+        } else if (x > rect.left && x < rect.right && x > window.innerWidth - edge) {
+          boardColumns.scrollLeft += Math.max(2, Math.round(((x - (window.innerWidth - edge)) / edge) * maxSpeed));
+        }
+      }
+
+      this.updateCardDropTarget(x, y);
+      this.dragAutoScrollFrame = window.requestAnimationFrame(step);
+    };
+
+    this.dragAutoScrollFrame = window.requestAnimationFrame(step);
+  }
+
+  private onCardPointerDown(item: FeedbackItem, event: PointerEvent): void {
+    if (event.button !== 0 || this.busy || !this.token || !this.detail || this.detail.status !== 'Discussing') {
+      return;
+    }
+
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest('button, a, input, select, textarea, label, form')) {
+      return;
+    }
+
+    if (this.editingFeedbackId === item.id || this.cardDrag) {
+      return;
+    }
+
+    const cardEl = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    if (!cardEl) {
+      return;
+    }
+
+    this.removeCardDragListeners();
+    this.cardDrag = {
+      cardId: item.id,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      ghost: null,
+      active: false,
+      grabOffsetX: 0,
+      grabOffsetY: 0,
+      dropTarget: null,
+    };
+    cardEl.setPointerCapture?.(event.pointerId);
+    window.addEventListener('pointermove', this.onCardPointerMove);
+    window.addEventListener('pointerup', this.onCardPointerUp);
+    window.addEventListener('pointercancel', this.onCardPointerUp);
+  }
+
+  private readonly onCardPointerMove = (event: PointerEvent): void => {
+    const drag = this.cardDrag;
+    if (!drag || event.pointerId !== drag.pointerId) {
+      return;
+    }
+
+    if (!drag.active) {
+      const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+      if (distance < 6) {
+        return;
+      }
+
+      this.startCardDrag(event);
+    }
+
+    if (!drag.active || !drag.ghost) {
+      return;
+    }
+
+    this.dragPointerX = event.clientX;
+    this.dragPointerY = event.clientY;
+
+    if (event.cancelable) {
+      event.preventDefault();
+    }
+
+    const dx = Math.round(event.clientX - drag.startX);
+    const dy = Math.round(event.clientY - drag.startY);
+    drag.ghost.style.transform = `translate(${dx}px, ${dy}px) rotate(1.2deg) scale(1.02)`;
+    this.updateCardDropTarget(event.clientX, event.clientY);
+  };
+
+  private updateCardDropTarget(clientX: number, clientY: number): void {
+    const drag = this.cardDrag;
+    if (!drag?.active) {
+      return;
+    }
+
+    this.clearCardDropHighlight(drag);
+    const elements = document.elementsFromPoint(clientX, clientY);
+    const cardTarget = elements
+      .map((element) => element.closest<HTMLElement>('.feedback-card'))
+      .find(
+        (element): element is HTMLElement =>
+          !!element && !!element.dataset.cardId && element.dataset.cardId !== drag.cardId,
+      );
+    if (cardTarget?.dataset.cardId) {
+      cardTarget.classList.add('feedback-card--drop-target');
+      drag.dropTarget = { type: 'card', id: cardTarget.dataset.cardId };
+      return;
+    }
+
+    const stackTarget = elements
+      .map((element) => element.closest<HTMLElement>('.feedback-stack'))
+      .find((element): element is HTMLElement => !!element && !!element.dataset.groupId);
+    if (stackTarget?.dataset.groupId) {
+      stackTarget.classList.add('feedback-stack--drop-target');
+      drag.dropTarget = { type: 'stack', id: stackTarget.dataset.groupId };
+      return;
+    }
+
+    const columnTarget = elements
+      .map((element) => element.closest<HTMLElement>('.board-column'))
+      .find((element): element is HTMLElement => !!element && !!element.dataset.columnId);
+    if (columnTarget?.dataset.columnId) {
+      columnTarget.classList.add('board-column--drop-target');
+      drag.dropTarget = { type: 'column', id: columnTarget.dataset.columnId };
+    }
+  }
+
+  private cleanupCardDrag(drag: NonNullable<RetroBoard['cardDrag']>): void {
+    this.removeCardDragListeners();
+    if (this.dragAutoScrollFrame !== null) {
+      window.cancelAnimationFrame(this.dragAutoScrollFrame);
+      this.dragAutoScrollFrame = null;
+    }
+
+    this.clearCardDropHighlight(drag);
+    drag.ghost?.remove();
+    document.body.classList.remove('is-dragging-card');
+    this.host
+      .querySelectorAll('.feedback-card--drag-source')
+      .forEach((element) => element.classList.remove('feedback-card--drag-source'));
+    if (this.cardDrag === drag) {
+      this.cardDrag = null;
+    }
+  }
+
+  private cancelCardDrag(): void {
+    if (this.cardDrag) {
+      this.cleanupCardDrag(this.cardDrag);
+    }
+  }
+
+  private readonly onCardPointerUp = (event: PointerEvent): void => {
+    const drag = this.cardDrag;
+    if (!drag || event.pointerId !== drag.pointerId) {
+      return;
+    }
+
+    const active = drag.active;
+    const cardId = drag.cardId;
+    const target = drag.dropTarget;
+    this.cleanupCardDrag(drag);
+    if (!active || !target) {
+      return;
+    }
+
+    const card = this.detail?.feedback.find((item) => item.id === cardId);
+    if (!card) {
+      return;
+    }
+
+    if (target.type === 'card') {
+      if (target.id !== card.id) {
+        void this.groupWith(card, target.id);
+      }
+      return;
+    }
+
+    if (target.type === 'stack') {
+      const group = this.detail?.groups.find((entry) => entry.id === target.id);
+      if (group && (card.groupId !== group.id || card.columnId !== group.columnId)) {
+        void this.changeGroup(card, group.id);
+      }
+      return;
+    }
+
+    if (card.columnId !== target.id || card.groupId) {
+      void this.moveCardToColumn(card, target.id);
+    }
+  };
+
+  private activeGroupSize(groupId?: string | null): number {
+    return groupId && this.detail ? this.detail.feedback.filter((item) => item.groupId === groupId).length : 0;
+  }
+
+  private applyGroupDissolved(groupId: string): void {
+    if (!this.detail) {
+      return;
+    }
+
+    this.detail = {
+      ...this.detail,
+      groups: this.detail.groups.filter((group) => group.id !== groupId),
+      feedback: this.detail.feedback.map((item) => (item.groupId === groupId ? { ...item, groupId: null } : item)),
+    };
+    this.expandedGroupIds = this.expandedGroupIds.filter((id) => id !== groupId);
+    if (this.openStackMenuId === groupId) {
+      this.openStackMenuId = null;
+    }
+
+    if (this.editingGroupId === groupId) {
+      this.editingGroupId = null;
+      this.editGroupTitle = '';
+    }
+  }
+
+  private async moveCardToColumn(item: FeedbackItem, columnId: string): Promise<void> {
+    if (!this.token) {
+      return;
+    }
+
+    const previousGroupId = item.groupId;
+    const previousGroupSize = this.activeGroupSize(previousGroupId);
+    await this.run(async () => {
+      this.pendingCardFlip = this.captureCardRects();
+      const updated = await moveFeedback(item.id, { columnId, removeFromGroup: true }, this.token!);
+      this.applyFeedbackUpsert(updated);
+      if (previousGroupId && previousGroupSize <= 2 && !updated.groupId) {
+        this.applyGroupDissolved(previousGroupId);
+      }
+    }, 'Could not move the feedback.');
+  }
+
   private async changeColumn(item: FeedbackItem, columnId: string): Promise<void> {
     if (!this.token || columnId === item.columnId) {
       return;
     }
 
+    const previousGroupId = item.groupId;
+    const previousGroupSize = this.activeGroupSize(previousGroupId);
     await this.run(async () => {
+      this.pendingCardFlip = this.captureCardRects();
       const updated = await moveFeedback(item.id, { columnId }, this.token!);
       this.applyFeedbackUpsert(updated);
+      if (previousGroupId && previousGroupSize <= 2 && !updated.groupId) {
+        this.applyGroupDissolved(previousGroupId);
+      }
+      this.openCardMenuId = null;
     }, 'Could not move the feedback.');
   }
 
@@ -563,23 +939,59 @@ export class RetroBoard {
   private toggleColumnMenu(columnId: string, event: Event): void {
     event.stopPropagation();
     this.openColumnMenuId = this.openColumnMenuId === columnId ? null : columnId;
+    this.openStackMenuId = null;
+    this.openCardMenuId = null;
     this.editingColumnId = null;
   }
 
-  private readonly onDocumentPointerDown = (event: PointerEvent): void => {
-    if (!this.openColumnMenuId) {
-      return;
-    }
+  private toggleStackMenu(groupId: string, event: Event): void {
+    event.stopPropagation();
+    this.openStackMenuId = this.openStackMenuId === groupId ? null : groupId;
+    this.openColumnMenuId = null;
+    this.openCardMenuId = null;
+  }
 
+  private toggleCardMenu(item: FeedbackItem, event: Event): void {
+    event.stopPropagation();
+    this.openCardMenuId = this.openCardMenuId === item.id ? null : item.id;
+    this.openColumnMenuId = null;
+    this.openStackMenuId = null;
+  }
+
+  private toggleGroupExpanded(groupId: string): void {
+    this.expandedGroupIds = this.expandedGroupIds.includes(groupId)
+      ? this.expandedGroupIds.filter((id) => id !== groupId)
+      : [...this.expandedGroupIds, groupId];
+  }
+
+  private readonly onDocumentPointerDown = (event: PointerEvent): void => {
     if (!(event.target instanceof Element)) {
       return;
     }
 
-    if (event.target.closest('.board-column__menu') || event.target.closest('.column-menu-button')) {
-      return;
+    if (
+      this.openColumnMenuId &&
+      !event.target.closest('.board-column__menu') &&
+      !event.target.closest('.column-menu-button')
+    ) {
+      this.openColumnMenuId = null;
     }
 
-    this.openColumnMenuId = null;
+    if (
+      this.openStackMenuId &&
+      !event.target.closest('.feedback-stack__menu') &&
+      !event.target.closest('.feedback-stack__menu-button')
+    ) {
+      this.openStackMenuId = null;
+    }
+
+    if (
+      this.openCardMenuId &&
+      !event.target.closest('.feedback-card__menu') &&
+      !event.target.closest('.feedback-card__menu-button')
+    ) {
+      this.openCardMenuId = null;
+    }
   };
 
   private getColumnElement(columnId: string): HTMLElement | null {
@@ -631,6 +1043,64 @@ export class RetroBoard {
         ],
         {
           duration: 340,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        },
+      );
+    }
+  }
+
+  private cardFlipElements(): HTMLElement[] {
+    return Array.from(
+      this.host.querySelectorAll<HTMLElement>('.feedback-card[data-card-id], .group-row[data-group-id]'),
+    );
+  }
+
+  private cardFlipKey(element: HTMLElement): string | null {
+    if (element.dataset.cardId) {
+      return `card-${element.dataset.cardId}`;
+    }
+
+    return element.dataset.groupId ? `group-${element.dataset.groupId}` : null;
+  }
+
+  private captureCardRects(): Map<string, DOMRect> {
+    const rects = new Map<string, DOMRect>();
+    for (const element of this.cardFlipElements()) {
+      const key = this.cardFlipKey(element);
+      if (key) {
+        rects.set(key, element.getBoundingClientRect());
+      }
+    }
+
+    return rects;
+  }
+
+  private playCardFlip(previous: Map<string, DOMRect>): void {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+
+    for (const element of this.cardFlipElements()) {
+      const key = this.cardFlipKey(element);
+      const oldRect = key ? previous.get(key) : null;
+      if (!oldRect) {
+        continue;
+      }
+
+      const now = element.getBoundingClientRect();
+      const dx = oldRect.left - now.left;
+      const dy = oldRect.top - now.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
+        continue;
+      }
+
+      element.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px)` },
+          { transform: 'translate(0, 0)' },
+        ],
+        {
+          duration: 300,
           easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
         },
       );
@@ -789,12 +1259,52 @@ export class RetroBoard {
       return;
     }
 
+    const previousGroupId = item.groupId;
+    const previousGroupSize = this.activeGroupSize(previousGroupId);
     await this.run(async () => {
+      this.pendingCardFlip = this.captureCardRects();
       const updated = groupId
         ? await moveFeedback(item.id, { groupId }, this.token!)
         : await moveFeedback(item.id, { removeFromGroup: true }, this.token!);
       this.applyFeedbackUpsert(updated);
-    }, 'Could not change the feedback group.');
+      if (previousGroupId && previousGroupId !== updated.groupId && previousGroupSize <= 2) {
+        this.applyGroupDissolved(previousGroupId);
+      }
+    }, 'Could not move the card into the stack.');
+  }
+
+  private async groupWith(item: FeedbackItem, targetFeedbackId: string): Promise<void> {
+    if (!this.token || item.id === targetFeedbackId) {
+      return;
+    }
+
+    const previousGroupId = item.groupId;
+    const previousGroupSize = this.activeGroupSize(previousGroupId);
+    await this.run(async () => {
+      const result = await groupFeedbackWith(item.id, targetFeedbackId, this.token!);
+      if (!this.detail) {
+        return;
+      }
+
+      this.pendingCardFlip = this.captureCardRects();
+      const movedIds = new Set(result.movedFeedbackIds);
+      const groups = this.detail.groups.some((group) => group.id === result.group.id)
+        ? this.detail.groups.map((group) => (group.id === result.group.id ? result.group : group))
+        : [...this.detail.groups, result.group];
+      this.detail = {
+        ...this.detail,
+        groups,
+        feedback: this.detail.feedback.map((feedback) =>
+          movedIds.has(feedback.id)
+            ? { ...feedback, groupId: result.group.id, columnId: result.group.columnId }
+            : feedback,
+        ),
+      };
+      if (previousGroupId && previousGroupId !== result.group.id && previousGroupSize <= 2) {
+        this.applyGroupDissolved(previousGroupId);
+      }
+      this.openCardMenuId = null;
+    }, 'Could not group the feedback.');
   }
 
   private async toggleReaction(item: FeedbackItem, reactionType: ReactionType): Promise<void> {
@@ -988,25 +1498,29 @@ export class RetroBoard {
     }, 'Could not post all drafts.');
   }
 
-  private async submitGroup(event: Event): Promise<void> {
-    event.preventDefault();
-    const title = this.newGroupTitle.trim();
-    if (!title || !this.token) {
+  private async removeFromStack(item: FeedbackItem): Promise<void> {
+    if (!this.token || !item.groupId) {
       return;
     }
 
+    const previousGroupId = item.groupId;
+    const previousGroupSize = this.activeGroupSize(previousGroupId);
     await this.run(async () => {
-      const created = await createGroup(this.retrospectiveId, title, this.token!);
-      if (this.detail && !this.detail.groups.some((group) => group.id === created.id)) {
-        this.detail = { ...this.detail, groups: [...this.detail.groups, created] };
+      this.pendingCardFlip = this.captureCardRects();
+      const updated = await moveFeedback(item.id, { removeFromGroup: true }, this.token!);
+      this.applyFeedbackUpsert(updated);
+      if (previousGroupId && previousGroupSize <= 2) {
+        this.applyGroupDissolved(previousGroupId);
       }
-      this.newGroupTitle = '';
-    }, 'Could not create the group.');
+      this.openCardMenuId = null;
+    }, 'Could not remove the card from the stack.');
   }
 
   private startEditGroup(group: FeedbackGroup): void {
     this.editingGroupId = group.id;
-    this.editGroupTitle = group.title;
+    this.editGroupTitle = group.title ?? '';
+    this.openStackMenuId = null;
+    this.pendingFocusGroupId = group.id;
   }
 
   private cancelEditGroup(): void {
@@ -1015,11 +1529,11 @@ export class RetroBoard {
   }
 
   private async saveGroup(group: FeedbackGroup): Promise<void> {
-    const title = this.editGroupTitle.trim();
-    if (!title || !this.token) {
+    if (!this.token) {
       return;
     }
 
+    const title = this.editGroupTitle.trim();
     await this.run(async () => {
       const updated = await updateGroup(group.id, title, this.token!);
       if (this.detail) {
@@ -1030,15 +1544,17 @@ export class RetroBoard {
       }
       this.editingGroupId = null;
       this.editGroupTitle = '';
-    }, 'Could not rename the group.');
+    }, 'Could not rename the stack.');
   }
 
   private async removeGroup(group: FeedbackGroup): Promise<void> {
     if (
       !this.token ||
       !(await confirmAction({
-        message: `Delete the group "${group.title}"? Its feedback will stay on the board.`,
-        confirmLabel: 'Delete',
+        message: group.title
+          ? `Dissolve the stack "${group.title}"? Its cards will return to the board individually.`
+          : 'Dissolve this stack? Its cards will return to the board individually.',
+        confirmLabel: 'Dissolve stack',
         danger: true,
       }))
     ) {
@@ -1048,6 +1564,7 @@ export class RetroBoard {
     await this.run(async () => {
       await deleteGroup(group.id, this.token!);
       if (this.detail) {
+        this.pendingCardFlip = this.captureCardRects();
         this.detail = {
           ...this.detail,
           groups: this.detail.groups.filter((entry) => entry.id !== group.id),
@@ -1056,7 +1573,9 @@ export class RetroBoard {
           ),
         };
       }
-    }, 'Could not delete the group.');
+      this.expandedGroupIds = this.expandedGroupIds.filter((id) => id !== group.id);
+      this.openStackMenuId = null;
+    }, 'Could not dissolve the stack.');
   }
 
   private async submitAction(event: Event): Promise<void> {
@@ -1272,12 +1791,71 @@ export class RetroBoard {
     const isCompleted = detail.status === 'Completed';
     const canReorderColumns = !isCompleted && (hasParticipant || isFacilitator);
     const canManageColumns = isFacilitator && detail.workspacePlan === 'Pro' && !isCompleted;
+    const canDragCards = hasParticipant && detail.status === 'Discussing' && !this.busy;
     const showDraftsPanel =
       hasParticipant &&
       (this.drafts.length > 0 || detail.status === 'Collecting' || detail.status === 'Discussing' || isCompleted);
     const canEditDrafts = detail.status === 'Collecting' || detail.status === 'Discussing';
     const canPublishDrafts = canEditDrafts && !detail.isFeedbackLocked;
     const viewSummary = () => navigate(`/retrospectives/${this.retrospectiveId}/summary`);
+    const renderCard = (item: FeedbackItem, inStack: boolean) =>
+      renderFeedbackCard({
+        item,
+        detail,
+        hasParticipant,
+        isFacilitator,
+        busy: this.busy,
+        columns,
+        editing: this.editingFeedbackId === item.id,
+        editContent: this.editContent,
+        editAnonymous: this.editAnonymous,
+        votesRemaining,
+        canDrag: canDragCards,
+        inStack,
+        menuOpen: this.openCardMenuId === item.id,
+        onCardPointerDown: (target, event) => {
+          this.onCardPointerDown(target, event);
+        },
+        onToggleMenu: (target, event) => {
+          this.toggleCardMenu(target, event);
+        },
+        onRemoveFromStack: (target) => {
+          void this.removeFromStack(target);
+        },
+        onStartEdit: (target) => {
+          this.startEditFeedback(target);
+        },
+        onCancelEdit: () => {
+          this.cancelEditFeedback();
+        },
+        onEditContentChange: (value) => {
+          this.editContent = value;
+        },
+        onEditAnonymousChange: (checked) => {
+          this.editAnonymous = checked;
+        },
+        onSave: (target) => {
+          void this.saveFeedback(target);
+        },
+        onDelete: (target) => {
+          void this.removeFeedback(target);
+        },
+        onTogglePrivate: (target) => {
+          void this.toggleFeedbackPrivacy(target);
+        },
+        onChangeColumn: (target, nextColumnId) => {
+          void this.changeColumn(target, nextColumnId);
+        },
+        onGroupWith: (target, targetFeedbackId) => {
+          void this.groupWith(target, targetFeedbackId);
+        },
+        onToggleReaction: (target, reactionType) => {
+          void this.toggleReaction(target, reactionType);
+        },
+        onToggleVote: (target) => {
+          void this.toggleVote(target);
+        },
+      });
 
     return (
       <div class="page board-page">
@@ -1449,7 +2027,11 @@ export class RetroBoard {
         <div class="board-columns">
           {columns.map((column) => {
             const accent = columnAccent(column.title);
-            const items = feedbackForColumn(detail, column.id);
+            const entries = columnBoardEntries(detail, column.id);
+            const itemCount = entries.reduce(
+              (total, entry) => total + (entry.type === 'stack' ? entry.items.length : 1),
+              0,
+            );
             const isEditingColumn = this.editingColumnId === column.id;
             const isMenuOpen = this.openColumnMenuId === column.id;
             return (
@@ -1500,7 +2082,7 @@ export class RetroBoard {
                     <h2>{column.title}</h2>
                   )}
                   <div class="board-column__tools">
-                    <span class="board-column__count">{items.length}</span>
+                    <span class="board-column__count">{itemCount}</span>
                     {canReorderColumns ? (
                       <button
                         class="column-grip"
@@ -1552,57 +2134,47 @@ export class RetroBoard {
                   </div>
                 </header>
                 <div class="board-column__cards">
-                  {items.length === 0 ? (
+                  {entries.length === 0 ? (
                     <p class="board-column__empty">
                       {detail.status === 'Draft' ? 'Waiting for the session to start.' : 'Nothing here yet.'}
                     </p>
                   ) : (
-                    items.map((item) =>
-                      renderFeedbackCard({
-                        item,
-                        detail,
-                        hasParticipant,
-                        isFacilitator,
-                        busy: this.busy,
-                        columns,
-                        editing: this.editingFeedbackId === item.id,
-                        editContent: this.editContent,
-                        editAnonymous: this.editAnonymous,
-                        votesRemaining,
-                        onStartEdit: (target) => {
-                          this.startEditFeedback(target);
-                        },
-                        onCancelEdit: () => {
-                          this.cancelEditFeedback();
-                        },
-                        onEditContentChange: (value) => {
-                          this.editContent = value;
-                        },
-                        onEditAnonymousChange: (checked) => {
-                          this.editAnonymous = checked;
-                        },
-                        onSave: (target) => {
-                          void this.saveFeedback(target);
-                        },
-                        onDelete: (target) => {
-                          void this.removeFeedback(target);
-                        },
-                        onTogglePrivate: (target) => {
-                          void this.toggleFeedbackPrivacy(target);
-                        },
-                        onChangeColumn: (target, nextColumnId) => {
-                          void this.changeColumn(target, nextColumnId);
-                        },
-                        onChangeGroup: (target, groupId) => {
-                          void this.changeGroup(target, groupId);
-                        },
-                        onToggleReaction: (target, reactionType) => {
-                          void this.toggleReaction(target, reactionType);
-                        },
-                        onToggleVote: (target) => {
-                          void this.toggleVote(target);
-                        },
-                      }),
+                    entries.map((entry) =>
+                      entry.type === 'stack'
+                        ? renderFeedbackStack({
+                            group: entry.group,
+                            items: entry.items,
+                            expanded: this.expandedGroupIds.includes(entry.group.id),
+                            busy: this.busy,
+                            canManage: hasParticipant && detail.status === 'Discussing' && !this.busy,
+                            menuOpen: this.openStackMenuId === entry.group.id,
+                            editingTitle: this.editingGroupId === entry.group.id,
+                            editTitle: this.editGroupTitle,
+                            onToggleExpand: (group) => {
+                              this.toggleGroupExpanded(group.id);
+                            },
+                            onToggleMenu: (group, event) => {
+                              this.toggleStackMenu(group.id, event);
+                            },
+                            onStartRename: (group) => {
+                              this.startEditGroup(group);
+                            },
+                            onCancelRename: () => {
+                              this.cancelEditGroup();
+                            },
+                            onEditTitleChange: (value) => {
+                              this.editGroupTitle = value;
+                            },
+                            onSaveRename: (group, event) => {
+                              event.preventDefault();
+                              void this.saveGroup(group);
+                            },
+                            onDissolve: (group) => {
+                              void this.removeGroup(group);
+                            },
+                            renderCard: (item) => renderCard(item, true),
+                          })
+                        : renderCard(entry.item, false),
                     )
                   )}
                 </div>
@@ -1612,35 +2184,6 @@ export class RetroBoard {
         </div>
 
         <div class="board-sides">
-          {renderGroupsPanel({
-            detail,
-            hasParticipant,
-            busy: this.busy,
-            newGroupTitle: this.newGroupTitle,
-            editingGroupId: this.editingGroupId,
-            editGroupTitle: this.editGroupTitle,
-            onNewGroupTitleChange: (value) => {
-              this.newGroupTitle = value;
-            },
-            onEditGroupTitleChange: (value) => {
-              this.editGroupTitle = value;
-            },
-            onSubmit: (event) => {
-              void this.submitGroup(event);
-            },
-            onStartEdit: (group) => {
-              this.startEditGroup(group);
-            },
-            onCancelEdit: () => {
-              this.cancelEditGroup();
-            },
-            onSave: (group) => {
-              void this.saveGroup(group);
-            },
-            onDelete: (group) => {
-              void this.removeGroup(group);
-            },
-          })}
           {renderActionsPanel({
             detail,
             isFacilitator,

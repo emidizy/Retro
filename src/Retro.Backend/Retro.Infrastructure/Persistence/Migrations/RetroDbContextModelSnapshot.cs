@@ -183,6 +183,9 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("ColumnId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -193,7 +196,6 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Title")
-                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
@@ -202,9 +204,13 @@ namespace Retro.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ColumnId");
+
                     b.HasIndex("CreatedByParticipantId");
 
                     b.HasIndex("RetrospectiveId");
+
+                    b.HasIndex("RetrospectiveId", "ColumnId");
 
                     b.ToTable("FeedbackGroups", (string)null);
                 });
@@ -650,6 +656,12 @@ namespace Retro.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Retro.Domain.Feedback.Entities.FeedbackGroup", b =>
                 {
+                    b.HasOne("Retro.Domain.Retrospectives.Entities.RetrospectiveColumn", "Column")
+                        .WithMany()
+                        .HasForeignKey("ColumnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Retro.Domain.Retrospectives.Entities.RetrospectiveParticipant", "CreatedByParticipant")
                         .WithMany()
                         .HasForeignKey("CreatedByParticipantId")
@@ -661,6 +673,8 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         .HasForeignKey("RetrospectiveId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Column");
 
                     b.Navigation("CreatedByParticipant");
 

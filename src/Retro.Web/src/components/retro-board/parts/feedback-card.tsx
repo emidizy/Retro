@@ -3,7 +3,6 @@ import type { ReactionType } from '../../../models/engagement';
 import type { FeedbackItem } from '../../../models/feedback';
 import type { RetrospectiveColumn, RetrospectiveDetail } from '../../../models/retrospectives';
 import { reactionMeta } from '../../../utils/format';
-import { groupTitle } from '../retro-board-state';
 
 export interface FeedbackCardProps {
   item: FeedbackItem;
@@ -16,6 +15,12 @@ export interface FeedbackCardProps {
   editContent: string;
   editAnonymous: boolean;
   votesRemaining: number;
+  canDrag: boolean;
+  inStack: boolean;
+  menuOpen: boolean;
+  onCardPointerDown: (item: FeedbackItem, event: PointerEvent) => void;
+  onToggleMenu: (item: FeedbackItem, event: Event) => void;
+  onRemoveFromStack: (item: FeedbackItem) => void;
   onStartEdit: (item: FeedbackItem) => void;
   onCancelEdit: () => void;
   onEditContentChange: (value: string) => void;
@@ -24,7 +29,7 @@ export interface FeedbackCardProps {
   onDelete: (item: FeedbackItem) => void;
   onTogglePrivate: (item: FeedbackItem) => void;
   onChangeColumn: (item: FeedbackItem, columnId: string) => void;
-  onChangeGroup: (item: FeedbackItem, groupId: string) => void;
+  onGroupWith: (item: FeedbackItem, targetFeedbackId: string) => void;
   onToggleReaction: (item: FeedbackItem, reactionType: ReactionType) => void;
   onToggleVote: (item: FeedbackItem) => void;
 }
@@ -40,6 +45,12 @@ export function renderFeedbackCard({
   editContent,
   editAnonymous,
   votesRemaining,
+  canDrag,
+  inStack,
+  menuOpen,
+  onCardPointerDown,
+  onToggleMenu,
+  onRemoveFromStack,
   onStartEdit,
   onCancelEdit,
   onEditContentChange,
@@ -48,7 +59,7 @@ export function renderFeedbackCard({
   onDelete,
   onTogglePrivate,
   onChangeColumn,
-  onChangeGroup,
+  onGroupWith,
   onToggleReaction,
   onToggleVote,
 }: FeedbackCardProps) {
@@ -59,10 +70,23 @@ export function renderFeedbackCard({
   const canVote = hasParticipant && isDiscussion;
   const canEditOwn = hasParticipant && isActive && item.isOwn;
   const canDelete = hasParticipant && isActive && (item.isOwn || isFacilitator);
-  const currentGroupTitle = groupTitle(detail, item.groupId);
+  const canManageDiscussion = hasParticipant && isDiscussion;
+  const columnTitle = (columnId: string) =>
+    columns.find((column) => column.id === columnId)?.title ?? 'Unknown tab';
+  const otherCards = isDiscussion ? detail.feedback.filter((other) => other.id !== item.id) : [];
+  const cardLabel = (content: string) => (content.length > 52 ? `${content.slice(0, 52)}…` : content);
 
   return (
-    <article class="feedback-card" key={item.id}>
+    <article
+      class={{
+        'feedback-card': true,
+        'feedback-card--in-stack': inStack,
+        'feedback-card--draggable': canDrag && !editing,
+      }}
+      data-card-id={item.id}
+      key={item.id}
+      onPointerDown={canDrag && !editing ? (event) => onCardPointerDown(item, event) : undefined}
+    >
       {editing ? (
         <div class="feedback-edit">
           <label class="visually-hidden" htmlFor={`edit-${item.id}`}>
@@ -105,8 +129,6 @@ export function renderFeedbackCard({
             ) : null}
             {item.updatedAt ? <span class="muted">edited</span> : null}
           </div>
-          {currentGroupTitle ? <span class="group-tag">{currentGroupTitle}</span> : null}
-
           <div class="feedback-card__social">
             <div class="reactions" role="group" aria-label="Reactions">
               {reactionMeta.map((reaction) => {
@@ -146,39 +168,23 @@ export function renderFeedbackCard({
 
           {hasParticipant && isActive ? (
             <div class="feedback-card__manage">
-              {isDiscussion ? (
-                <div class="move-controls">
-                  <select
-                    class="select select--compact"
-                    aria-label="Move feedback to tab"
-                    disabled={busy}
-                    onChange={(event) => onChangeColumn(item, (event.target as HTMLSelectElement).value)}
-                  >
-                    {columns.map((column) => (
-                      <option value={column.id} selected={item.columnId === column.id}>
-                        {column.title}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    class="select select--compact"
-                    aria-label="Assign feedback to group"
-                    disabled={busy}
-                    onChange={(event) => onChangeGroup(item, (event.target as HTMLSelectElement).value)}
-                  >
-                    <option value="" selected={!item.groupId}>
-                      No group
-                    </option>
-                    {detail.groups.map((group) => (
-                      <option value={group.id} selected={item.groupId === group.id}>
-                        {group.title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null}
-
               <div class="feedback-card__buttons">
+                {inStack && canManageDiscussion ? (
+                  <button
+                    class="icon-btn"
+                    type="button"
+                    title="Remove from stack"
+                    aria-label="Remove from stack"
+                    disabled={busy}
+                    onClick={() => onRemoveFromStack(item)}
+                  >
+                    <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="4" y="8" width="12" height="12" rx="2" />
+                      <path d="M8 8V4h12v12h-4" />
+                      <path d="M7 14h6" />
+                    </svg>
+                  </button>
+                ) : null}
                 {canEditOwn ? (
                   <button
                     class={{ 'icon-btn': true, 'icon-btn--active': item.isPrivate }}
@@ -228,7 +234,74 @@ export function renderFeedbackCard({
                     </svg>
                   </button>
                 ) : null}
+                {canManageDiscussion ? (
+                  <button
+                    class={{ 'icon-btn': true, 'icon-btn--active': menuOpen, 'feedback-card__menu-button': true }}
+                    type="button"
+                    title="Card actions"
+                    aria-label="Card actions"
+                    aria-expanded={menuOpen}
+                    aria-haspopup="menu"
+                    disabled={busy}
+                    onClick={(event) => onToggleMenu(item, event)}
+                  >
+                    ···
+                  </button>
+                ) : null}
               </div>
+              {menuOpen && canManageDiscussion ? (
+                <div class="feedback-card__menu" role="menu">
+                  <div class="feedback-card__menu-field">
+                    <label class="feedback-card__menu-label" htmlFor={`card-move-${item.id}`}>
+                      Move to tab
+                    </label>
+                    <select
+                      class="select select--compact"
+                      id={`card-move-${item.id}`}
+                      disabled={busy}
+                      onChange={(event) => {
+                        const columnId = (event.target as HTMLSelectElement).value;
+                        if (columnId) {
+                          onChangeColumn(item, columnId);
+                        }
+                      }}
+                    >
+                      {columns.map((column) => (
+                        <option value={column.id} selected={item.columnId === column.id}>
+                          {column.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {otherCards.length > 0 ? (
+                    <div class="feedback-card__menu-field">
+                      <label class="feedback-card__menu-label" htmlFor={`card-stack-${item.id}`}>
+                        Stack with
+                      </label>
+                      <select
+                        class="select select--compact"
+                        id={`card-stack-${item.id}`}
+                        disabled={busy}
+                        onChange={(event) => {
+                          const select = event.target as HTMLSelectElement;
+                          const targetFeedbackId = select.value;
+                          if (targetFeedbackId) {
+                            onGroupWith(item, targetFeedbackId);
+                            select.value = '';
+                          }
+                        }}
+                      >
+                        <option value="">Choose a card…</option>
+                        {otherCards.map((other) => (
+                          <option value={other.id}>
+                            {cardLabel(other.content)} — {columnTitle(other.columnId)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           ) : null}
         </Fragment>

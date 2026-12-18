@@ -1,16 +1,19 @@
 import { Fragment, h } from '@stencil/core';
 import type { FeedbackGroup } from '../../../models/feedback';
-import type { RetrospectiveDetail } from '../../../models/retrospectives';
+import type { RetrospectiveColumn, RetrospectiveDetail } from '../../../models/retrospectives';
 import { groupCount } from '../retro-board-state';
 
 export interface GroupsPanelProps {
   detail: RetrospectiveDetail;
+  columns: RetrospectiveColumn[];
   hasParticipant: boolean;
   busy: boolean;
   newGroupTitle: string;
+  newGroupColumnId: string;
   editingGroupId: string | null;
   editGroupTitle: string;
   onNewGroupTitleChange: (value: string) => void;
+  onNewGroupColumnChange: (columnId: string) => void;
   onEditGroupTitleChange: (value: string) => void;
   onSubmit: (event: Event) => void;
   onStartEdit: (group: FeedbackGroup) => void;
@@ -21,12 +24,15 @@ export interface GroupsPanelProps {
 
 export function renderGroupsPanel({
   detail,
+  columns,
   hasParticipant,
   busy,
   newGroupTitle,
+  newGroupColumnId,
   editingGroupId,
   editGroupTitle,
   onNewGroupTitleChange,
+  onNewGroupColumnChange,
   onEditGroupTitleChange,
   onSubmit,
   onStartEdit,
@@ -35,6 +41,8 @@ export function renderGroupsPanel({
   onDelete,
 }: GroupsPanelProps) {
   const canManage = hasParticipant && detail.status === 'Discussing';
+  const columnTitle = (columnId: string) =>
+    columns.find((column) => column.id === columnId)?.title ?? 'Unknown tab';
 
   return (
     <section class="panel board-side">
@@ -44,11 +52,17 @@ export function renderGroupsPanel({
       </div>
       <div class="panel__body">
         {detail.groups.length === 0 ? (
-          <p class="muted">Group related feedback during the discussion stage.</p>
+          <p class="muted">
+            {canManage
+              ? 'Create a group or drag one card onto another to start grouping.'
+              : 'Group related feedback during the discussion stage.'}
+          </p>
         ) : (
-          <ul class="group-list">
-            {detail.groups.map((group) => (
-              <li class="group-row" key={group.id}>
+          <Fragment>
+            {canManage ? <p class="muted group-drop-hint">Drag a card onto a group to add it.</p> : null}
+            <ul class="group-list">
+              {detail.groups.map((group) => (
+                <li class="group-row" data-group-id={group.id} key={group.id}>
                 {editingGroupId === group.id ? (
                   <div class="inline-form group-row__edit">
                     <label class="visually-hidden" htmlFor={`group-${group.id}`}>
@@ -73,7 +87,9 @@ export function renderGroupsPanel({
                   <Fragment>
                     <div class="group-row__info">
                       <strong>{group.title}</strong>
-                      <span class="muted">{groupCount(detail, group.id)} feedback items</span>
+                      <span class="muted">
+                        {columnTitle(group.columnId)} · {groupCount(detail, group.id)} feedback items
+                      </span>
                     </div>
                     {canManage ? (
                       <div class="group-row__buttons">
@@ -87,13 +103,28 @@ export function renderGroupsPanel({
                     ) : null}
                   </Fragment>
                 )}
-              </li>
-            ))}
-          </ul>
+                </li>
+              ))}
+            </ul>
+          </Fragment>
         )}
 
         {canManage ? (
           <form class="inline-form group-create" onSubmit={onSubmit}>
+            <label class="visually-hidden" htmlFor="new-group-column">
+              Group tab
+            </label>
+            <select
+              class="select"
+              id="new-group-column"
+              onChange={(event) => onNewGroupColumnChange((event.target as HTMLSelectElement).value)}
+            >
+              {columns.map((column) => (
+                <option value={column.id} selected={newGroupColumnId === column.id}>
+                  {column.title}
+                </option>
+              ))}
+            </select>
             <label class="visually-hidden" htmlFor="new-group">
               New group title
             </label>

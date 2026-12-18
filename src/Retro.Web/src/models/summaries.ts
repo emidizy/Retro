@@ -15,7 +15,7 @@ export interface FeedbackSummaryItem {
 
 export interface FeedbackGroupSummary {
   id: string;
-  title: string;
+  title?: string | null;
   items: FeedbackSummaryItem[];
 }
 

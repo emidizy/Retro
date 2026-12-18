@@ -216,7 +216,7 @@ public class FeedbackServiceTests
         // Arrange
         using var database = new TestDatabase();
         var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
-        var group = await TestData.AddGroupAsync(database, seeded, "Process");
+        var group = await TestData.AddGroupAsync(database, seeded, "Process", columnId: seeded.Columns[1].Id);
         var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Move me", seeded.Columns[0].Id);
         var notifier = new RecordingNotifier();
         var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier, NoopRetroMetrics.Instance);
@@ -232,6 +232,85 @@ public class FeedbackServiceTests
         Assert.That(result.Data!.ColumnId, Is.EqualTo(seeded.Columns[1].Id));
         Assert.That(result.Data.GroupId, Is.EqualTo(group.Id));
         Assert.That(notifier.Events.Any(e => e.EventType == "FeedbackMoved"), Is.True);
+    }
+
+    [Test]
+    public async Task Move_ToAnotherTabUngroupsCard()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
+        var group = await TestData.AddGroupAsync(database, seeded, "Process", columnId: seeded.Columns[0].Id);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Grouped", seeded.Columns[0].Id);
+        item.AssignGroup(group.Id);
+        await database.Context.SaveChangesAsync();
+        var notifier = new RecordingNotifier();
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier, NoopRetroMetrics.Instance);
+
+        // Act
+        var result = await service.MoveAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            item.Id,
+            new MoveFeedbackRequest { ColumnId = seeded.Columns[1].Id });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data!.ColumnId, Is.EqualTo(seeded.Columns[1].Id));
+        Assert.That(result.Data.GroupId, Is.Null);
+        Assert.That(await database.Context.FeedbackGroups.AnyAsync(g => g.Id == group.Id), Is.False);
+        Assert.That(notifier.Events.Any(e => e.EventType == "FeedbackGroupDeleted"), Is.True);
+    }
+
+    [Test]
+    public async Task Move_RemovingOneCardFromPairDissolvesStack()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
+        var group = await TestData.AddGroupAsync(database, seeded, "Pair", columnId: seeded.Columns[0].Id);
+        var first = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "First", seeded.Columns[0].Id);
+        var second = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Second", seeded.Columns[0].Id);
+        first.AssignGroup(group.Id);
+        second.AssignGroup(group.Id);
+        await database.Context.SaveChangesAsync();
+        var notifier = new RecordingNotifier();
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), notifier, NoopRetroMetrics.Instance);
+
+        // Act
+        var result = await service.MoveAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            first.Id,
+            new MoveFeedbackRequest { ColumnId = seeded.Columns[1].Id });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data!.GroupId, Is.Null);
+        Assert.That((await database.Context.FeedbackItems.FindAsync(first.Id))!.GroupId, Is.Null);
+        Assert.That((await database.Context.FeedbackItems.FindAsync(second.Id))!.GroupId, Is.Null);
+        Assert.That(await database.Context.FeedbackGroups.AnyAsync(g => g.Id == group.Id), Is.False);
+        Assert.That(notifier.Events.Count(e => e.EventType == "FeedbackMoved"), Is.EqualTo(2));
+        Assert.That(notifier.Events.Any(e => e.EventType == "FeedbackGroupDeleted"), Is.True);
+    }
+
+    [Test]
+    public async Task Move_RejectsGroupFromAnotherTab()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Discussing);
+        var group = await TestData.AddGroupAsync(database, seeded, "Process", columnId: seeded.Columns[0].Id);
+        var item = await TestData.AddFeedbackAsync(database, seeded, seeded.FacilitatorParticipant, "Move me", seeded.Columns[0].Id);
+        var service = new FeedbackService(database.Context, new RetrospectiveAccessPolicy(database.Context), new RecordingNotifier(), NoopRetroMetrics.Instance);
+
+        // Act
+        var result = await service.MoveAsync(
+            TestData.AsParticipant(seeded, seeded.FacilitatorParticipant),
+            item.Id,
+            new MoveFeedbackRequest { ColumnId = seeded.Columns[1].Id, GroupId = group.Id });
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.False);
+        Assert.That(result.Error, Is.EqualTo(ResultError.Invalid));
     }
 
     [Test]

@@ -344,9 +344,14 @@ public static class TestData
         TestDatabase database,
         SeededRetro seeded,
         string title,
-        RetrospectiveParticipant? creator = null)
+        RetrospectiveParticipant? creator = null,
+        Guid? columnId = null)
     {
-        var group = new FeedbackGroup(seeded.Retrospective.Id, title, (creator ?? seeded.FacilitatorParticipant).Id);
+        var group = new FeedbackGroup(
+            seeded.Retrospective.Id,
+            columnId ?? seeded.Columns[0].Id,
+            title,
+            (creator ?? seeded.FacilitatorParticipant).Id);
         await database.Context.FeedbackGroups.AddAsync(group);
         await database.Context.SaveChangesAsync();
         return group;

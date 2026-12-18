@@ -580,6 +580,11 @@
   opacity: 0.92;
 }
 
+.board-column--drop-target {
+  border-color: var(--cobalt);
+  box-shadow: 0 0 0 3px var(--cobalt-soft);
+}
+
 .board-column--went-well {
   border-top-color: var(--went-well);
 }
@@ -766,6 +771,7 @@
 }
 
 .feedback-card {
+  position: relative;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
@@ -773,6 +779,220 @@
   display: grid;
   gap: 8px;
   box-shadow: 0 1px 4px rgba(27, 34, 51, 0.06);
+  transition: box-shadow 160ms ease, border-color 160ms ease, opacity 120ms ease, transform 160ms ease;
+}
+
+.feedback-card--stack-face {
+  cursor: pointer;
+}
+
+.feedback-stack {
+  display: grid;
+  gap: 7px;
+  border-radius: calc(var(--radius) + 6px);
+}
+
+.feedback-stack--drop-target {
+  box-shadow: 0 0 0 3px var(--cobalt-soft), 0 0 0 1px var(--cobalt);
+}
+
+.feedback-stack__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.feedback-stack__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.feedback-stack__toggle:hover {
+  color: var(--ink);
+}
+
+.feedback-stack__toggle:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.feedback-stack__chevron {
+  width: 12px;
+  flex: 0 0 12px;
+  font-size: 11px;
+  color: var(--ink-faint);
+}
+
+.feedback-stack__title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.feedback-stack__count {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.feedback-stack__tools {
+  position: relative;
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.feedback-stack__menu {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  z-index: 12;
+  min-width: 145px;
+  padding: 4px;
+  display: grid;
+  gap: 2px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
+}
+
+.feedback-stack__rename {
+  padding: 2px 0 4px;
+}
+
+.feedback-stack__rename .input {
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
+.feedback-stack__deck {
+  position: relative;
+  isolation: isolate;
+  padding: 0 8px 8px 0;
+  cursor: pointer;
+}
+
+.feedback-stack__layer {
+  position: absolute;
+  inset: 0 8px 8px 0;
+  pointer-events: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+
+.feedback-stack__layer--1 {
+  z-index: 0;
+  transform: translate(4px, 4px);
+}
+
+.feedback-stack__layer--2 {
+  z-index: -1;
+  transform: translate(8px, 8px);
+  opacity: 0.72;
+}
+
+.feedback-stack__deck .feedback-card--stack-face {
+  z-index: 1;
+}
+
+.feedback-stack__deck:hover .feedback-card--stack-face {
+  border-color: var(--line-strong);
+  box-shadow: 0 5px 14px rgba(27, 34, 51, 0.09);
+  transform: translateY(-1px);
+}
+
+.feedback-stack__summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.feedback-stack__metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.feedback-stack__more {
+  margin-left: auto;
+  color: var(--ink-faint);
+  font-size: 11px;
+}
+
+.feedback-stack__cards {
+  display: grid;
+  gap: 8px;
+  margin-left: 3px;
+  padding-left: 9px;
+  border-left: 2px solid var(--cobalt-soft);
+}
+
+.feedback-card--draggable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.feedback-card--draggable:active {
+  cursor: grabbing;
+}
+
+.feedback-card--drag-source {
+  opacity: 0.32;
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.feedback-card--drop-target {
+  border-color: var(--cobalt);
+  box-shadow: 0 0 0 3px var(--cobalt-soft);
+}
+
+.card-drag-ghost {
+  position: fixed;
+  z-index: 80;
+  pointer-events: none;
+  transform-origin: top left;
+  opacity: 0.97;
+  will-change: transform;
+}
+
+.card-drag-ghost .feedback-card {
+  box-shadow: var(--shadow-soft);
+  cursor: grabbing;
+}
+
+body.is-dragging-card {
+  user-select: none;
+  cursor: grabbing;
 }
 
 .board-column--went-well .feedback-card {
@@ -920,6 +1140,46 @@
   margin-left: auto;
 }
 
+.feedback-card__menu {
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+
+.feedback-card__menu-field {
+  display: grid;
+  gap: 3px;
+}
+
+.feedback-card__menu-label {
+  color: var(--ink-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.feedback-card__menu .select--compact {
+  width: 100%;
+  flex: none;
+}
+
+.feedback-card__menu-button {
+  font-size: 13px;
+  line-height: 1;
+  letter-spacing: 1px;
+}
+
+.icon-btn--compact {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+  line-height: 1;
+}
+
 .icon-btn {
   display: inline-grid;
   place-items: center;
@@ -990,7 +1250,7 @@
 
 .board-sides {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -1021,6 +1281,21 @@
   background: var(--surface-muted);
 }
 
+.group-row {
+  transition: border-color 120ms ease, box-shadow 160ms ease, background-color 120ms ease;
+}
+
+.group-row--drop-target {
+  border-color: var(--cobalt);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--cobalt-soft);
+}
+
+.group-drop-hint {
+  font-size: 12px;
+  margin: 0;
+}
+
 .group-row__info {
   display: grid;
   gap: 2px;
@@ -1045,6 +1320,12 @@
 
 .group-create {
   padding-top: 4px;
+}
+
+.group-create .select {
+  flex: 1 1 90px;
+  padding: 8px 10px;
+  font-size: 12px;
 }
 
 .action-row__main {

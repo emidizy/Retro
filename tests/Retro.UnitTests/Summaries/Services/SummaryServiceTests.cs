@@ -28,7 +28,7 @@ public class SummaryServiceTests
         var challenge = await TestData.AddFeedbackAsync(database, seeded, named, "Flaky CI", seeded.Columns[1].Id);
         await TestData.AddFeedbackAsync(database, seeded, guest, "Anonymous idea", seeded.Columns[2].Id, isAnonymous: true);
 
-        var group = new FeedbackGroup(seeded.Retrospective.Id, "Tooling", seeded.FacilitatorParticipant.Id);
+        var group = new FeedbackGroup(seeded.Retrospective.Id, seeded.Columns[0].Id, "Tooling", seeded.FacilitatorParticipant.Id);
         await db.FeedbackGroups.AddAsync(group);
         await db.SaveChangesAsync();
         wentWell.AssignGroup(group.Id);

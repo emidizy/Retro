@@ -212,7 +212,7 @@ export class RetroSummary {
               <div class="summary-groups">
                 {summary.discussionHighlights.groups.map((group) => (
                   <div class="summary-group" key={group.id}>
-                    <h4>{group.title}</h4>
+                    <h4>{group.title || 'Untitled stack'}</h4>
                     {group.items.length === 0 ? (
                       <p class="summary-empty">No feedback in this group.</p>
                     ) : (

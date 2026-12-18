@@ -43,6 +43,7 @@ public static class FeedbackMappings
     {
         Id = group.Id,
         RetrospectiveId = group.RetrospectiveId,
+        ColumnId = group.ColumnId,
         Title = group.Title,
         CreatedAt = group.CreatedAt,
         UpdatedAt = group.UpdatedAt,
