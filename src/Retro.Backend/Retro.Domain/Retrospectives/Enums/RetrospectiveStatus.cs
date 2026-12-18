@@ -4,6 +4,7 @@ public enum RetrospectiveStatus
 {
     Draft,
     Collecting,
+    IceBreaker,
     Discussing,
     Completed
 }

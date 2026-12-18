@@ -28,7 +28,10 @@ import {
   getRetrospective,
   joinRetrospective,
   lockRetrospective,
+  nextIceBreakerSpeaker,
+  nextIceBreakerTopic,
   revokeInvitation,
+  startIceBreaker,
   startRetrospective,
   updateRetrospective,
   updateReviewState,
@@ -47,6 +50,7 @@ import {
   focusSlideHasAnonymous,
   focusSlideOwners,
   inactiveReviewState,
+  normalizeIceBreakerState,
   normalizeReviewState,
   orderedColumns,
   remainingVotes,
@@ -66,6 +70,7 @@ import { renderFeedbackCard } from './parts/feedback-card';
 import { renderFeedbackComposer } from './parts/feedback-composer';
 import { renderFeedbackStack } from './parts/feedback-stack';
 import { renderFocusStage } from './parts/focus-stage';
+import { renderIceBreaker } from './parts/ice-breaker';
 import { renderRealtimeStatus } from './parts/realtime-status';
 import type { RealtimeStatus } from './parts/realtime-status';
 import { renderReviewBar } from './parts/review-bar';
@@ -328,7 +333,7 @@ export class RetroBoard {
     }
 
     const detail = await getRetrospective(this.retrospectiveId, this.token);
-    this.detail = detail;
+    this.detail = { ...detail, iceBreaker: normalizeIceBreakerState(detail.iceBreaker) };
     this.ownFeedbackIds = new Set(detail.feedback.filter((item) => item.isOwn).map((item) => item.id));
     if (!normalizeReviewState(detail.reviewState).active || detail.status !== 'Discussing') {
       this.spokenParticipantIds = [];
@@ -2065,7 +2070,7 @@ export class RetroBoard {
     }, 'Could not delete the action item.');
   }
 
-  private async transition(kind: 'start' | 'discuss' | 'complete'): Promise<void> {
+  private async transition(kind: 'start' | 'ice-breaker' | 'discuss' | 'complete'): Promise<void> {
     if (!this.token) {
       return;
     }
@@ -2084,6 +2089,8 @@ export class RetroBoard {
     await this.run(async () => {
       if (kind === 'start') {
         await startRetrospective(this.retrospectiveId, this.token!);
+      } else if (kind === 'ice-breaker') {
+        await startIceBreaker(this.retrospectiveId, this.token!);
       } else if (kind === 'discuss') {
         await discussRetrospective(this.retrospectiveId, this.token!);
       } else {
@@ -2091,6 +2098,22 @@ export class RetroBoard {
       }
       await this.reloadDetail();
     }, 'Could not change the session stage.');
+  }
+
+  private async advanceIceBreaker(kind: 'next-topic' | 'next-speaker'): Promise<void> {
+    if (!this.token) {
+      return;
+    }
+
+    await this.run(async () => {
+      const state =
+        kind === 'next-topic'
+          ? await nextIceBreakerTopic(this.retrospectiveId, this.token!)
+          : await nextIceBreakerSpeaker(this.retrospectiveId, this.token!);
+      if (this.detail) {
+        this.detail = { ...this.detail, iceBreaker: normalizeIceBreakerState(state) };
+      }
+    }, 'Could not update the ice breaker.');
   }
 
   private async toggleLock(): Promise<void> {
@@ -2190,6 +2213,72 @@ export class RetroBoard {
     const isFacilitator = detail.isFacilitator || !!this.retroSession?.isFacilitator;
     const currentParticipantId = detail.currentParticipantId ?? this.retroSession?.participantId ?? null;
     const votesRemaining = remainingVotes(detail);
+
+    if (detail.status === 'IceBreaker') {
+      return (
+        <div class="page board-page ice-breaker-page">
+          <div class="board-topline no-print">
+            <button class="btn btn--ghost btn--small" type="button" onClick={() => navigate(`/teams/${detail.teamId}`)}>
+              ← {detail.teamName}
+            </button>
+            <div class="board-topline__actions">{renderRealtimeStatus(this.realtimeStatus)}</div>
+          </div>
+
+          {renderBoardHeader({ detail, hasParticipant, currentParticipantId, votesRemaining })}
+
+          {this.actionError ? (
+            <p class="error-banner no-print" role="alert">
+              {this.actionError}
+            </p>
+          ) : null}
+
+          <div class="no-print">
+            {renderBoardControls({
+              detail,
+              isFacilitator,
+              busy: this.busy,
+              invitationLink: this.invitationLink,
+              copiedInvite: this.copiedInvite,
+              onTransition: (kind) => {
+                void this.transition(kind);
+              },
+              onToggleLock: () => {
+                void this.toggleLock();
+              },
+              onGenerateInvite: () => {
+                void this.generateInvite();
+              },
+              onCopyInvite: () => {
+                void this.copyInvite();
+              },
+              onRevokeInvite: () => {
+                void this.revokeInvite();
+              },
+            })}
+          </div>
+
+          {renderIceBreaker({
+            detail,
+            isFacilitator,
+            currentParticipantId,
+            busy: this.busy,
+            onNextTopic: () => {
+              void this.advanceIceBreaker('next-topic');
+            },
+            onNextSpeaker: () => {
+              void this.advanceIceBreaker('next-speaker');
+            },
+            onStartDiscussion: () => {
+              void this.transition('discuss');
+            },
+            onSkip: () => {
+              void this.transition('discuss');
+            },
+          })}
+        </div>
+      );
+    }
+
     const columns = orderedColumns(detail.columns ?? []);
     const selectedColumnId = this.selectedColumnId(detail);
     const isCompleted = detail.status === 'Completed';

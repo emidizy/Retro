@@ -1,7 +1,14 @@
 import type { ActionItem } from '../../models/action-items';
 import type { ReactionSummary } from '../../models/engagement';
 import type { FeedbackGroup, FeedbackItem } from '../../models/feedback';
-import type { Participant, RetrospectiveColumn, RetrospectiveDetail, ReviewFilterType, ReviewState } from '../../models/retrospectives';
+import type {
+  IceBreakerState,
+  Participant,
+  RetrospectiveColumn,
+  RetrospectiveDetail,
+  ReviewFilterType,
+  ReviewState,
+} from '../../models/retrospectives';
 
 export interface BoardRealtimeState {
   detail: RetrospectiveDetail;
@@ -138,6 +145,11 @@ export function applyRealtimeEvent(state: BoardRealtimeState, event: string, pay
         ...state,
         detail: { ...detail, reviewState: normalizeReviewState(payload as ReviewState) },
       };
+    case 'IceBreakerStateChanged':
+      return {
+        ...state,
+        detail: { ...detail, iceBreaker: normalizeIceBreakerState(payload as IceBreakerState) },
+      };
     case 'RetrospectiveStatusChanged':
       return {
         ...state,
@@ -147,6 +159,9 @@ export function applyRealtimeEvent(state: BoardRealtimeState, event: string, pay
           isFeedbackLocked: payload.isFeedbackLocked,
           startsAt: payload.startsAt ?? detail.startsAt,
           completedAt: payload.completedAt ?? detail.completedAt,
+          iceBreaker: payload.iceBreaker
+            ? normalizeIceBreakerState(payload.iceBreaker as IceBreakerState)
+            : detail.iceBreaker,
           reviewState: payload.status === 'Discussing' ? normalizeReviewState(detail.reviewState) : inactiveReviewState(),
         },
       };
@@ -263,6 +278,15 @@ export function inactiveReviewState(): ReviewState {
     speakerParticipantId: null,
     focusActive: false,
     focusEntryKey: null,
+  };
+}
+
+export function normalizeIceBreakerState(state?: IceBreakerState | null): IceBreakerState {
+  return {
+    topicIndex: state?.topicIndex ?? 0,
+    topic: state?.topic ?? null,
+    turnOrder: Array.isArray(state?.turnOrder) ? state.turnOrder : [],
+    currentSpeakerParticipantId: state?.currentSpeakerParticipantId ?? null,
   };
 }
 

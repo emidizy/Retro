@@ -8,7 +8,7 @@ export interface BoardControlsProps {
   busy: boolean;
   invitationLink: string | null;
   copiedInvite: boolean;
-  onTransition: (kind: 'start' | 'discuss' | 'complete') => void;
+  onTransition: (kind: 'start' | 'ice-breaker' | 'discuss' | 'complete') => void;
   onToggleLock: () => void;
   onGenerateInvite: () => void;
   onCopyInvite: () => void;
@@ -33,35 +33,43 @@ export function renderBoardControls({
 
   return (
     <div class="board-controls">
-      <div class="board-controls__stages">
-        {detail.status === 'Draft' ? (
-          <button class="btn btn--primary" type="button" disabled={busy} onClick={() => onTransition('start')}>
-            Start session
-          </button>
-        ) : null}
+      {detail.status !== 'IceBreaker' ? (
+        <div class="board-controls__stages">
+          {detail.status === 'Draft' ? (
+            <button class="btn btn--primary" type="button" disabled={busy} onClick={() => onTransition('start')}>
+              Start session
+            </button>
+          ) : null}
 
-        {detail.status === 'Collecting' ? (
-          <Fragment>
-            <button class="btn btn--primary" type="button" disabled={busy} onClick={() => onTransition('discuss')}>
-              Move to discussion
-            </button>
-            <button class="btn" type="button" disabled={busy} onClick={onToggleLock}>
-              {detail.isFeedbackLocked ? 'Unlock submissions' : 'Lock submissions'}
-            </button>
-          </Fragment>
-        ) : null}
+          {detail.status === 'Collecting' ? (
+            <Fragment>
+              <button
+                class="btn btn--primary"
+                type="button"
+                title="Open the shared ice breaker before discussion"
+                disabled={busy}
+                onClick={() => onTransition('ice-breaker')}
+              >
+                Move to discussion
+              </button>
+              <button class="btn" type="button" disabled={busy} onClick={onToggleLock}>
+                {detail.isFeedbackLocked ? 'Unlock submissions' : 'Lock submissions'}
+              </button>
+            </Fragment>
+          ) : null}
 
-        {detail.status === 'Discussing' ? (
-          <Fragment>
-            <button class="btn btn--primary" type="button" disabled={busy} onClick={() => onTransition('complete')}>
-              Complete session
-            </button>
-            <button class="btn" type="button" disabled={busy} onClick={onToggleLock}>
-              {detail.isFeedbackLocked ? 'Unlock submissions' : 'Lock submissions'}
-            </button>
-          </Fragment>
-        ) : null}
-      </div>
+          {detail.status === 'Discussing' ? (
+            <Fragment>
+              <button class="btn btn--primary" type="button" disabled={busy} onClick={() => onTransition('complete')}>
+                Complete session
+              </button>
+              <button class="btn" type="button" disabled={busy} onClick={onToggleLock}>
+                {detail.isFeedbackLocked ? 'Unlock submissions' : 'Lock submissions'}
+              </button>
+            </Fragment>
+          ) : null}
+        </div>
+      ) : null}
 
       <div class="board-controls__invite">
         <button class="btn btn--small" type="button" disabled={busy} onClick={onGenerateInvite}>

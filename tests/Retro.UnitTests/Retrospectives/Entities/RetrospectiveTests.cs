@@ -38,6 +38,75 @@ public class RetrospectiveTests
     }
 
     [Test]
+    public void IceBreaker_RandomTurnOrderAdvancesAndMovesToDiscussion()
+    {
+        // Arrange
+        var retrospective = NewRetrospective();
+        retrospective.Start();
+        var speakerIds = new[] { Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid() };
+
+        // Act
+        retrospective.MoveToIceBreaker(speakerIds, 4);
+        var initialSpeaker = retrospective.CurrentIceBreakerSpeakerId;
+        var turnOrder = retrospective.GetIceBreakerTurnOrder();
+        retrospective.AdvanceIceBreakerSpeaker();
+        var secondSpeaker = retrospective.CurrentIceBreakerSpeakerId;
+        retrospective.SetIceBreakerTopic(7);
+        retrospective.MoveToDiscussion();
+
+        // Assert
+        Assert.That(turnOrder, Is.EquivalentTo(speakerIds));
+        Assert.That(initialSpeaker, Is.EqualTo(speakerIds[0]));
+        Assert.That(secondSpeaker, Is.EqualTo(speakerIds[1]));
+        Assert.That(retrospective.IceBreakerTopicIndex, Is.EqualTo(7));
+        Assert.That(retrospective.Status, Is.EqualTo(RetrospectiveStatus.Discussing));
+    }
+
+    [Test]
+    public void IceBreaker_LateParticipant_IsAppendedToTurnOrderOnce()
+    {
+        // Arrange
+        var retrospective = NewRetrospective();
+        retrospective.Start();
+        var facilitatorId = Guid.NewGuid();
+        var lateParticipantId = Guid.NewGuid();
+        retrospective.MoveToIceBreaker([facilitatorId], 1);
+
+        // Act
+        var firstAdd = retrospective.IncludeInIceBreakerTurnOrder(lateParticipantId);
+        var secondAdd = retrospective.IncludeInIceBreakerTurnOrder(lateParticipantId);
+
+        // Assert
+        Assert.That(firstAdd, Is.True);
+        Assert.That(secondAdd, Is.False);
+        Assert.That(retrospective.GetIceBreakerTurnOrder(), Is.EqualTo(new[] { facilitatorId, lateParticipantId }));
+    }
+
+    [Test]
+    public void IceBreaker_InvalidTransitions_Throw()
+    {
+        // Arrange
+        var draft = NewRetrospective();
+        var collecting = NewRetrospective();
+        collecting.Start();
+        var iceBreaker = NewRetrospective();
+        iceBreaker.Start();
+        iceBreaker.MoveToIceBreaker([Guid.NewGuid()], 0);
+
+        // Act
+        Action startFromDraft = () => draft.MoveToIceBreaker([Guid.NewGuid()], 0);
+        Action nextTopicOutsideIceBreaker = () => collecting.SetIceBreakerTopic(1);
+        Action advanceOutsideIceBreaker = () => collecting.AdvanceIceBreakerSpeaker();
+        Action startIceBreakerAgain = () => iceBreaker.MoveToIceBreaker([Guid.NewGuid()], 0);
+
+        // Assert
+        Assert.That(startFromDraft, Throws.InvalidOperationException);
+        Assert.That(nextTopicOutsideIceBreaker, Throws.InvalidOperationException);
+        Assert.That(advanceOutsideIceBreaker, Throws.InvalidOperationException);
+        Assert.That(startIceBreakerAgain, Throws.InvalidOperationException);
+    }
+
+    [Test]
     public void Draft_InvalidTransitions_Throw()
     {
         // Arrange

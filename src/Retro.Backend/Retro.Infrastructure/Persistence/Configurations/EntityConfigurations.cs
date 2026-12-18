@@ -75,7 +75,7 @@ public sealed class RetrospectiveConfiguration : IEntityTypeConfiguration<Retros
     {
         builder.ToTable("Retrospectives", table =>
         {
-            table.HasCheckConstraint("CK_Retrospectives_Status", "\"Status\" IN ('Draft','Collecting','Discussing','Completed')");
+            table.HasCheckConstraint("CK_Retrospectives_Status", "\"Status\" IN ('Draft','Collecting','IceBreaker','Discussing','Completed')");
             table.HasCheckConstraint("CK_Retrospectives_TemplateType", "\"TemplateType\" IN ('Classic','StartStopContinue','FourLs')");
             table.HasCheckConstraint("CK_Retrospectives_ReviewFilter", "\"ReviewFilter\" IN ('All','Participant','Anonymous')");
         });
@@ -92,6 +92,9 @@ public sealed class RetrospectiveConfiguration : IEntityTypeConfiguration<Retros
         builder.Property(x => x.ReviewSpeakerParticipantId);
         builder.Property(x => x.IsFocusModeActive).IsRequired();
         builder.Property(x => x.FocusEntryKey).HasMaxLength(100);
+        builder.Property(x => x.IceBreakerTopicIndex).IsRequired();
+        builder.Property(x => x.IceBreakerSpeakerIndex).IsRequired();
+        builder.Property(x => x.IceBreakerTurnOrder).HasMaxLength(4000);
         builder.HasOne(x => x.Team).WithMany(t => t.Retrospectives).HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.InvitationTokenHash).IsUnique();

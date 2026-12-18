@@ -337,6 +337,16 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<int>("IceBreakerSpeakerIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("IceBreakerTopicIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("IceBreakerTurnOrder")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
                     b.Property<DateTime?>("InvitationRevokedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -407,7 +417,7 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Retrospectives_ReviewFilter", "\"ReviewFilter\" IN ('All','Participant','Anonymous')");
 
-                            t.HasCheckConstraint("CK_Retrospectives_Status", "\"Status\" IN ('Draft','Collecting','Discussing','Completed')");
+                            t.HasCheckConstraint("CK_Retrospectives_Status", "\"Status\" IN ('Draft','Collecting','IceBreaker','Discussing','Completed')");
 
                             t.HasCheckConstraint("CK_Retrospectives_TemplateType", "\"TemplateType\" IN ('Classic','StartStopContinue','FourLs')");
                         });

@@ -49,6 +49,8 @@ export function statusLabel(status: RetrospectiveStatus): string {
       return 'Draft';
     case 'Collecting':
       return 'Collecting';
+    case 'IceBreaker':
+      return 'Ice breaker';
     case 'Discussing':
       return 'Discussing';
     case 'Completed':

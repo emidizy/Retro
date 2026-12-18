@@ -2,7 +2,7 @@ import type { ActionItem } from './action-items';
 import type { FeedbackGroup, FeedbackItem } from './feedback';
 import type { WorkspacePlan } from './workspaces';
 
-export type RetrospectiveStatus = 'Draft' | 'Collecting' | 'Discussing' | 'Completed';
+export type RetrospectiveStatus = 'Draft' | 'Collecting' | 'IceBreaker' | 'Discussing' | 'Completed';
 
 export type RetrospectiveTemplate = 'Classic' | 'StartStopContinue' | 'FourLs';
 
@@ -15,6 +15,13 @@ export interface ReviewState {
   speakerParticipantId?: string | null;
   focusActive: boolean;
   focusEntryKey?: string | null;
+}
+
+export interface IceBreakerState {
+  topicIndex: number;
+  topic?: string | null;
+  turnOrder: string[];
+  currentSpeakerParticipantId?: string | null;
 }
 
 export interface RetrospectiveColumn {
@@ -65,6 +72,7 @@ export interface RetrospectiveDetail extends Retrospective {
   isFacilitator: boolean;
   currentParticipantId?: string | null;
   reviewState: ReviewState;
+  iceBreaker: IceBreakerState;
   votesUsed: number;
   votesRemaining: number;
 }

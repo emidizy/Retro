@@ -15,7 +15,13 @@ public interface IRetrospectiveService
 
     Task<Result<RetrospectiveDto>> StartAsync(CallerContext caller, Guid retrospectiveId, CancellationToken cancellationToken = default);
 
+    Task<Result<RetrospectiveDto>> StartIceBreakerAsync(CallerContext caller, Guid retrospectiveId, CancellationToken cancellationToken = default);
+
     Task<Result<RetrospectiveDto>> MoveToDiscussionAsync(CallerContext caller, Guid retrospectiveId, CancellationToken cancellationToken = default);
+
+    Task<Result<RetrospectiveIceBreakerStateDto>> NextIceBreakerTopicAsync(CallerContext caller, Guid retrospectiveId, CancellationToken cancellationToken = default);
+
+    Task<Result<RetrospectiveIceBreakerStateDto>> NextIceBreakerSpeakerAsync(CallerContext caller, Guid retrospectiveId, CancellationToken cancellationToken = default);
 
     Task<Result<RetrospectiveDto>> CompleteAsync(CallerContext caller, Guid retrospectiveId, CancellationToken cancellationToken = default);
 

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 using Retro.Application.Common;
+using Retro.Application.Realtime.Dtos;
 using Retro.Application.Retrospectives.Dtos;
 using Retro.Application.Retrospectives.Services;
 using Retro.Application.Workspaces.Services;
@@ -232,6 +233,103 @@ public class RetrospectiveServiceTests
         Assert.That(complete.Data.IsFeedbackLocked, Is.True);
         Assert.That(invalidStart.Error, Is.EqualTo(ResultError.Conflict));
         Assert.That(notifier.Events.Count(e => e.EventType == "RetrospectiveStatusChanged"), Is.EqualTo(3));
+    }
+
+    [Test]
+    public async Task IceBreaker_RandomizesTurnsAndAdvancesTopicAndSpeaker()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var guest = await TestData.AddParticipantAsync(database, seeded, "Guest", isAnonymous: false);
+        var secondGuest = await TestData.AddParticipantAsync(database, seeded, "Second", isAnonymous: false);
+        var notifier = new RecordingNotifier();
+        var service = CreateService(database, notifier);
+        var facilitator = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+
+        // Act
+        var started = await service.StartIceBreakerAsync(facilitator, seeded.Retrospective.Id);
+        var detail = await service.GetAsync(facilitator, seeded.Retrospective.Id);
+        var state = detail.Data!.IceBreaker;
+        var nextTopic = await service.NextIceBreakerTopicAsync(facilitator, seeded.Retrospective.Id);
+        var nextSpeaker = await service.NextIceBreakerSpeakerAsync(facilitator, seeded.Retrospective.Id);
+        var discussion = await service.MoveToDiscussionAsync(facilitator, seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(started.IsSuccess, Is.True);
+        Assert.That(started.Data!.Status, Is.EqualTo(RetrospectiveStatus.IceBreaker));
+        Assert.That(state.TurnOrder, Has.Count.EqualTo(3));
+        Assert.That(
+            state.TurnOrder,
+            Is.EquivalentTo(new[] { seeded.FacilitatorParticipant.Id, guest.Id, secondGuest.Id }));
+        Assert.That(state.CurrentSpeakerParticipantId, Is.EqualTo(state.TurnOrder[0]));
+        Assert.That(state.Topic, Is.Not.Null.And.Not.Empty);
+        var statusEvent = notifier.Events
+            .First(e => e.EventType == "RetrospectiveStatusChanged")
+            .Payload as RetrospectiveStatusChangedEvent;
+        Assert.That(statusEvent!.IceBreaker.TurnOrder, Has.Count.EqualTo(3));
+        Assert.That(nextTopic.Data!.Topic, Is.Not.EqualTo(state.Topic));
+        Assert.That(nextSpeaker.Data!.CurrentSpeakerParticipantId, Is.EqualTo(state.TurnOrder[1]));
+        Assert.That(notifier.Events.Count(e => e.EventType == "IceBreakerStateChanged"), Is.EqualTo(2));
+        Assert.That(discussion.Data!.Status, Is.EqualTo(RetrospectiveStatus.Discussing));
+    }
+
+    [Test]
+    public async Task IceBreaker_LateInvitationJoin_AppendsParticipantToTurnOrder()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var notifier = new RecordingNotifier();
+        var service = CreateService(database, notifier);
+        var facilitator = TestData.AsParticipant(seeded, seeded.FacilitatorParticipant);
+        await service.StartIceBreakerAsync(facilitator, seeded.Retrospective.Id);
+        var invitation = await service.GenerateInvitationAsync(facilitator, seeded.Retrospective.Id);
+
+        // Act
+        var joined = await service.JoinByInvitationAsync(
+            new CallerContext(null, null, null),
+            invitation.Data!.Token,
+            new JoinRetrospectiveRequest { DisplayName = "Late Guest", IsAnonymous = false });
+        var detail = await service.GetAsync(facilitator, seeded.Retrospective.Id);
+        var nextSpeaker = await service.NextIceBreakerSpeakerAsync(facilitator, seeded.Retrospective.Id);
+
+        // Assert
+        Assert.That(joined.IsSuccess, Is.True);
+        Assert.That(detail.Data!.IceBreaker.TurnOrder, Has.Count.EqualTo(2));
+        Assert.That(detail.Data.IceBreaker.TurnOrder, Does.Contain(joined.Data!.ParticipantId));
+        Assert.That(nextSpeaker.Data!.CurrentSpeakerParticipantId, Is.EqualTo(joined.Data.ParticipantId));
+        Assert.That(notifier.Events.Any(e => e.EventType == "IceBreakerStateChanged"), Is.True);
+    }
+
+    [Test]
+    public async Task IceBreaker_RequiresFacilitatorAndActiveStage()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var draft = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Draft);
+        var collecting = await TestData.CreateRetroAsync(database, RetrospectiveStatus.Collecting);
+        var guest = await TestData.AddParticipantAsync(database, collecting, "Guest", isAnonymous: false);
+        var notifier = new RecordingNotifier();
+        var service = CreateService(database, notifier);
+        var facilitator = TestData.AsParticipant(collecting, collecting.FacilitatorParticipant);
+        var guestCaller = TestData.AsParticipant(collecting, guest);
+
+        // Act
+        var deniedStart = await service.StartIceBreakerAsync(guestCaller, collecting.Retrospective.Id);
+        var invalidStart = await service.StartIceBreakerAsync(
+            TestData.AsParticipant(draft, draft.FacilitatorParticipant),
+            draft.Retrospective.Id);
+        var invalidTopic = await service.NextIceBreakerTopicAsync(facilitator, collecting.Retrospective.Id);
+        var started = await service.StartIceBreakerAsync(facilitator, collecting.Retrospective.Id);
+        var deniedNext = await service.NextIceBreakerSpeakerAsync(guestCaller, collecting.Retrospective.Id);
+
+        // Assert
+        Assert.That(deniedStart.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(invalidStart.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(invalidTopic.Error, Is.EqualTo(ResultError.Conflict));
+        Assert.That(started.IsSuccess, Is.True);
+        Assert.That(deniedNext.Error, Is.EqualTo(ResultError.Forbidden));
     }
 
     [Test]
