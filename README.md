@@ -84,6 +84,16 @@ Local non-secret defaults live in `appsettings.Development.json`. Production con
 | `Metrics:ApiKey` | Shared key required in `X-Metrics-Key` header for `/metrics`; when unset, `/metrics` is enabled only in Development/Testing |
 | `Support:Email` | Support email shown to users requesting immediate deletion after account closure |
 | `AccountRetention:ClosedAccountRetentionDays` | Number of days closed accounts and owned data are retained before automatic purge (default `90`) |
+| `Email:FromAddress` | Sender address used for team notification emails; must be a verified sender in Brevo when Brevo is enabled |
+| `Email:FromName` | Sender display name used in notification emails (default `Retro`) |
+| `Email:PublicBaseUrl` | Public application origin used to build links in notification emails |
+| `Brevo:ApiKey` | Brevo API key for transactional email. When blank, the logging email sender is used (suitable for local development) |
+| `Brevo:Endpoint` | Brevo transactional email endpoint (default `https://api.brevo.com/v3/smtp/email`) |
+| `Outbox:BatchSize` | Maximum outbox messages loaded per processing batch (default `50`) |
+| `Outbox:MaxAttempts` | Maximum delivery attempts before a message is marked failed (default `5`) |
+| `Outbox:MaxConcurrency` | Maximum concurrent outbox handler executions per batch (default `5`) |
+| `Outbox:PollIntervalSeconds` | Delay between empty outbox polls (default `5`) |
+| `Outbox:RetryDelaySeconds` | Base retry delay in seconds, doubled after each failure (default `30`) |
 | `Cors:AllowedOrigins` | Optional origins when running the Stencil dev server on port 3333 |
 
 ### Google sign-in
@@ -95,22 +105,25 @@ Create an OAuth 2.0 **Web** client ID in Google Cloud Console, add your app orig
 - **Lifecycle:** Draft → Collecting → Discussing → Completed. Only the facilitator (session creator) can change stages, lock submissions, manage invitations or create/edit action items. Completed sessions are read-only.
 - **Anonymous participation:** Invitation links (`/join/{token}`, 7-day expiry, revocable, stored hashed) create a server-issued participant token. Anonymous feedback responses never include the author's user or participant id.
 - **Collaboration:** SignalR group `retrospective:{id}` broadcasts feedback, groups, reactions, votes, action items, presence and status changes. REST mutations persist first, then broadcast; reconnecting clients reload the full board from the API.
-- **Plans:** `Free` includes one workspace, one team, up to 8 members, up to 8 participants per retrospective, Classic template, 30-day history and Markdown export. `Pro` unlocks more teams/members, unlimited retrospective participants, all templates, unlimited history and CSV export. Limits are configured in the `PlanLimits` table and shown in the PlanView from `GET /api/plans`. Owners can switch plans from the PlanView (or `PUT /api/workspaces/{id}/plan`).
+- **Plans:** `Free` includes one workspace, one team, up to 8 members, up to 8 participants per retrospective, Classic template, 30-day history and Markdown export. `Pro` unlocks more teams/members, unlimited retrospective participants, all templates, unlimited history, CSV export, team email notifications and summary sharing. Limits and feature flags are configured in the `PlanLimits` table and shown in the PlanView from `GET /api/plans`. Owners can switch plans from the PlanView (or `PUT /api/workspaces/{id}/plan`).
 - **Session history:** Team retrospectives are returned newest-first in pages from `GET /api/teams/{teamId}/retrospectives?page=1&pageSize=10&search=&status=&from=&to=`, with title search, status filter, created-date range, and pagination controls on the team page.
+- **Team-scoped membership:** Adding a workspace member requires choosing one or more specific teams or **All teams** (which also includes teams created later). Selected teams are stored in `TeamMembers`; `WorkspaceMember.TeamAccessScope` controls whether the member can see all teams or only assigned teams. Owners/admins always have all-team access. Team lists, team pages, retrospectives and joining enforce team access; facilitators retain access to their own sessions. Existing members were backfilled as All teams.
+- **Team notifications (Pro):** Starting a retrospective queues email notifications for active workspace members with access to that team, excluding the facilitator and closed accounts. Messages are written to the `OutboxMessages` table in the same transaction as the status change / summary share and dispatched asynchronously by `OutboxWorker` with bounded concurrency, retries, and exponential backoff. Handlers are registered by stable message type (`IOutboxHandler<TMessage>`), so no method delegates are serialized. Email delivery uses `IEmailSender`: `BrevoEmailSender` is registered when `Brevo:ApiKey` is configured, otherwise `LoggingEmailSender` is used for local development. Set `Brevo:ApiKey`, `Email:FromAddress` (verified in Brevo), `Email:FromName`, `Email:PublicBaseUrl`, and the `Outbox` options. Brevo failures throw and are retried by the outbox worker.
+- **Summary sharing (Pro):** Facilitators and workspace owners/admins can share a completed summary with all teams or selected teams from the summary page. Newly included team members receive a notification email and can view the read-only summary. Sharing is managed from `GET/POST /api/retrospectives/{id}/summary/share-options` and `/summary/share`.
 - **Account closure:** Users can close their account from the Account page. Closure signs them out, blocks future sign-ins and invalidates existing tokens. Owned workspaces and retrospective data are retained for the configured `AccountRetention:ClosedAccountRetentionDays` window (default 90 days) and then automatically purged by the retention worker; users can request immediate deletion by emailing the configured `Support:Email` address.
 - **Summary/export:** Deterministic summary generated from completed session data; Markdown, CSV (Pro) and print-friendly browser PDF via CSS print styles.
 
 ## API overview
 
 - Auth: `GET /api/auth/config`, `POST /api/auth/google`, `POST /api/auth/dev`, `GET /api/me`, `POST /api/me/close`
-- Workspaces: `/api/workspaces`, `/api/workspaces/{id}/members`, `/api/workspaces/{id}/plan`
+- Workspaces: `/api/workspaces`, `/api/workspaces/{id}/members` (`email`, `role`, `teamAccessScope`, `teamIds`), `/api/workspaces/{id}/plan`
 - Teams: `/api/teams`, `/api/teams/{id}`
 - Plans: `GET /api/plans`
 - Retrospectives: `/api/teams/{teamId}/retrospectives?page=1&pageSize=10&search=&status=&from=&to=`, `/api/retrospectives/{id}`, `start`, `discuss`, `complete`, `lock`, `unlock`, `join`, `participants`, `invitation`
 - Feedback/groups: `/api/retrospectives/{id}/feedback`, `/api/feedback/{id}`, `/api/feedback/{id}/move`, `/api/retrospectives/{id}/groups`, `/api/groups/{id}/feedback`
 - Reactions/votes: `/api/feedback/{id}/reactions`, `/api/feedback/{id}/votes`
 - Action items: `/api/retrospectives/{id}/actions`, `/api/actions/{id}`
-- Summary/export: `/api/retrospectives/{id}/summary`, `/export/markdown`, `/export/csv`
+- Summary/export: `/api/retrospectives/{id}/summary`, `/summary/share-options`, `/summary/share`, `/export/markdown`, `/export/csv`
 - Invitations: `POST /api/invitations/{token}/join`
 - SignalR: `/hubs/retrospectives`, method `JoinRetrospective(retrospectiveId)`
 - Health: `GET /health`
