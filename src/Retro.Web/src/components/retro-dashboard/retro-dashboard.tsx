@@ -1,18 +1,11 @@
 import { Component, Fragment, State, h } from '@stencil/core';
 import type { PlanLimit } from '../../models/plans';
 import type { Team } from '../../models/teams';
-import type { TeamAccessScope, Workspace, WorkspaceMember, WorkspaceRole } from '../../models/workspaces';
+import type { Workspace, WorkspaceMember } from '../../models/workspaces';
 import { listPlans } from '../../services/plans';
 import { createTeam, listTeams } from '../../services/teams';
-import {
-  addWorkspaceMember,
-  createWorkspace,
-  getWorkspaceMembers,
-  listWorkspaces,
-  removeWorkspaceMember,
-} from '../../services/workspaces';
+import { createWorkspace, getWorkspaceMembers, listWorkspaces } from '../../services/workspaces';
 import { navigate } from '../../services/router';
-import { confirmAction } from '../../services/confirm';
 import { describeError } from '../../utils/format';
 import { renderMembersPanel } from './parts/members-panel';
 import { renderTeamsPanel } from './parts/teams-panel';
@@ -28,8 +21,6 @@ export class RetroDashboard {
   @State() private workspaces: Workspace[] = [];
 
   @State() private teams: Team[] = [];
-
-  @State() private members: WorkspaceMember[] = [];
 
   @State() private plans: PlanLimit[] = [];
 
@@ -47,13 +38,25 @@ export class RetroDashboard {
 
   @State() private newTeamName = '';
 
-  @State() private newMemberEmail = '';
+  @State() private members: WorkspaceMember[] = [];
 
-  @State() private newMemberRole: WorkspaceRole = 'Member';
+  @State() private membersPage = 1;
 
-  @State() private newMemberTeamAccessScope: TeamAccessScope = 'SelectedTeams';
+  @State() private membersTotalCount = 0;
 
-  @State() private newMemberTeamIds: string[] = [];
+  @State() private membersTotalPages = 0;
+
+  @State() private membersHasPreviousPage = false;
+
+  @State() private membersHasNextPage = false;
+
+  @State() private membersLoading = false;
+
+  @State() private membersError: string | null = null;
+
+  private readonly membersPageSize = 5;
+
+  private membersRequestId = 0;
 
   async connectedCallback() {
     await this.loadAll();
@@ -84,7 +87,15 @@ export class RetroDashboard {
         ? this.selectedWorkspaceId
         : workspaces[0]?.id ?? null;
       this.selectedWorkspaceId = selected;
-      this.members = selected ? await getWorkspaceMembers(selected) : [];
+      this.members = [];
+      this.membersPage = 1;
+      this.membersTotalCount = 0;
+      this.membersTotalPages = 0;
+      this.membersHasPreviousPage = false;
+      this.membersHasNextPage = false;
+      if (selected) {
+        await this.loadMembers(selected, 1);
+      }
     } catch (error) {
       this.error = describeError(error, 'Could not load your workspaces.');
     } finally {
@@ -92,16 +103,56 @@ export class RetroDashboard {
     }
   }
 
-  private async selectWorkspace(workspaceId: string): Promise<void> {
-    this.selectedWorkspaceId = workspaceId;
-    this.newMemberTeamIds = [];
-    this.actionError = null;
-    try {
-      this.members = await getWorkspaceMembers(workspaceId);
-    } catch (error) {
-      this.members = [];
-      this.actionError = describeError(error, 'Could not load workspace members.');
+  private async loadMembers(workspaceId: string, targetPage: number): Promise<void> {
+    if (targetPage < 1) {
+      return;
     }
+
+    const request = ++this.membersRequestId;
+    this.membersLoading = true;
+    this.membersError = null;
+    try {
+      const result = await getWorkspaceMembers(workspaceId, {
+        page: targetPage,
+        pageSize: this.membersPageSize,
+      });
+      if (request !== this.membersRequestId) {
+        return;
+      }
+
+      this.members = result.items;
+      this.membersPage = result.page;
+      this.membersTotalCount = result.totalCount;
+      this.membersTotalPages = result.totalPages;
+      this.membersHasPreviousPage = result.hasPreviousPage;
+      this.membersHasNextPage = result.hasNextPage;
+    } catch (error) {
+      if (request !== this.membersRequestId) {
+        return;
+      }
+
+      this.membersError = describeError(error, 'Could not load workspace members.');
+    } finally {
+      if (request === this.membersRequestId) {
+        this.membersLoading = false;
+      }
+    }
+  }
+
+  private selectWorkspace(workspaceId: string): void {
+    if (this.selectedWorkspaceId === workspaceId) {
+      return;
+    }
+
+    this.selectedWorkspaceId = workspaceId;
+    this.actionError = null;
+    this.members = [];
+    this.membersPage = 1;
+    this.membersTotalCount = 0;
+    this.membersTotalPages = 0;
+    this.membersHasPreviousPage = false;
+    this.membersHasNextPage = false;
+    void this.loadMembers(workspaceId, 1);
   }
 
   private async run(action: () => Promise<void>, fallback: string): Promise<void> {
@@ -146,59 +197,6 @@ export class RetroDashboard {
     }, 'Could not create the team.');
   }
 
-  private async submitMember(event: Event): Promise<void> {
-    event.preventDefault();
-    const email = this.newMemberEmail.trim();
-    if (!email || !this.selectedWorkspaceId) {
-      return;
-    }
-
-    const teamIds = this.newMemberTeamAccessScope === 'SelectedTeams'
-      ? this.newMemberTeamIds.filter((teamId) => this.workspaceTeams.some((team) => team.id === teamId))
-      : [];
-    if (
-      this.newMemberRole === 'Member' &&
-      this.newMemberTeamAccessScope === 'SelectedTeams' &&
-      teamIds.length === 0
-    ) {
-      this.actionError = 'Select at least one team or all teams.';
-      return;
-    }
-
-    await this.run(async () => {
-      await addWorkspaceMember(
-        this.selectedWorkspaceId!,
-        email,
-        this.newMemberRole,
-        this.newMemberTeamAccessScope,
-        teamIds,
-      );
-      this.newMemberEmail = '';
-      this.newMemberTeamIds = [];
-      this.members = await getWorkspaceMembers(this.selectedWorkspaceId!);
-      this.workspaces = await listWorkspaces();
-    }, 'Could not add the member.');
-  }
-
-  private async removeMember(member: WorkspaceMember): Promise<void> {
-    if (
-      !this.selectedWorkspaceId ||
-      !(await confirmAction({
-        message: `Remove ${member.displayName} from this workspace?`,
-        confirmLabel: 'Remove',
-        danger: true,
-      }))
-    ) {
-      return;
-    }
-
-    await this.run(async () => {
-      await removeWorkspaceMember(this.selectedWorkspaceId!, member.id);
-      this.members = await getWorkspaceMembers(this.selectedWorkspaceId!);
-      this.workspaces = await listWorkspaces();
-    }, 'Could not remove the member.');
-  }
-
   render() {
     const selected = this.selectedWorkspace;
 
@@ -231,7 +229,7 @@ export class RetroDashboard {
               busy: this.busy,
               newWorkspaceName: this.newWorkspaceName,
               onSelectWorkspace: (workspaceId) => {
-                void this.selectWorkspace(workspaceId);
+                this.selectWorkspace(workspaceId);
               },
               onNewWorkspaceNameChange: (value) => {
                 this.newWorkspaceName = value;
@@ -274,38 +272,22 @@ export class RetroDashboard {
                   {renderMembersPanel({
                     members: this.members,
                     teams: this.workspaceTeams,
+                    totalCount: this.membersTotalCount,
+                    page: this.membersPage,
+                    pageSize: this.membersPageSize,
+                    totalPages: this.membersTotalPages,
+                    hasPreviousPage: this.membersHasPreviousPage,
+                    hasNextPage: this.membersHasNextPage,
+                    loading: this.membersLoading,
+                    error: this.membersError,
                     canManage: this.canManage,
-                    busy: this.busy,
-                    newMemberEmail: this.newMemberEmail,
-                    newMemberRole: this.newMemberRole,
-                    newMemberTeamAccessScope: this.newMemberTeamAccessScope,
-                    newMemberTeamIds: this.newMemberTeamIds,
-                    onNewMemberEmailChange: (value) => {
-                      this.newMemberEmail = value;
+                    onPreviousPage: () => {
+                      void this.loadMembers(selected.id, this.membersPage - 1);
                     },
-                    onNewMemberRoleChange: (role) => {
-                      this.newMemberRole = role;
-                      if (role === 'Admin') {
-                        this.newMemberTeamAccessScope = 'AllTeams';
-                      }
+                    onNextPage: () => {
+                      void this.loadMembers(selected.id, this.membersPage + 1);
                     },
-                    onNewMemberTeamAccessScopeChange: (scope) => {
-                      this.newMemberTeamAccessScope = scope;
-                      if (scope === 'AllTeams') {
-                        this.newMemberTeamIds = [];
-                      }
-                    },
-                    onToggleNewMemberTeam: (teamId, selected) => {
-                      this.newMemberTeamIds = selected
-                        ? [...this.newMemberTeamIds, teamId]
-                        : this.newMemberTeamIds.filter((id) => id !== teamId);
-                    },
-                    onSubmit: (event) => {
-                      void this.submitMember(event);
-                    },
-                    onRemoveMember: (member) => {
-                      void this.removeMember(member);
-                    },
+                    onOpenMembers: () => navigate(`/workspaces/${selected.id}/members`),
                   })}
                 </Fragment>
               )}

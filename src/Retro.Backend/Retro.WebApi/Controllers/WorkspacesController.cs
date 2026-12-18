@@ -45,14 +45,25 @@ public sealed class WorkspacesController(IWorkspaceService workspaceService) : B
     }
 
     [HttpGet("{workspaceId:guid}/members")]
-    public async Task<IActionResult> GetMembers(Guid workspaceId, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetMembers(
+        Guid workspaceId,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10,
+        [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default)
     {
         if (Caller.UserId is not Guid userId)
         {
-            return Failure(Result<List<WorkspaceMemberDto>>.Failure("Authentication required.", ResultError.Unauthorized));
+            return Failure(Result<WorkspaceMemberPageDto>.Failure("Authentication required.", ResultError.Unauthorized));
         }
 
-        var result = await workspaceService.GetMembersAsync(userId, workspaceId, cancellationToken);
+        var result = await workspaceService.GetMembersAsync(
+            userId,
+            workspaceId,
+            page,
+            pageSize,
+            search,
+            cancellationToken);
         return result.IsSuccess ? Ok(result) : Failure(result);
     }
 

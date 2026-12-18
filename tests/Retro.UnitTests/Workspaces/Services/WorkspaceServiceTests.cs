@@ -121,8 +121,8 @@ public class WorkspaceServiceTests
 
         // Assert
         Assert.That(result.IsSuccess, Is.True);
-        Assert.That(result.Data, Has.Count.EqualTo(2));
-        Assert.That(result.Data!.Single(m => m.DisplayName == "Member").Email, Is.EqualTo("member@test.local"));
+        Assert.That(result.Data!.Items, Has.Count.EqualTo(2));
+        Assert.That(result.Data.Items.Single(m => m.DisplayName == "Member").Email, Is.EqualTo("member@test.local"));
         Assert.That(denied.IsSuccess, Is.False);
         Assert.That(denied.Error, Is.EqualTo(ResultError.NotFound));
     }
@@ -144,9 +144,76 @@ public class WorkspaceServiceTests
 
         // Assert
         Assert.That(result.IsSuccess, Is.True);
-        Assert.That(result.Data!.Single(m => m.DisplayName == "Member").Email, Is.EqualTo("member@test.local"));
-        Assert.That(result.Data!.Single(m => m.DisplayName == "Other").Email, Is.Null);
-        Assert.That(result.Data!.Single(m => m.DisplayName == "Facilitator").Email, Is.Null);
+        Assert.That(result.Data!.Items.Single(m => m.DisplayName == "Member").Email, Is.EqualTo("member@test.local"));
+        Assert.That(result.Data.Items.Single(m => m.DisplayName == "Other").Email, Is.Null);
+        Assert.That(result.Data.Items.Single(m => m.DisplayName == "Facilitator").Email, Is.Null);
+    }
+
+    [Test]
+    public async Task GetMembers_PagesAndSearchesByNameAndEmail()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var member = await TestData.AddUserAsync(database, "alice@test.local", "Alice");
+        var other = await TestData.AddUserAsync(database, "bob@test.local", "Bob");
+        await TestData.AddWorkspaceMemberAsync(database, seeded, member);
+        await TestData.AddWorkspaceMemberAsync(database, seeded, other);
+        var service = CreateService(database);
+
+        // Act
+        var firstPage = await service.GetMembersAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            page: 1,
+            pageSize: 1);
+        var secondPage = await service.GetMembersAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            page: 2,
+            pageSize: 1);
+        var byName = await service.GetMembersAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            search: "alice");
+        var byEmail = await service.GetMembersAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            search: "bob@test");
+
+        // Assert
+        Assert.That(firstPage.IsSuccess, Is.True);
+        Assert.That(firstPage.Data!.Items, Has.Count.EqualTo(1));
+        Assert.That(firstPage.Data.TotalCount, Is.EqualTo(3));
+        Assert.That(firstPage.Data.TotalPages, Is.EqualTo(3));
+        Assert.That(firstPage.Data.HasNextPage, Is.True);
+        Assert.That(secondPage.IsSuccess, Is.True);
+        Assert.That(secondPage.Data!.Page, Is.EqualTo(2));
+        Assert.That(secondPage.Data.Items, Has.Count.EqualTo(1));
+        Assert.That(byName.IsSuccess, Is.True);
+        Assert.That(byName.Data!.Items.Select(m => m.DisplayName), Is.EquivalentTo(new[] { "Alice" }));
+        Assert.That(byEmail.IsSuccess, Is.True);
+        Assert.That(byEmail.Data!.Items.Select(m => m.DisplayName), Is.EquivalentTo(new[] { "Bob" }));
+    }
+
+    [Test]
+    public async Task GetMembers_SearchingByEmailDoesNotRevealEmailsToRegularMembers()
+    {
+        // Arrange
+        using var database = new TestDatabase();
+        var seeded = await TestData.CreateRetroAsync(database);
+        var member = await TestData.AddUserAsync(database, "alice@test.local", "Alice");
+        var other = await TestData.AddUserAsync(database, "bob@test.local", "Bob");
+        await TestData.AddWorkspaceMemberAsync(database, seeded, member);
+        await TestData.AddWorkspaceMemberAsync(database, seeded, other);
+        var service = CreateService(database);
+
+        // Act
+        var result = await service.GetMembersAsync(member.Id, seeded.Workspace.Id, search: "bob@test");
+
+        // Assert
+        Assert.That(result.IsSuccess, Is.True);
+        Assert.That(result.Data!.Items, Is.Empty);
     }
 
     [Test]

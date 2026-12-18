@@ -83,30 +83,68 @@ public sealed class WorkspaceService(
         return Result<WorkspaceDto>.Success(Map(membership.Workspace, membership.Role, memberCount, teamCount));
     }
 
-    public async Task<Result<List<WorkspaceMemberDto>>> GetMembersAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default)
+    public async Task<Result<WorkspaceMemberPageDto>> GetMembersAsync(
+        Guid userId,
+        Guid workspaceId,
+        int page = 1,
+        int pageSize = 10,
+        string? search = null,
+        CancellationToken cancellationToken = default)
     {
+        if (page < 1)
+        {
+            return Result<WorkspaceMemberPageDto>.Failure("Page must be at least 1.");
+        }
+
+        if (pageSize is < 1 or > 50)
+        {
+            return Result<WorkspaceMemberPageDto>.Failure("Page size must be between 1 and 50.");
+        }
+
         var membership = await FindMembershipAsync(userId, workspaceId, cancellationToken);
         if (membership is null)
         {
-            return Result<List<WorkspaceMemberDto>>.Failure("Workspace not found.", ResultError.NotFound);
+            return Result<WorkspaceMemberPageDto>.Failure("Workspace not found.", ResultError.NotFound);
         }
 
         var canViewEmails = membership.Role is WorkspaceRole.Owner or WorkspaceRole.Admin;
-        var memberRows = await db.WorkspaceMembers
+        var query = db.WorkspaceMembers
             .AsNoTracking()
-            .Where(m => m.WorkspaceId == workspaceId)
-            .OrderBy(m => m.JoinedAt)
-            .Select(m => new
-            {
-                m.Id,
-                m.UserId,
-                Email = canViewEmails || m.UserId == userId ? m.User.Email : null,
-                DisplayName = m.User.DisplayName,
-                m.Role,
-                m.TeamAccessScope,
-                m.JoinedAt
-            })
-            .ToListAsync(cancellationToken);
+            .Where(m => m.WorkspaceId == workspaceId);
+        var searchTerm = search?.Trim();
+        if (!string.IsNullOrEmpty(searchTerm))
+        {
+            var lowered = searchTerm.ToLowerInvariant();
+            query = canViewEmails
+                ? query.Where(m =>
+                    m.User.DisplayName.ToLower().Contains(lowered) ||
+                    m.User.Email.ToLower().Contains(lowered))
+                : query.Where(m => m.User.DisplayName.ToLower().Contains(lowered));
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var totalPages = totalCount == 0
+            ? 0
+            : (int)Math.Ceiling(totalCount / (double)pageSize);
+        var skip = (long)(page - 1) * pageSize;
+        var memberRows = skip >= int.MaxValue
+            ? []
+            : await query
+                .OrderBy(m => m.JoinedAt)
+                .ThenBy(m => m.Id)
+                .Skip((int)skip)
+                .Take(pageSize)
+                .Select(m => new
+                {
+                    m.Id,
+                    m.UserId,
+                    Email = canViewEmails || m.UserId == userId ? m.User.Email : null,
+                    DisplayName = m.User.DisplayName,
+                    m.Role,
+                    m.TeamAccessScope,
+                    m.JoinedAt
+                })
+                .ToListAsync(cancellationToken);
 
         var workspaceTeamIds = await db.Teams
             .AsNoTracking()
@@ -114,13 +152,15 @@ public sealed class WorkspaceService(
             .Select(team => team.Id)
             .ToListAsync(cancellationToken);
         var memberUserIds = memberRows.Select(m => m.UserId).ToList();
-        var teamAssignments = await db.TeamMembers
-            .AsNoTracking()
-            .Where(teamMember =>
-                memberUserIds.Contains(teamMember.UserId) &&
-                workspaceTeamIds.Contains(teamMember.TeamId))
-            .Select(teamMember => new { teamMember.UserId, teamMember.TeamId })
-            .ToListAsync(cancellationToken);
+        var teamAssignments = memberUserIds.Count == 0
+            ? []
+            : await db.TeamMembers
+                .AsNoTracking()
+                .Where(teamMember =>
+                    memberUserIds.Contains(teamMember.UserId) &&
+                    workspaceTeamIds.Contains(teamMember.TeamId))
+                .Select(teamMember => new { teamMember.UserId, teamMember.TeamId })
+                .ToListAsync(cancellationToken);
         var assignmentsByUser = teamAssignments
             .GroupBy(teamMember => teamMember.UserId)
             .ToDictionary(group => group.Key, group => group.Select(item => item.TeamId).ToList());
@@ -140,7 +180,14 @@ public sealed class WorkspaceService(
             })
             .ToList();
 
-        return Result<List<WorkspaceMemberDto>>.Success(members);
+        return Result<WorkspaceMemberPageDto>.Success(new WorkspaceMemberPageDto
+        {
+            Items = members,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount,
+            TotalPages = totalPages
+        });
     }
 
     public async Task<Result<WorkspaceMemberDto>> AddMemberAsync(

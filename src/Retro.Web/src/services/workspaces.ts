@@ -1,4 +1,11 @@
-import type { TeamAccessScope, Workspace, WorkspaceMember, WorkspacePlan, WorkspaceRole } from '../models/workspaces';
+import type {
+  TeamAccessScope,
+  Workspace,
+  WorkspaceMember,
+  WorkspaceMemberPage,
+  WorkspacePlan,
+  WorkspaceRole,
+} from '../models/workspaces';
 import { api } from './api';
 
 export const listWorkspaces = () => api<Workspace[]>('/workspaces');
@@ -6,8 +13,27 @@ export const listWorkspaces = () => api<Workspace[]>('/workspaces');
 export const createWorkspace = (name: string) =>
   api<Workspace>('/workspaces', { method: 'POST', body: JSON.stringify({ name }) });
 
-export const getWorkspaceMembers = (workspaceId: string) =>
-  api<WorkspaceMember[]>(`/workspaces/${workspaceId}/members`);
+export const getWorkspace = (workspaceId: string) =>
+  api<Workspace>(`/workspaces/${workspaceId}`);
+
+export interface ListWorkspaceMembersParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+}
+
+export const getWorkspaceMembers = (workspaceId: string, params: ListWorkspaceMembersParams = {}) => {
+  const query = new URLSearchParams({
+    page: String(params.page ?? 1),
+    pageSize: String(params.pageSize ?? 10),
+  });
+  const search = params.search?.trim();
+  if (search) {
+    query.set('search', search);
+  }
+
+  return api<WorkspaceMemberPage>(`/workspaces/${workspaceId}/members?${query.toString()}`);
+};
 
 export const addWorkspaceMember = (
   workspaceId: string,

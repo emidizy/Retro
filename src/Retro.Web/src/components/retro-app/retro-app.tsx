@@ -88,6 +88,11 @@ export class RetroApp {
       return <retro-account></retro-account>;
     }
 
+    const membersMatch = /^\/workspaces\/([0-9a-fA-F-]{36})\/members$/.exec(this.path);
+    if (membersMatch) {
+      return <retro-members workspaceId={membersMatch[1]}></retro-members>;
+    }
+
     const teamMatch = /^\/teams\/([0-9a-fA-F-]{36})$/.exec(this.path);
     if (teamMatch) {
       return <retro-team teamId={teamMatch[1]}></retro-team>;

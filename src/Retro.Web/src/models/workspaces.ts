@@ -23,3 +23,13 @@ export interface WorkspaceMember {
   teamIds: string[];
   joinedAt: string;
 }
+
+export interface WorkspaceMemberPage {
+  items: WorkspaceMember[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+}

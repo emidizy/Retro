@@ -1,167 +1,118 @@
 import { h } from '@stencil/core';
 import type { Team } from '../../../models/teams';
-import type { TeamAccessScope, WorkspaceMember, WorkspaceRole } from '../../../models/workspaces';
+import type { WorkspaceMember } from '../../../models/workspaces';
 import { initials } from '../../../utils/format';
+import { memberAccessLabel } from '../../../utils/members';
 
 export interface MembersPanelProps {
   members: WorkspaceMember[];
   teams: Team[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+  loading: boolean;
+  error: string | null;
   canManage: boolean;
-  busy: boolean;
-  newMemberEmail: string;
-  newMemberRole: WorkspaceRole;
-  newMemberTeamAccessScope: TeamAccessScope;
-  newMemberTeamIds: string[];
-  onNewMemberEmailChange: (value: string) => void;
-  onNewMemberRoleChange: (role: WorkspaceRole) => void;
-  onNewMemberTeamAccessScopeChange: (scope: TeamAccessScope) => void;
-  onToggleNewMemberTeam: (teamId: string, selected: boolean) => void;
-  onSubmit: (event: Event) => void;
-  onRemoveMember: (member: WorkspaceMember) => void;
-}
-
-function memberAccessLabel(member: WorkspaceMember, teams: Team[]): string {
-  if (member.role === 'Owner' || member.role === 'Admin' || member.teamAccessScope === 'AllTeams') {
-    return 'All teams';
-  }
-
-  const teamNames = member.teamIds
-    .map((teamId) => teams.find((team) => team.id === teamId)?.name)
-    .filter((name): name is string => Boolean(name));
-  return teamNames.length > 0 ? `Teams: ${teamNames.join(', ')}` : 'No teams assigned';
+  onPreviousPage: () => void;
+  onNextPage: () => void;
+  onOpenMembers: () => void;
 }
 
 export function renderMembersPanel({
   members,
   teams,
+  totalCount,
+  page,
+  pageSize,
+  totalPages,
+  hasPreviousPage,
+  hasNextPage,
+  loading,
+  error,
   canManage,
-  busy,
-  newMemberEmail,
-  newMemberRole,
-  newMemberTeamAccessScope,
-  newMemberTeamIds,
-  onNewMemberEmailChange,
-  onNewMemberRoleChange,
-  onNewMemberTeamAccessScopeChange,
-  onToggleNewMemberTeam,
-  onSubmit,
-  onRemoveMember,
+  onPreviousPage,
+  onNextPage,
+  onOpenMembers,
 }: MembersPanelProps) {
+  const showingStart = totalCount === 0 ? 0 : (page - 1) * pageSize + 1;
+  const showingEnd = Math.min(page * pageSize, totalCount);
+
   return (
     <div class="panel">
       <div class="panel__header">
         <h2>Members</h2>
-        <span class="badge">{members.length}</span>
+        <div class="members-panel__actions">
+          <span class="badge">{totalCount}</span>
+          {canManage ? (
+            <button class="btn btn--small" type="button" onClick={onOpenMembers}>
+              Manage members
+            </button>
+          ) : null}
+        </div>
       </div>
-      <div class="panel__body">
-        <ul class="member-list">
-          {members.map((member) => (
-            <li class="member-row" key={member.id}>
-              <span class="avatar" aria-hidden="true">
-                {initials(member.displayName)}
-              </span>
-              <div class="member-row__identity">
-                <strong>{member.displayName}</strong>
-                {member.email ? <span class="muted">{member.email}</span> : null}
-                <span class="member-row__access">{memberAccessLabel(member, teams)}</span>
-              </div>
-              <span class="badge">{member.role}</span>
-              {canManage && member.role !== 'Owner' ? (
-                <button
-                  class="btn btn--small btn--danger"
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onRemoveMember(member)}
-                >
-                  Remove
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+      <div class="panel__body members-panel__body">
+        {error ? (
+          <p class="error-banner" role="alert">
+            {error}
+          </p>
+        ) : null}
 
-        {canManage ? (
-          <form class="dashboard__form" onSubmit={onSubmit}>
-            <label class="field__label" htmlFor="new-member">
-              Add member by email
-            </label>
-            <div class="inline-form">
-              <input
-                class="input"
-                id="new-member"
-                type="email"
-                required
-                placeholder="person@example.com"
-                disabled={busy}
-                value={newMemberEmail}
-                onInput={(event) => onNewMemberEmailChange((event.target as HTMLInputElement).value)}
-              />
-              <select
-                class="select"
-                aria-label="Member role"
-                disabled={busy}
-                onChange={(event) => onNewMemberRoleChange((event.target as HTMLSelectElement).value as WorkspaceRole)}
-              >
-                <option value="Member" selected={newMemberRole === 'Member'}>
-                  Member
-                </option>
-                <option value="Admin" selected={newMemberRole === 'Admin'}>
-                  Admin
-                </option>
-              </select>
-              <button class="btn btn--primary" type="submit" disabled={busy}>
-                Add member
-              </button>
-            </div>
-            {newMemberRole === 'Admin' ? (
-              <p class="muted dashboard__hint">Admins have access to all teams.</p>
-            ) : (
-              <fieldset class="team-access-fieldset">
-                <legend class="field__label">Team access</legend>
-                <label class="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={newMemberTeamAccessScope === 'AllTeams'}
-                    disabled={busy}
-                    onChange={(event) =>
-                      onNewMemberTeamAccessScopeChange(
-                        (event.target as HTMLInputElement).checked ? 'AllTeams' : 'SelectedTeams',
-                      )
-                    }
-                  />
-                  <span>
-                    All teams <span class="muted">(includes future teams)</span>
-                  </span>
-                </label>
-                {newMemberTeamAccessScope === 'SelectedTeams' ? (
-                  teams.length > 0 ? (
-                    <div class="team-access-list">
-                      {teams.map((team) => (
-                        <label class="checkbox-row" key={team.id}>
-                          <input
-                            type="checkbox"
-                            checked={newMemberTeamIds.includes(team.id)}
-                            disabled={busy}
-                            onChange={(event) =>
-                              onToggleNewMemberTeam(team.id, (event.target as HTMLInputElement).checked)
-                            }
-                          />
-                          <span>{team.name}</span>
-                        </label>
-                      ))}
-                    </div>
-                  ) : (
-                    <p class="muted dashboard__hint">
-                      No teams exist yet. Choose All teams or create a team first.
-                    </p>
-                  )
-                ) : null}
-              </fieldset>
-            )}
-            <p class="muted dashboard__hint">
-              The person must have signed in once so their account exists.
+        {loading ? (
+          <p class="muted">
+            <span class="spinner" aria-hidden="true"></span> Loading members…
+          </p>
+        ) : members.length === 0 ? (
+          <p class="empty-state">No members yet.</p>
+        ) : (
+          <ul class="member-list">
+            {members.map((member) => (
+              <li class="member-row" key={member.id}>
+                <span class="avatar" aria-hidden="true">
+                  {initials(member.displayName)}
+                </span>
+                <div class="member-row__identity">
+                  <strong>{member.displayName}</strong>
+                  {member.email ? <span class="muted">{member.email}</span> : null}
+                  <span class="member-row__access">{memberAccessLabel(member, teams)}</span>
+                </div>
+                <span class="badge">{member.role}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {totalCount > 0 ? (
+          <div class="members-panel__pager">
+            <p class="muted members-panel__pager-summary">
+              Showing {showingStart}–{showingEnd} of {totalCount} members
             </p>
-          </form>
+            {totalPages > 1 ? (
+              <div class="members-panel__pager-controls">
+                <button
+                  class="btn btn--small"
+                  type="button"
+                  disabled={!hasPreviousPage || loading}
+                  onClick={onPreviousPage}
+                >
+                  Previous
+                </button>
+                <span class="muted members-panel__pager-position">
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  class="btn btn--small"
+                  type="button"
+                  disabled={!hasNextPage || loading}
+                  onClick={onNextPage}
+                >
+                  Next
+                </button>
+              </div>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>
