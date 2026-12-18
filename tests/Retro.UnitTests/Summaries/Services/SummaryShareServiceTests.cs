@@ -86,6 +86,14 @@ public sealed class SummaryShareServiceTests
             new ShareSummaryRequest { TeamIds = [secondTeam.Id] });
         Assert.That(reshare.IsSuccess, Is.True);
         Assert.That(notifications.SharedCalls, Has.Count.EqualTo(1));
+
+        var unshareAll = await service.ShareAsync(
+            caller,
+            seeded.Retrospective.Id,
+            new ShareSummaryRequest { TeamIds = [] });
+        Assert.That(unshareAll.IsSuccess, Is.True, unshareAll.Message);
+        Assert.That(unshareAll.Data!.Teams.All(team => !team.IsShared), Is.True);
+        Assert.That(await database.Context.SummaryShares.CountAsync(), Is.EqualTo(0));
     }
 
     [Test]

@@ -95,11 +95,6 @@ public sealed class SummaryShareService(
         else
         {
             targetTeamIds = request.TeamIds.Distinct().ToList();
-            if (targetTeamIds.Count == 0)
-            {
-                return Result<SummaryShareOptionsResponse>.Failure("Select at least one team or all teams.");
-            }
-
             if (targetTeamIds.Any(teamId => !workspaceTeamIds.Contains(teamId)))
             {
                 return Result<SummaryShareOptionsResponse>.Failure(

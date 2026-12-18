@@ -1,4 +1,4 @@
-import { Component, Prop, State, h } from '@stencil/core';
+import { Component, Fragment, Prop, State, h } from '@stencil/core';
 import type { FeedbackSummaryItem, RetrospectiveSummary, SummaryShareOptions } from '../../models/summaries';
 import {
   downloadCsv,
@@ -31,15 +31,21 @@ export class RetroSummary {
 
   @State() private shareOptions: SummaryShareOptions | null = null;
 
-  @State() private sharePanelOpen = false;
+  @State() private shareDialogOpen = false;
 
-  @State() private shareAllTeams = false;
+  @State() private exportDialogOpen = false;
 
-  @State() private shareTeamIds: string[] = [];
+  @State() private exportFormat: 'markdown' | 'csv' | 'print' = 'markdown';
 
-  @State() private shareNotice: string | null = null;
+  private readonly handleDocumentKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      this.shareDialogOpen = false;
+      this.exportDialogOpen = false;
+    }
+  };
 
   async connectedCallback() {
+    document.addEventListener('keydown', this.handleDocumentKeyDown);
     this.loading = true;
     this.error = null;
     try {
@@ -52,6 +58,10 @@ export class RetroSummary {
     }
   }
 
+  disconnectedCallback() {
+    document.removeEventListener('keydown', this.handleDocumentKeyDown);
+  }
+
   private async loadShareOptions(): Promise<void> {
     try {
       this.shareOptions = await getSummaryShareOptions(this.retrospectiveId, this.resolveToken());
@@ -60,58 +70,80 @@ export class RetroSummary {
     }
   }
 
-  private openSharePanel(): void {
+  private get allTeamsShared(): boolean {
     const options = this.shareOptions;
-    if (!options) {
+    return !!options && options.teams.length > 0 && options.teams.every((team) => team.isShared);
+  }
+
+  private openShareDialog(): void {
+    this.exportDialogOpen = false;
+    this.actionError = null;
+    this.shareDialogOpen = true;
+  }
+
+  private closeShareDialog(): void {
+    this.shareDialogOpen = false;
+  }
+
+  private openExportDialog(): void {
+    this.shareDialogOpen = false;
+    this.exportFormat = 'markdown';
+    this.actionError = null;
+    this.exportDialogOpen = true;
+  }
+
+  private closeExportDialog(): void {
+    if (!this.busy) {
+      this.exportDialogOpen = false;
+    }
+  }
+
+  private async runExport(): Promise<void> {
+    const format = this.exportFormat;
+    this.exportDialogOpen = false;
+    if (format === 'print') {
+      window.print();
       return;
     }
 
-    const sharedTeamIds = options.teams.filter((team) => team.isShared).map((team) => team.id);
-    this.shareAllTeams = options.teams.length > 0 && sharedTeamIds.length === options.teams.length;
-    this.shareTeamIds = this.shareAllTeams ? [] : sharedTeamIds;
-    this.shareNotice = null;
-    this.actionError = null;
-    this.sharePanelOpen = true;
+    await this.download(format);
   }
 
-  private toggleShareAllTeams(checked: boolean): void {
-    this.shareAllTeams = checked;
-    if (checked) {
-      this.shareTeamIds = [];
-    }
-  }
-
-  private toggleShareTeam(teamId: string, checked: boolean): void {
-    this.shareTeamIds = checked
-      ? [...this.shareTeamIds, teamId]
-      : this.shareTeamIds.filter((id) => id !== teamId);
-  }
-
-  private async submitShare(): Promise<void> {
-    if (!this.shareAllTeams && this.shareTeamIds.length === 0) {
-      this.actionError = 'Select at least one team or all teams.';
+  private async updateSharing(allTeams: boolean, teamIds: string[]): Promise<void> {
+    if (this.busy) {
       return;
     }
 
     this.busy = true;
     this.actionError = null;
-    this.shareNotice = null;
     try {
       this.shareOptions = await shareSummary(
         this.retrospectiveId,
-        {
-          allTeams: this.shareAllTeams,
-          teamIds: this.shareAllTeams ? [] : this.shareTeamIds,
-        },
+        { allTeams, teamIds },
         this.resolveToken(),
       );
-      this.sharePanelOpen = false;
-      this.shareNotice = 'Summary sharing updated. Newly included teams were notified by email.';
     } catch (error) {
       this.actionError = describeError(error, 'Could not update summary sharing.');
     } finally {
       this.busy = false;
     }
+  }
+
+  private async toggleShareAllTeams(checked: boolean): Promise<void> {
+    await this.updateSharing(checked, []);
+  }
+
+  private async toggleShareTeam(teamId: string, checked: boolean): Promise<void> {
+    const options = this.shareOptions;
+    if (!options) {
+      return;
+    }
+
+    const selected = options.teams.filter((team) => team.isShared).map((team) => team.id);
+    const nextIds = checked
+      ? Array.from(new Set([...selected, teamId]))
+      : selected.filter((id) => id !== teamId);
+    await this.updateSharing(false, nextIds);
   }
 
   private resolveToken(): string | undefined {
@@ -184,6 +216,324 @@ export class RetroSummary {
     );
   }
 
+  private renderShareDialog() {
+    if (!this.shareDialogOpen || !this.shareOptions) {
+      return null;
+    }
+
+    const options = this.shareOptions;
+    return (
+      <div
+        class="summary-modal-backdrop no-print"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            this.closeShareDialog();
+          }
+        }}
+      >
+        <div
+          class="summary-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="summary-share-title"
+        >
+          <header class="summary-modal__head">
+            <div>
+              <h2 id="summary-share-title">Share summary</h2>
+              <p class="summary-modal__subtitle">Choose which teams can view this completed summary.</p>
+            </div>
+            <button
+              class="summary-modal__close"
+              type="button"
+              aria-label="Close share dialog"
+              onClick={() => this.closeShareDialog()}
+            >
+              ×
+            </button>
+          </header>
+
+          {!options.allowsSummarySharing ? (
+            <Fragment>
+              <p class="summary-modal__note">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 11v5" />
+                  <path d="M12 8h.01" />
+                </svg>
+                <span>Summary sharing is available on the Pro plan.</span>
+              </p>
+              <div class="summary-modal__actions">
+                <button
+                  class="btn"
+                  type="button"
+                  disabled={this.busy}
+                  onClick={() => this.closeShareDialog()}
+                >
+                  Cancel
+                </button>
+                <button
+                  class="btn btn--primary"
+                  type="button"
+                  onClick={() => navigate(`/plans/${options.workspaceId}`)}
+                >
+                  View plans
+                </button>
+              </div>
+            </Fragment>
+          ) : (
+            <Fragment>
+              {options.teams.length > 0 ? (
+                <Fragment>
+                  <div
+                    class="summary-modal__options"
+                    role="group"
+                    aria-label={options.teams.length === 1 ? 'Share with team' : 'Share with teams'}
+                  >
+                    {options.teams.length > 1 ? (
+                      <Fragment>
+                        <label
+                          class={{
+                            'export-option': true,
+                            'export-option--selected': this.allTeamsShared,
+                          }}
+                        >
+                          <span class="export-option__icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24">
+                              <circle cx="9" cy="8" r="3" />
+                              <path d="M3.5 19c.5-3 2.5-4.5 5.5-4.5s5 1.5 5.5 4.5" />
+                              <path d="M16 5.5a3 3 0 0 1 0 5.8" />
+                              <path d="M17.5 14.8c2 .5 3.3 1.9 3.7 4.2" />
+                            </svg>
+                          </span>
+                          <span class="export-option__body">
+                            <strong>All teams</strong>
+                            <span class="export-option__description">Share with every team in this workspace</span>
+                          </span>
+                          <input
+                            class="export-option__radio"
+                            type="checkbox"
+                            checked={this.allTeamsShared}
+                            disabled={this.busy}
+                            onChange={(event) =>
+                              void this.toggleShareAllTeams((event.target as HTMLInputElement).checked)
+                            }
+                          />
+                        </label>
+
+                        <p class="summary-modal__section-label">Specific teams</p>
+                      </Fragment>
+                    ) : null}
+                    {options.teams.map((team) => (
+                      <label
+                        class={{
+                          'export-option': true,
+                          'export-option--selected': team.isShared,
+                        }}
+                        key={team.id}
+                      >
+                        <span class="export-option__icon" aria-hidden="true">
+                          <svg viewBox="0 0 24 24">
+                            <path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+                          </svg>
+                        </span>
+                        <span class="export-option__body">
+                          <strong>{team.name}</strong>
+                          <span class="export-option__description">Share with members of this team</span>
+                        </span>
+                        <input
+                          class="export-option__radio"
+                          type="checkbox"
+                          checked={team.isShared}
+                          disabled={this.busy}
+                          onChange={(event) =>
+                            void this.toggleShareTeam(team.id, (event.target as HTMLInputElement).checked)
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <p class="summary-modal__note">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 11v5" />
+                      <path d="M12 8h.01" />
+                    </svg>
+                    <span>Summary will be shared with selected team members via email.</span>
+                  </p>
+                </Fragment>
+              ) : (
+                <p class="summary-modal__note">No teams exist in this workspace yet.</p>
+              )}
+              <div class="summary-modal__actions">
+                <button
+                  class="btn btn--primary"
+                  type="button"
+                  onClick={() => this.closeShareDialog()}
+                >
+                  Done
+                </button>
+              </div>
+            </Fragment>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  private renderExportDialog() {
+    if (!this.exportDialogOpen) {
+      return null;
+    }
+
+    return (
+      <div
+        class="summary-modal-backdrop no-print"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            this.closeExportDialog();
+          }
+        }}
+      >
+        <div
+          class="summary-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="summary-export-title"
+        >
+          <header class="summary-modal__head">
+            <div>
+              <h2 id="summary-export-title">Export summary</h2>
+              <p class="summary-modal__subtitle">Download or print this retrospective summary.</p>
+            </div>
+            <button
+              class="summary-modal__close"
+              type="button"
+              aria-label="Close export dialog"
+              disabled={this.busy}
+              onClick={() => this.closeExportDialog()}
+            >
+              ×
+            </button>
+          </header>
+
+          <div class="summary-modal__options" role="radiogroup" aria-label="Export format">
+            <label
+              class={{
+                'export-option': true,
+                'export-option--selected': this.exportFormat === 'markdown',
+              }}
+            >
+              <span class="export-option__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M7 3h7l3 3v15H7z" />
+                  <path d="M14 3v4h4" />
+                  <path d="M9.5 12h5" />
+                  <path d="M9.5 16h5" />
+                </svg>
+              </span>
+              <span class="export-option__body">
+                <strong>Markdown</strong>
+                <span class="export-option__description">Export a Markdown summary document</span>
+              </span>
+              <input
+                class="export-option__radio"
+                type="radio"
+                name="summary-export-format"
+                value="markdown"
+                checked={this.exportFormat === 'markdown'}
+                onChange={() => { this.exportFormat = 'markdown'; }}
+              />
+            </label>
+
+            <label
+              class={{
+                'export-option': true,
+                'export-option--selected': this.exportFormat === 'csv',
+              }}
+            >
+              <span class="export-option__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <rect x="4" y="4" width="16" height="16" rx="2" />
+                  <path d="M4 10h16" />
+                  <path d="M4 15h16" />
+                  <path d="M10 4v16" />
+                  <path d="M15 4v16" />
+                </svg>
+              </span>
+              <span class="export-option__body">
+                <strong>CSV</strong>
+                <span class="export-option__description">Export a CSV feedback file</span>
+              </span>
+              <input
+                class="export-option__radio"
+                type="radio"
+                name="summary-export-format"
+                value="csv"
+                checked={this.exportFormat === 'csv'}
+                onChange={() => { this.exportFormat = 'csv'; }}
+              />
+            </label>
+
+            <label
+              class={{
+                'export-option': true,
+                'export-option--selected': this.exportFormat === 'print',
+              }}
+            >
+              <span class="export-option__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M7 9V4h10v5" />
+                  <rect x="4" y="9" width="16" height="7" rx="2" />
+                  <path d="M7 14h10v6H7z" />
+                </svg>
+              </span>
+              <span class="export-option__body">
+                <strong>Print / Save PDF</strong>
+                <span class="export-option__description">Open the print dialog to save as PDF</span>
+              </span>
+              <input
+                class="export-option__radio"
+                type="radio"
+                name="summary-export-format"
+                value="print"
+                checked={this.exportFormat === 'print'}
+                onChange={() => { this.exportFormat = 'print'; }}
+              />
+            </label>
+          </div>
+
+          <p class="summary-modal__note">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v5" />
+              <path d="M12 8h.01" />
+            </svg>
+            <span>Markdown and CSV exports include the completed summary and action items.</span>
+          </p>
+
+          <div class="summary-modal__actions">
+            <button
+              class="btn"
+              type="button"
+              disabled={this.busy}
+              onClick={() => this.closeExportDialog()}
+            >
+              Cancel
+            </button>
+            <button
+              class="btn btn--primary"
+              type="button"
+              disabled={this.busy}
+              onClick={() => void this.runExport()}
+            >
+              {this.busy ? 'Exporting…' : 'Export'}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   render() {
     if (this.loading) {
       return (
@@ -226,18 +576,40 @@ export class RetroSummary {
           ) : null}
           <div class="summary-toolbar__actions">
             {this.shareOptions?.canManageShares ? (
-              <button class="btn" type="button" disabled={this.busy} onClick={() => this.openSharePanel()}>
-                Share summary
+              <button
+                class={{ 'icon-button': true, 'icon-button--active': this.shareDialogOpen }}
+                type="button"
+                aria-label="Share summary"
+                title="Share summary"
+                aria-haspopup="dialog"
+                aria-expanded={this.shareDialogOpen}
+                disabled={this.busy}
+                onClick={() => this.openShareDialog()}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="18" cy="5" r="3" />
+                  <circle cx="6" cy="12" r="3" />
+                  <circle cx="18" cy="19" r="3" />
+                  <path d="M8.6 10.5l6.8-4" />
+                  <path d="M8.6 13.5l6.8 4" />
+                </svg>
               </button>
             ) : null}
-            <button class="btn" type="button" disabled={this.busy} onClick={() => void this.download('markdown')}>
-              Download Markdown
-            </button>
-            <button class="btn" type="button" disabled={this.busy} onClick={() => void this.download('csv')}>
-              Download CSV
-            </button>
-            <button class="btn btn--primary" type="button" onClick={() => window.print()}>
-              Print / Save PDF
+            <button
+              class={{ 'icon-button': true, 'icon-button--active': this.exportDialogOpen }}
+              type="button"
+              aria-label="Export summary"
+              title="Export summary"
+              aria-haspopup="dialog"
+              aria-expanded={this.exportDialogOpen}
+              disabled={this.busy}
+              onClick={() => this.openExportDialog()}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M14 4h6v6" />
+                <path d="M11 13l9-9" />
+                <path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4" />
+              </svg>
             </button>
           </div>
         </div>
@@ -246,94 +618,6 @@ export class RetroSummary {
           <p class="error-banner no-print" role="alert">
             {this.actionError}
           </p>
-        ) : null}
-
-        {this.shareNotice ? (
-          <p class="notice no-print" role="status">
-            {this.shareNotice}
-          </p>
-        ) : null}
-
-        {this.sharePanelOpen && this.shareOptions ? (
-          <section class="panel summary-share-panel no-print">
-            <div class="summary-share-panel__head">
-              <div>
-                <h2>Share summary</h2>
-                <p class="muted">Choose which teams in this workspace can view the completed summary.</p>
-              </div>
-              <button
-                class="btn btn--ghost btn--small"
-                type="button"
-                disabled={this.busy}
-                onClick={() => {
-                  this.sharePanelOpen = false;
-                  this.actionError = null;
-                }}
-              >
-                Close
-              </button>
-            </div>
-
-            {!this.shareOptions.allowsSummarySharing ? (
-              <div class="notice summary-share-lock">
-                <p>Summary sharing is available on the Pro plan.</p>
-                <button
-                  class="btn btn--primary btn--small"
-                  type="button"
-                  onClick={() => navigate(`/plans/${this.shareOptions!.workspaceId}`)}
-                >
-                  View plans
-                </button>
-              </div>
-            ) : (
-              <form
-                class="summary-share-form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void this.submitShare();
-                }}
-              >
-                <label class="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={this.shareAllTeams}
-                    disabled={this.busy}
-                    onChange={(event) => this.toggleShareAllTeams((event.target as HTMLInputElement).checked)}
-                  />
-                  <span>All teams</span>
-                </label>
-                {!this.shareAllTeams ? (
-                  this.shareOptions.teams.length > 0 ? (
-                    <div class="summary-share-teams">
-                      {this.shareOptions.teams.map((team) => (
-                        <label class="checkbox-row" key={team.id}>
-                          <input
-                            type="checkbox"
-                            checked={this.shareTeamIds.includes(team.id)}
-                            disabled={this.busy}
-                            onChange={(event) =>
-                              this.toggleShareTeam(team.id, (event.target as HTMLInputElement).checked)
-                            }
-                          />
-                          <span>{team.name}</span>
-                        </label>
-                      ))}
-                    </div>
-                  ) : (
-                    <p class="muted">No teams exist in this workspace yet.</p>
-                  )
-                ) : null}
-                <p class="muted summary-share-hint">
-                  Team members receive an email notification when a summary is newly shared with their team.
-                </p>
-                <div class="summary-share-actions">
-                  <button class="btn btn--primary" type="submit" disabled={this.busy}>
-                    {this.busy ? 'Saving…' : 'Save sharing'}
-                  </button>
-                </div>
-              </form>
-            )}
-          </section>
         ) : null}
 
         <article class="summary-sheet">
@@ -460,6 +744,9 @@ export class RetroSummary {
             </dl>
           </section>
         </article>
+
+        {this.renderShareDialog()}
+        {this.renderExportDialog()}
       </div>
     );
   }
