@@ -159,17 +159,18 @@ Participants group related cards within a tab. During the retrospective, the pre
 - **Presentation/review mode** during `Discussing`:
   - Shows grouped cards per tab (existing board data; no new persistence required for the base view).
   - Presenter controls:
-    - Filter board by participant (show only cards authored by a selected participant, or `All`).
-    - "Pick random speaker" button selects a participant from those whose cards are currently visible; presenter can exclude already-spoken participants.
+    - Filter board by participant (show only cards authored by a selected participant, or `All`); the filter applies across **every tab**.
+    - "Pick random speaker" button selects a participant from those whose non-anonymous cards are currently visible; presenter can exclude already-spoken participants.
     - Resume/normal board view at any time.
   - Participants see the same filtered board and random selection in realtime.
 - **Anonymous cards:** cannot be attributed to a participant; they remain visible under `All` / an `Anonymous` bucket and are excluded from participant filtering and speaker picker.
 - No group comments/notes in the MVP unless requested; review mode is a presentation/filtering layer over groups and cards.
 
 **Open questions:**
-- Should filtering by participant apply across the whole board or only the active group/tab?
-- Should the random speaker picker pick from participants who have any visible cards, or from all session participants with visible cards in the current tab?
+- Should the random speaker picker draw from participants with cards in the current tab, or across all visible tabs?
 - Are written group comments/notes still wanted, or is spoken discussion enough?
+
+**Design exploration:** see `docs/design/kanban-motion-lab.html` for an interactive motion/design prototype covering tab reordering, card grouping, cross-tab participant filtering, random speaker selection, and the ice-breaker interstitial.
 
 ---
 
@@ -198,6 +199,11 @@ Goal: team takes turns speaking about a random topic while the facilitator trans
 
 ---
 
+## Design direction (selected)
+
+- **Retro ink** chosen as the visual direction: keep the existing paper/ink palette, typography, and softer surfaces; apply the fluid motion system (FLIP reorder/filter/group transitions, drag lift, spring arrivals, reduced-motion and keyboard fallbacks) from `docs/design/kanban-motion-lab.html`.
+- Cobalt direction remains in the lab only for comparison.
+
 ## Suggested delivery order
 
 1. **Dynamic columns foundation + custom tabs/reorder (1 & 2)** — schema migration, API/DTO/realtime, Pro gating for tab management, facilitator controls, any-participant reorder, delete protection, tests.
@@ -208,7 +214,6 @@ Goal: team takes turns speaking about a random topic while the facilitator trans
 
 ## Open decisions
 
-1. In review mode, should participant filter apply to the whole board or the active tab/group?
-2. Should the random speaker picker select from participants with cards in the active tab, all visible cards, or all participants?
-3. Are written group comments/notes still needed, or is spoken discussion enough?
-4. Ice breaker: turn order (join order/random/facilitator), timer, and curated vs custom topics.
+1. Should the random speaker picker select from participants with cards in the active tab, all visible cards across tabs, or all participants?
+2. Are written group comments/notes still needed, or is spoken discussion enough?
+3. Ice breaker: turn order (join order/random/facilitator), timer, and curated vs custom topics.
