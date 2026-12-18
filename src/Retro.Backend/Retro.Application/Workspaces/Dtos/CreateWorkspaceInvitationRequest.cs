@@ -8,7 +8,7 @@ public sealed class CreateWorkspaceInvitationRequest
 
     public WorkspaceRole Role { get; init; } = WorkspaceRole.Member;
 
-    public TeamAccessScope TeamAccessScope { get; init; }
+    public TeamAccessScope TeamAccessScope { get; init; } = TeamAccessScope.SelectedTeams;
 
     public List<Guid> TeamIds { get; init; } = [];
 }

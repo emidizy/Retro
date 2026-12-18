@@ -2,7 +2,7 @@ namespace Retro.Domain.Workspaces.Enums;
 
 public enum WorkspaceRole
 {
-    Owner,
-    Admin,
-    Member
+    Member = 1,
+    Admin = 2,
+    Owner = 3
 }

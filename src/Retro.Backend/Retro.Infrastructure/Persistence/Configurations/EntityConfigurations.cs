@@ -58,7 +58,7 @@ public sealed class WorkspaceMemberConfiguration : IEntityTypeConfiguration<Work
         });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Role).HasConversion<string>().HasMaxLength(20).IsRequired();
-        builder.Property(x => x.TeamAccessScope).HasConversion<string>().HasMaxLength(20).IsRequired().HasDefaultValue(TeamAccessScope.AllTeams);
+        builder.Property(x => x.TeamAccessScope).HasConversion<string>().HasMaxLength(20).IsRequired().HasDefaultValue(TeamAccessScope.AllTeams).HasSentinel((TeamAccessScope)0);
         builder.Property(x => x.JoinedAt).IsRequired();
         builder.HasOne(x => x.Workspace).WithMany(w => w.Members).HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);

@@ -40,9 +40,19 @@ public sealed class WorkspaceInvitationService(
             return Result<WorkspaceInvitationDto>.Failure(adminCheck.Message, adminCheck.Error);
         }
 
+        if (!Enum.IsDefined(request.Role))
+        {
+            return Result<WorkspaceInvitationDto>.Failure("A valid role is required.");
+        }
+
         if (request.Role == WorkspaceRole.Owner)
         {
             return Result<WorkspaceInvitationDto>.Failure("The owner role cannot be assigned.");
+        }
+
+        if (!Enum.IsDefined(request.TeamAccessScope))
+        {
+            return Result<WorkspaceInvitationDto>.Failure("A valid team access option is required.");
         }
 
         var rawEmail = request.Email?.Trim() ?? string.Empty;
@@ -84,7 +94,7 @@ public sealed class WorkspaceInvitationService(
         var selectedTeamIds = new List<Guid>();
         if (teamAccessScope == TeamAccessScope.SelectedTeams)
         {
-            selectedTeamIds = request.TeamIds.Distinct().ToList();
+            selectedTeamIds = (request.TeamIds ?? []).Distinct().ToList();
             if (selectedTeamIds.Count == 0)
             {
                 return Result<WorkspaceInvitationDto>.Failure("Select at least one team or all teams.");

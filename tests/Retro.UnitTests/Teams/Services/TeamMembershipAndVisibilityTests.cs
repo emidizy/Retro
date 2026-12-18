@@ -112,7 +112,8 @@ public sealed class TeamMembershipAndVisibilityTests
             new CreateWorkspaceInvitationRequest
             {
                 Email = invalidTarget.Email,
-                Role = WorkspaceRole.Member
+                Role = WorkspaceRole.Member,
+                TeamAccessScope = TeamAccessScope.AllTeams
             });
         Assert.That(secondDuplicate.IsSuccess, Is.True);
         var activeForEmail = await database.Context.WorkspaceInvitations
@@ -146,11 +147,34 @@ public sealed class TeamMembershipAndVisibilityTests
             seeded.Facilitator.Id,
             seeded.Workspace.Id,
             new CreateWorkspaceInvitationRequest { Email = seeded.Facilitator.Email });
+        var invalidRole = await service.CreateAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            new CreateWorkspaceInvitationRequest { Email = "new@test.local", Role = (WorkspaceRole)0 });
+        var invalidScope = await service.CreateAsync(
+            seeded.Facilitator.Id,
+            seeded.Workspace.Id,
+            new CreateWorkspaceInvitationRequest
+            {
+                Email = "new@test.local",
+                Role = WorkspaceRole.Admin,
+                TeamAccessScope = (TeamAccessScope)0
+            });
+        var defaults = new CreateWorkspaceInvitationRequest { Email = "new@test.local" };
         var freeInvite = await service.CreateAsync(
             seeded.Facilitator.Id,
             seeded.Workspace.Id,
-            new CreateWorkspaceInvitationRequest { Email = "new@test.local" });
+            new CreateWorkspaceInvitationRequest
+            {
+                Email = "new@test.local",
+                Role = WorkspaceRole.Member,
+                TeamAccessScope = TeamAccessScope.AllTeams
+            });
 
+        Assert.That(defaults.Role, Is.EqualTo(WorkspaceRole.Member));
+        Assert.That(defaults.TeamAccessScope, Is.EqualTo(TeamAccessScope.SelectedTeams));
+        Assert.That(invalidRole.IsSuccess, Is.False);
+        Assert.That(invalidScope.IsSuccess, Is.False);
         Assert.That(nonAdmin.IsSuccess, Is.False);
         Assert.That(nonAdmin.Error, Is.EqualTo(ResultError.Forbidden));
         Assert.That(ownerAssignment.IsSuccess, Is.False);
