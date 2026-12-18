@@ -49,7 +49,9 @@ export function renderIceBreaker({
 
       <div class="ice-breaker__topic" aria-live="polite">
         <span class="eyebrow">Random topic</span>
-        <p class="ice-breaker__topic-text">{state.topic || 'Waiting for the first topic…'}</p>
+        <p class="ice-breaker__topic-text">
+          <span>{state.topic || 'Waiting for the first topic…'}</span>
+        </p>
       </div>
 
       <div class="ice-breaker__turn-row">
