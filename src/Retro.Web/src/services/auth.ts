@@ -11,7 +11,7 @@ export async function signInWithGoogle(idToken: string): Promise<AuthResponse> {
     method: 'POST',
     body: JSON.stringify({ idToken }),
   });
-  startSession({ token: result.token, user: result.user });
+  startSession({ token: result.token, user: result.user, expiresAt: result.expiresAt });
   return result;
 }
 
@@ -20,7 +20,7 @@ export async function devSignIn(email: string, displayName: string): Promise<Aut
     method: 'POST',
     body: JSON.stringify({ email, displayName }),
   });
-  startSession({ token: result.token, user: result.user });
+  startSession({ token: result.token, user: result.user, expiresAt: result.expiresAt });
   return result;
 }
 

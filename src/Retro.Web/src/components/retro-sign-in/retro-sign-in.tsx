@@ -1,7 +1,8 @@
 import { Component, State, h } from '@stencil/core';
 import type { AuthConfig } from '../../models/identity';
 import { devSignIn, getAuthConfig, signInWithGoogle } from '../../services/auth';
-import { navigate } from '../../services/router';
+import { getReturnTo, navigate } from '../../services/router';
+import { consumeSessionExpired } from '../../services/session';
 import { describeError } from '../../utils/format';
 
 declare global {
@@ -28,6 +29,8 @@ export class RetroSignIn {
 
   @State() private accountClosed = false;
 
+  @State() private sessionExpired = false;
+
   @State() private devEmail = '';
 
   @State() private devName = '';
@@ -41,6 +44,8 @@ export class RetroSignIn {
     if (this.accountClosed) {
       sessionStorage.removeItem('retro.accountClosed');
     }
+
+    this.sessionExpired = consumeSessionExpired();
 
     try {
       this.config = await getAuthConfig();
@@ -116,11 +121,12 @@ export class RetroSignIn {
       return;
     }
 
+    const returnTo = getReturnTo('/');
     this.busy = true;
     this.error = null;
     try {
       await signInWithGoogle(response.credential);
-      navigate('/');
+      navigate(returnTo, true);
     } catch (error) {
       this.error = describeError(error, 'Sign-in failed. Please try again.');
     } finally {
@@ -130,11 +136,12 @@ export class RetroSignIn {
 
   private async submitDev(event: Event): Promise<void> {
     event.preventDefault();
+    const returnTo = getReturnTo('/');
     this.busy = true;
     this.error = null;
     try {
       await devSignIn(this.devEmail.trim(), this.devName.trim());
-      navigate('/');
+      navigate(returnTo, true);
     } catch (error) {
       this.error = describeError(error, 'Development sign-in failed.');
     } finally {
@@ -200,6 +207,12 @@ export class RetroSignIn {
                   <span>To request immediate deletion, contact support.</span>
                 )}
               </div>
+            ) : null}
+
+            {this.sessionExpired ? (
+              <p class="notice" role="status">
+                Your session has expired. Sign in again to continue.
+              </p>
             ) : null}
 
             {this.error ? (

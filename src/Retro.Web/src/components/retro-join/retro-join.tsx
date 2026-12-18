@@ -43,6 +43,7 @@ export class RetroJoin {
         displayName: response.displayName,
         isAnonymous: response.isAnonymous,
         isFacilitator: response.isFacilitator,
+        signedIn: false,
       });
       navigate(`/retrospectives/${response.retrospectiveId}`);
     } catch (error) {

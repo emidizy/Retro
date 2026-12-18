@@ -79,7 +79,8 @@ public sealed class AuthService(
         var token = jwtTokenService.CreateUserToken(user.Id);
         return Result<AuthResponse>.Success(new AuthResponse
         {
-            Token = token,
+            Token = token.Token,
+            ExpiresAt = token.ExpiresAt,
             User = user.ToProfileDto()
         });
     }
@@ -115,7 +116,8 @@ public sealed class AuthService(
         var token = jwtTokenService.CreateUserToken(user.Id);
         return Result<AuthResponse>.Success(new AuthResponse
         {
-            Token = token,
+            Token = token.Token,
+            ExpiresAt = token.ExpiresAt,
             User = user.ToProfileDto()
         });
     }

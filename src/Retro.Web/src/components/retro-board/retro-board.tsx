@@ -275,6 +275,12 @@ export class RetroBoard {
     try {
       let session = getRetroSession(this.retrospectiveId);
       let token = session?.token ?? null;
+      const existingUserSession = getSession();
+
+      if (session && existingUserSession && !session.signedIn) {
+        session = { ...session, signedIn: true };
+        setRetroSession(this.retrospectiveId, session);
+      }
 
       if (!session) {
         const userSession = getSession();
@@ -295,6 +301,7 @@ export class RetroBoard {
             displayName: joined.displayName,
             isAnonymous: joined.isAnonymous,
             isFacilitator: joined.isFacilitator,
+            signedIn: true,
           };
           setRetroSession(this.retrospectiveId, session);
           token = joined.token;

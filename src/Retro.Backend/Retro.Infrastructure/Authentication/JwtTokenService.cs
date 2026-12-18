@@ -12,7 +12,7 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
 {
     private readonly JwtOptions _options = options.Value;
 
-    public string CreateUserToken(Guid userId)
+    public IssuedToken CreateUserToken(Guid userId)
     {
         var claims = new Dictionary<string, object>
         {
@@ -37,10 +37,10 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
             claims[JwtRegisteredClaimNames.Sub] = userId.Value.ToString();
         }
 
-        return WriteToken(claims);
+        return WriteToken(claims).Token;
     }
 
-    private string WriteToken(IDictionary<string, object> claims)
+    private IssuedToken WriteToken(IDictionary<string, object> claims)
     {
         if (string.IsNullOrWhiteSpace(_options.SigningKey) || _options.SigningKey.Length < 32)
         {
@@ -54,12 +54,13 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
 
         var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.SigningKey));
         var encryptionKey = new SymmetricSecurityKey(SHA256.HashData(Encoding.UTF8.GetBytes(_options.EncryptionKey)));
+        var expiresAt = DateTimeOffset.UtcNow.AddHours(_options.ExpiryHours);
         var descriptor = new SecurityTokenDescriptor
         {
             Issuer = _options.Issuer,
             Audience = _options.Audience,
             Claims = claims,
-            Expires = DateTime.UtcNow.AddHours(_options.ExpiryHours),
+            Expires = expiresAt.UtcDateTime,
             SigningCredentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256),
             EncryptingCredentials = new EncryptingCredentials(
                 encryptionKey,
@@ -67,6 +68,6 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options) : IJwtTokenSer
                 SecurityAlgorithms.Aes256CbcHmacSha512)
         };
 
-        return new JsonWebTokenHandler().CreateToken(descriptor);
+        return new IssuedToken(new JsonWebTokenHandler().CreateToken(descriptor), expiresAt);
     }
 }

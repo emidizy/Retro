@@ -113,4 +113,5 @@ export interface RetroSession {
   displayName: string;
   isAnonymous: boolean;
   isFacilitator: boolean;
+  signedIn?: boolean;
 }

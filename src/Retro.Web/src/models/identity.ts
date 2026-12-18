@@ -6,6 +6,7 @@ export interface UserProfile {
 
 export interface AuthResponse {
   token: string;
+  expiresAt: string;
   user: UserProfile;
 }
 

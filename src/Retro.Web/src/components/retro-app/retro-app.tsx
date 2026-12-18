@@ -1,6 +1,16 @@
 import { Component, State, h } from '@stencil/core';
-import { StoredSession, endSession, getSession, onSessionChange } from '../../services/session';
-import { currentPath, navigate, onRouteChange } from '../../services/router';
+import {
+  StoredSession,
+  endSession,
+  expireSession,
+  getRetroSession,
+  getSession,
+  getSessionExpiry,
+  isSessionExpired,
+  onSessionChange,
+  syncSession,
+} from '../../services/session';
+import { currentPath, getReturnTo, navigate, onRouteChange } from '../../services/router';
 import { initials } from '../../utils/format';
 
 const SignInPath = '/signin';
@@ -20,6 +30,21 @@ export class RetroApp {
 
   private unsubscribeSession?: () => void;
 
+  private expiryTimer?: number;
+
+  private readonly handleVisibilityChange = (): void => {
+    if (document.visibilityState === 'visible') {
+      this.checkSessionExpiry();
+    }
+  };
+
+  private readonly handlePageShow = (): void => {
+    syncSession();
+    this.session = getSession();
+    this.checkSessionExpiry();
+    this.guard();
+  };
+
   connectedCallback() {
     this.unsubscribeRoute = onRouteChange((path) => {
       this.path = path;
@@ -28,31 +53,103 @@ export class RetroApp {
 
     this.unsubscribeSession = onSessionChange((session) => {
       this.session = session;
+      this.scheduleExpiryWatch();
       this.guard();
     });
 
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    window.addEventListener('focus', this.handleVisibilityChange);
+    window.addEventListener('pageshow', this.handlePageShow);
+    this.scheduleExpiryWatch();
     this.guard();
   }
 
   disconnectedCallback() {
     this.unsubscribeRoute?.();
     this.unsubscribeSession?.();
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    window.removeEventListener('focus', this.handleVisibilityChange);
+    window.removeEventListener('pageshow', this.handlePageShow);
+    if (this.expiryTimer !== undefined) {
+      window.clearTimeout(this.expiryTimer);
+      this.expiryTimer = undefined;
+    }
   }
 
-  private guard(): void {
-    const isPublicPath =
-      this.path === SignInPath ||
-      this.path.startsWith('/join/') ||
-      this.path.startsWith('/retrospectives/');
+  private scheduleExpiryWatch(): void {
+    if (this.expiryTimer !== undefined) {
+      window.clearTimeout(this.expiryTimer);
+      this.expiryTimer = undefined;
+    }
 
-    if (this.session === null && !isPublicPath) {
-      this.redirect(SignInPath);
+    const expiry = getSessionExpiry();
+    if (!this.session || expiry === null) {
       return;
     }
 
-    if (this.session !== null && this.path === SignInPath) {
-      this.redirect(HomePath);
+    const delay = expiry - Date.now();
+    if (delay <= 0) {
+      this.checkSessionExpiry();
+      return;
     }
+
+    this.expiryTimer = window.setTimeout(() => {
+      this.expiryTimer = undefined;
+      this.checkSessionExpiry();
+    }, Math.min(delay, 2147483647));
+  }
+
+  private checkSessionExpiry(): void {
+    if (!this.session) {
+      return;
+    }
+
+    if (isSessionExpired()) {
+      expireSession();
+      return;
+    }
+
+    this.scheduleExpiryWatch();
+  }
+
+  private guard(): void {
+    if (this.path === SignInPath) {
+      if (this.session !== null) {
+        this.redirect(getReturnTo(HomePath));
+      }
+      return;
+    }
+
+    if (this.path.startsWith('/join/')) {
+      return;
+    }
+
+    if (this.session === null && this.requiresUserSession()) {
+      this.redirect(this.signInPath());
+    }
+  }
+
+  private requiresUserSession(): boolean {
+    if (!this.path.startsWith('/retrospectives/')) {
+      return true;
+    }
+
+    const match = /^\/retrospectives\/([0-9a-fA-F-]{36})(?:\/summary)?$/.exec(this.path);
+    if (!match) {
+      return false;
+    }
+
+    const retroSession = getRetroSession(match[1]);
+    return retroSession === null || retroSession.signedIn === true;
+  }
+
+  private signInPath(): string {
+    const returnTo = `${window.location.pathname}${window.location.search}`;
+    if (returnTo === HomePath) {
+      return SignInPath;
+    }
+
+    return `${SignInPath}?returnTo=${encodeURIComponent(returnTo)}`;
   }
 
   private redirect(path: string): void {

@@ -1,4 +1,4 @@
-import { endSession, getToken } from './session';
+import { expireSession, getToken } from './session';
 
 export interface ApiResult<T> {
   isSuccess: boolean;
@@ -34,8 +34,8 @@ export async function api<T>(path: string, init: RequestInit = {}, tokenOverride
 
   const response = await fetch(`${apiBase()}/api${path}`, { ...init, headers });
 
-  if (response.status === 401 && !tokenOverride) {
-    endSession();
+  if (response.status === 401) {
+    handleUnauthorized(token);
   }
 
   const result = await readResult<T>(response);
@@ -54,12 +54,23 @@ export async function apiText(path: string, tokenOverride?: string): Promise<str
   }
 
   const response = await fetch(`${apiBase()}/api${path}`, { headers });
+  if (response.status === 401) {
+    handleUnauthorized(token);
+  }
+
   if (!response.ok) {
     const result = await readResult<unknown>(response);
     throw new ApiError(response.status, result);
   }
 
   return response.text();
+}
+
+function handleUnauthorized(requestToken: string | null): void {
+  const currentToken = getToken();
+  if (requestToken && currentToken && requestToken === currentToken) {
+    expireSession();
+  }
 }
 
 async function readResult<T>(response: Response): Promise<ApiResult<T>> {

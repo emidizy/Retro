@@ -35,6 +35,19 @@ export function navigateBack(fallback = '/'): void {
   navigate(fallback, true);
 }
 
+export function sanitizeReturnTo(value: string | null | undefined, fallback = '/'): string {
+  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/signin')) {
+    return fallback;
+  }
+
+  return value;
+}
+
+export function getReturnTo(fallback = '/'): string {
+  const params = new URLSearchParams(window.location.search);
+  return sanitizeReturnTo(params.get('returnTo'), fallback);
+}
+
 function notify(): void {
   const path = currentPath();
   for (const listener of listeners) {
