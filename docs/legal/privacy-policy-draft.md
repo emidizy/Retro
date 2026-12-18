@@ -66,6 +66,7 @@ Development sign-in is only available in local development/testing environments 
 - workspace names, plans, limits, and creation dates
 - team names
 - workspace membership records and roles (owner, admin, member)
+- team access scope records and team assignment records
 - member email addresses and display names visible to workspace owners/admins
 
 ### 3.3 Retrospective and collaboration content
@@ -90,6 +91,7 @@ Please do not submit sensitive personal information, special-category data, fina
 
 ### 3.5 Support and communications
 
+- service notification emails (for example, retrospective start notifications and shared summaries) and related delivery metadata
 - information you send to us by email or through support channels
 - account-closure and deletion requests
 - feedback or complaints you submit to us
@@ -114,7 +116,8 @@ We use personal information for the following purposes:
 |---|---|---|
 | Provide the Service | create accounts, run retrospectives, sync changes, generate summaries and exports | performance of a contract |
 | Authenticate users | verify Google sign-in, maintain sessions, enforce account closure | performance of a contract |
-| Enable workspace collaboration | manage memberships, roles, invitations, presence, reactions, votes, and action items | performance of a contract |
+| Enable workspace collaboration | manage memberships, roles, team assignments, invitations, presence, reactions, votes, and action items | performance of a contract |
+| Send team notifications | notify team members about started retrospectives and summaries shared with their teams | performance of a contract / legitimate interests |
 | Secure the Service | detect abuse, prevent fraud, investigate security incidents, maintain audit logs | legitimate interests / legal obligations |
 | Operate and improve the Service | monitor reliability, debug failures, measure aggregate usage | legitimate interests |
 | Provide support and handle requests | respond to questions, closure requests, deletion requests, and complaints | contract / legitimate interests / legal obligations |
@@ -133,7 +136,7 @@ We do not sell personal information and we do not share it for cross-context beh
 
 - **Google Identity Services** for Google sign-in and account authentication
 - **Hosting, database, and infrastructure providers** — [PROVIDER NAME, REGION]
-- **Email and support tooling** — [PROVIDER NAME, REGION]
+- **Email and support tooling** — Brevo (transactional email delivery), [REGION, DATA PROCESSING AGREEMENT URL]
 - **Logging, monitoring, and security tooling** — [PROVIDER NAME, REGION]
 
 A current list of subprocessors is available at [SUBPROCESSOR LIST URL] or on request from [PRIVACY CONTACT EMAIL].

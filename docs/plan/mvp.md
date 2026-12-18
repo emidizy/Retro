@@ -1265,3 +1265,13 @@ The first commercial validation objective should be to recruit 5–10 teams, obs
 - [ ] Complete all bracketed legal/entity/subprocessor/address placeholders.
 - [ ] Obtain legal review for target launch markets.
 - [ ] Publish the policy at a stable URL and link it from the sign-in and account pages.
+
+# 21. Team-Scoped Membership, Notifications, and Summary Sharing
+
+- Adding a workspace member requires selecting one or more teams or **All teams**; all-teams access automatically covers teams created later.
+- `WorkspaceMember.TeamAccessScope` (`AllTeams` / `SelectedTeams`) plus `TeamMembers` rows persist assignment; workspace owners/admins always have all-team access.
+- Team lists, team retrieval, team history, retrospective access, and joining enforce team access; invitation participants retain their session access, and facilitators retain access to their own sessions.
+- Pro workspaces can send team-specific email notifications when a retrospective moves from Draft to Collecting, excluding the facilitator and closed accounts. Notifications are written to a generic transactional `OutboxMessages` table in the same transaction as the status change or share update and dispatched asynchronously by `OutboxWorker` with bounded concurrency, retries, and exponential backoff.
+- Pro workspaces can share a completed retrospective summary with all teams or selected teams. Facilitators and workspace owners/admins manage sharing; newly included team members receive an email and can read the shared summary.
+- Outbox messages store a stable `MessageType` and JSON payload; handlers implement `IOutboxHandler<TMessage>` and are registered by message type, so no method delegates or method bodies are serialized. Email delivery is abstracted behind `IEmailSender`. When `Brevo:ApiKey` is configured, `BrevoEmailSender` posts to the Brevo transactional email API; otherwise `LoggingEmailSender` is used for local development. Configure `Brevo:ApiKey`, `Email:FromAddress`, `Email:FromName`, `Email:PublicBaseUrl`, and the `Outbox` section.
+- Unit and integration tests cover required team selection, future-team visibility, access enforcement, Pro gating, notification recipients, and shared summary access.
