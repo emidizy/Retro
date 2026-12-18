@@ -15,6 +15,70 @@
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.summary-share-panel {
+  padding: 18px;
+  display: grid;
+  gap: 14px;
+}
+
+.summary-share-panel__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.summary-share-panel__head h2 {
+  font-size: 20px;
+  margin-bottom: 4px;
+}
+
+.summary-share-panel__head p {
+  font-size: 13px;
+}
+
+.summary-share-lock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.summary-share-form {
+  display: grid;
+  gap: 10px;
+}
+
+.summary-share-teams {
+  display: grid;
+  gap: 6px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-muted);
+}
+
+.summary-share-panel .checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.summary-share-hint {
+  font-size: 12px;
+}
+
+.summary-share-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .summary-sheet {

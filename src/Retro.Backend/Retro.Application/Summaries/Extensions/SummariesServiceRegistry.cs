@@ -9,6 +9,7 @@ public static class SummariesServiceRegistry
     public static IServiceCollection AddSummariesModule(this IServiceCollection services)
     {
         services.AddScoped<ISummaryService, SummaryService>();
+        services.AddScoped<ISummaryShareService, SummaryShareService>();
         services.AddScoped<IExportService, ExportService>();
         return services;
     }

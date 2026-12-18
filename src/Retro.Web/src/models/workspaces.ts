@@ -2,6 +2,8 @@ export type WorkspacePlan = 'Free' | 'Pro';
 
 export type WorkspaceRole = 'Owner' | 'Admin' | 'Member';
 
+export type TeamAccessScope = 'SelectedTeams' | 'AllTeams';
+
 export interface Workspace {
   id: string;
   name: string;
@@ -17,5 +19,7 @@ export interface WorkspaceMember {
   email?: string | null;
   displayName: string;
   role: WorkspaceRole;
+  teamAccessScope: TeamAccessScope;
+  teamIds: string[];
   joinedAt: string;
 }

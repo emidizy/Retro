@@ -113,8 +113,8 @@ public sealed class TestApi : IDisposable
         if (!db.PlanLimits.Any())
         {
             db.PlanLimits.AddRange(
-                new PlanLimit(WorkspacePlan.Free, 1, 1, 8, 8, 30, false, false, false),
-                new PlanLimit(WorkspacePlan.Pro, null, null, null, null, null, true, true, true));
+                new PlanLimit(WorkspacePlan.Free, 1, 1, 8, 8, 30, false, false, false, false, false),
+                new PlanLimit(WorkspacePlan.Pro, null, null, null, null, null, true, true, true, true, true));
             db.SaveChanges();
         }
     }

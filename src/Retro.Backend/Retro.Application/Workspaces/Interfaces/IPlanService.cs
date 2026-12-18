@@ -24,5 +24,9 @@ public interface IPlanService
 
     Task<Result<bool>> EnsureExportAllowedAsync(WorkspacePlan plan, ExportFormat format, CancellationToken cancellationToken = default);
 
+    Task<Result<bool>> EnsureTeamNotificationsAllowedAsync(WorkspacePlan plan, CancellationToken cancellationToken = default);
+
+    Task<Result<bool>> EnsureSummarySharingAllowedAsync(WorkspacePlan plan, CancellationToken cancellationToken = default);
+
     Task<DateTime?> GetHistoryCutoffAsync(WorkspacePlan plan, CancellationToken cancellationToken = default);
 }

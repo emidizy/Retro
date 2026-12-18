@@ -4,6 +4,7 @@ using Retro.Domain.Engagement.Entities;
 using Retro.Domain.Feedback.Entities;
 using Retro.Domain.Identity.Entities;
 using Retro.Domain.Retrospectives.Entities;
+using Retro.Domain.Summaries.Entities;
 using Retro.Domain.Teams.Entities;
 using Retro.Domain.Workspaces.Entities;
 
@@ -20,6 +21,8 @@ public interface IRetroDbContext
     DbSet<PlanLimit> PlanLimits { get; }
 
     DbSet<Team> Teams { get; }
+
+    DbSet<TeamMember> TeamMembers { get; }
 
     DbSet<Retrospective> Retrospectives { get; }
 
@@ -38,6 +41,8 @@ public interface IRetroDbContext
     DbSet<Vote> Votes { get; }
 
     DbSet<ActionItem> ActionItems { get; }
+
+    DbSet<SummaryShare> SummaryShares { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

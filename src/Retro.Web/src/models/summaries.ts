@@ -41,6 +41,24 @@ export interface SummaryCategory {
   items: FeedbackSummaryItem[];
 }
 
+export interface SummaryShareTeam {
+  id: string;
+  name: string;
+  isShared: boolean;
+}
+
+export interface SummaryShareOptions {
+  workspaceId: string;
+  allowsSummarySharing: boolean;
+  canManageShares: boolean;
+  teams: SummaryShareTeam[];
+}
+
+export interface ShareSummaryRequest {
+  allTeams: boolean;
+  teamIds: string[];
+}
+
 export interface RetrospectiveSummary {
   session: {
     teamName: string;
@@ -49,6 +67,7 @@ export interface RetrospectiveSummary {
     participantCount: number;
   };
   templateType: RetrospectiveTemplate;
+  canViewBoard: boolean;
   categories: SummaryCategory[];
   discussionHighlights: DiscussionHighlights;
   actionItems: ActionItem[];

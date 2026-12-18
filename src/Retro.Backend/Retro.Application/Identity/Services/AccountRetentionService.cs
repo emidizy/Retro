@@ -57,6 +57,35 @@ public sealed class AccountRetentionService : IAccountRetentionService
                 _db.WorkspaceMembers.RemoveRange(memberships);
             }
 
+            var teamMemberships = await _db.TeamMembers
+                .Where(teamMember => teamMember.UserId == user.Id)
+                .ToListAsync(cancellationToken);
+            if (teamMemberships.Count > 0)
+            {
+                _db.TeamMembers.RemoveRange(teamMemberships);
+            }
+
+            var summaryShares = await _db.SummaryShares
+                .Where(share => share.SharedByUserId == user.Id)
+                .Select(share => new
+                {
+                    Share = share,
+                    WorkspaceId = share.Retrospective.Team.WorkspaceId,
+                    WorkspaceOwnerId = share.Retrospective.Team.Workspace.OwnerUserId
+                })
+                .ToListAsync(cancellationToken);
+            foreach (var item in summaryShares)
+            {
+                if (ownedWorkspaceIds.Contains(item.WorkspaceId))
+                {
+                    _db.SummaryShares.Remove(item.Share);
+                }
+                else
+                {
+                    item.Share.ReassignSharer(item.WorkspaceOwnerId);
+                }
+            }
+
             var createdForOtherWorkspaces = ownedWorkspaceIds.Count == 0
                 ? await _db.Retrospectives
                     .Where(retrospective => retrospective.CreatedByUserId == user.Id)

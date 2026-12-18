@@ -6,27 +6,40 @@ using Retro.Application.Teams.Interfaces;
 using Retro.Application.Workspaces.Interfaces;
 using Retro.Domain.Teams.Entities;
 using Retro.Domain.Workspaces.Entities;
+using Retro.Domain.Workspaces.Enums;
 
 namespace Retro.Application.Teams.Services;
 
 public sealed class TeamService(
     IRetroDbContext db,
     IWorkspaceService workspaceService,
+    ITeamAccessService teamAccessService,
     IPlanService planService,
     IRetroMetrics metrics) : ITeamService
 {
     public async Task<Result<List<TeamDto>>> ListTeamsAsync(Guid userId, CancellationToken cancellationToken = default)
     {
-        var workspaceIds = await db.WorkspaceMembers
+        var memberships = await db.WorkspaceMembers
             .AsNoTracking()
             .Where(m => m.UserId == userId)
+            .Select(m => new { m.WorkspaceId, m.TeamAccessScope })
+            .ToListAsync(cancellationToken);
+        var workspaceIds = memberships.Select(m => m.WorkspaceId).ToList();
+        var allTeamsWorkspaceIds = memberships
+            .Where(m => m.TeamAccessScope == TeamAccessScope.AllTeams)
             .Select(m => m.WorkspaceId)
+            .ToList();
+        var selectedTeamIds = await db.TeamMembers
+            .AsNoTracking()
+            .Where(teamMember => teamMember.UserId == userId)
+            .Select(teamMember => teamMember.TeamId)
             .ToListAsync(cancellationToken);
 
         var teams = await db.Teams
             .AsNoTracking()
             .Include(t => t.Workspace)
-            .Where(t => workspaceIds.Contains(t.WorkspaceId))
+            .Where(t => workspaceIds.Contains(t.WorkspaceId) &&
+                (allTeamsWorkspaceIds.Contains(t.WorkspaceId) || selectedTeamIds.Contains(t.Id)))
             .OrderBy(t => t.Workspace.Name)
             .ThenBy(t => t.Name)
             .ToListAsync(cancellationToken);
@@ -73,9 +86,10 @@ public sealed class TeamService(
             return Result<TeamDto>.Failure("Team not found.", ResultError.NotFound);
         }
 
-        if (!await workspaceService.IsMemberAsync(userId, team.WorkspaceId, cancellationToken))
+        var accessCheck = await teamAccessService.EnsureCanAccessTeamAsync(userId, team.WorkspaceId, teamId, cancellationToken);
+        if (!accessCheck.IsSuccess)
         {
-            return Result<TeamDto>.Failure("Team not found.", ResultError.NotFound);
+            return Result<TeamDto>.Failure(accessCheck.Message, accessCheck.Error);
         }
 
         return Result<TeamDto>.Success(Map(team));

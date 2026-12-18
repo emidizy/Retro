@@ -1,7 +1,7 @@
 import { Component, Fragment, State, h } from '@stencil/core';
 import type { PlanLimit } from '../../models/plans';
 import type { Team } from '../../models/teams';
-import type { Workspace, WorkspaceMember, WorkspaceRole } from '../../models/workspaces';
+import type { TeamAccessScope, Workspace, WorkspaceMember, WorkspaceRole } from '../../models/workspaces';
 import { listPlans } from '../../services/plans';
 import { createTeam, listTeams } from '../../services/teams';
 import {
@@ -51,6 +51,10 @@ export class RetroDashboard {
 
   @State() private newMemberRole: WorkspaceRole = 'Member';
 
+  @State() private newMemberTeamAccessScope: TeamAccessScope = 'SelectedTeams';
+
+  @State() private newMemberTeamIds: string[] = [];
+
   async connectedCallback() {
     await this.loadAll();
   }
@@ -90,6 +94,7 @@ export class RetroDashboard {
 
   private async selectWorkspace(workspaceId: string): Promise<void> {
     this.selectedWorkspaceId = workspaceId;
+    this.newMemberTeamIds = [];
     this.actionError = null;
     try {
       this.members = await getWorkspaceMembers(workspaceId);
@@ -148,9 +153,28 @@ export class RetroDashboard {
       return;
     }
 
+    const teamIds = this.newMemberTeamAccessScope === 'SelectedTeams'
+      ? this.newMemberTeamIds.filter((teamId) => this.workspaceTeams.some((team) => team.id === teamId))
+      : [];
+    if (
+      this.newMemberRole === 'Member' &&
+      this.newMemberTeamAccessScope === 'SelectedTeams' &&
+      teamIds.length === 0
+    ) {
+      this.actionError = 'Select at least one team or all teams.';
+      return;
+    }
+
     await this.run(async () => {
-      await addWorkspaceMember(this.selectedWorkspaceId!, email, this.newMemberRole);
+      await addWorkspaceMember(
+        this.selectedWorkspaceId!,
+        email,
+        this.newMemberRole,
+        this.newMemberTeamAccessScope,
+        teamIds,
+      );
       this.newMemberEmail = '';
+      this.newMemberTeamIds = [];
       this.members = await getWorkspaceMembers(this.selectedWorkspaceId!);
       this.workspaces = await listWorkspaces();
     }, 'Could not add the member.');
@@ -249,15 +273,32 @@ export class RetroDashboard {
 
                   {renderMembersPanel({
                     members: this.members,
+                    teams: this.workspaceTeams,
                     canManage: this.canManage,
                     busy: this.busy,
                     newMemberEmail: this.newMemberEmail,
                     newMemberRole: this.newMemberRole,
+                    newMemberTeamAccessScope: this.newMemberTeamAccessScope,
+                    newMemberTeamIds: this.newMemberTeamIds,
                     onNewMemberEmailChange: (value) => {
                       this.newMemberEmail = value;
                     },
                     onNewMemberRoleChange: (role) => {
                       this.newMemberRole = role;
+                      if (role === 'Admin') {
+                        this.newMemberTeamAccessScope = 'AllTeams';
+                      }
+                    },
+                    onNewMemberTeamAccessScopeChange: (scope) => {
+                      this.newMemberTeamAccessScope = scope;
+                      if (scope === 'AllTeams') {
+                        this.newMemberTeamIds = [];
+                      }
+                    },
+                    onToggleNewMemberTeam: (teamId, selected) => {
+                      this.newMemberTeamIds = selected
+                        ? [...this.newMemberTeamIds, teamId]
+                        : this.newMemberTeamIds.filter((id) => id !== teamId);
                     },
                     onSubmit: (event) => {
                       void this.submitMember(event);

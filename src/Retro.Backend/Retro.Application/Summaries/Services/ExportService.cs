@@ -65,7 +65,7 @@ public sealed class ExportService(
         ExportFormat format,
         CancellationToken cancellationToken)
     {
-        var accessible = await accessPolicy.GetAccessibleAsync(caller, retrospectiveId, cancellationToken);
+        var accessible = await accessPolicy.GetSummaryAccessibleAsync(caller, retrospectiveId, cancellationToken);
         if (!accessible.IsSuccess)
         {
             return Result<bool>.Failure(accessible.Message, accessible.Error);

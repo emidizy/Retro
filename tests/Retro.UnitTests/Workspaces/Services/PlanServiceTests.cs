@@ -34,6 +34,8 @@ public class PlanServiceTests
         Assert.That(free.AllowsNonClassicTemplates, Is.False);
         Assert.That(free.AllowsCustomColumns, Is.False);
         Assert.That(free.AllowsCsvExport, Is.False);
+        Assert.That(free.AllowsTeamNotifications, Is.False);
+        Assert.That(free.AllowsSummarySharing, Is.False);
 
         var pro = result.Data!.Single(plan => plan.Plan == WorkspacePlan.Pro);
         Assert.That(pro.MaxWorkspaces, Is.Null);
@@ -44,6 +46,27 @@ public class PlanServiceTests
         Assert.That(pro.AllowsNonClassicTemplates, Is.True);
         Assert.That(pro.AllowsCustomColumns, Is.True);
         Assert.That(pro.AllowsCsvExport, Is.True);
+        Assert.That(pro.AllowsTeamNotifications, Is.True);
+        Assert.That(pro.AllowsSummarySharing, Is.True);
+    }
+
+    [Test]
+    public async Task TeamNotificationsAndSummarySharing_AreProFeatures()
+    {
+        using var database = new TestDatabase();
+        var service = new PlanService(database.Context);
+
+        var notificationsFree = await service.EnsureTeamNotificationsAllowedAsync(WorkspacePlan.Free);
+        var sharingFree = await service.EnsureSummarySharingAllowedAsync(WorkspacePlan.Free);
+        var notificationsPro = await service.EnsureTeamNotificationsAllowedAsync(WorkspacePlan.Pro);
+        var sharingPro = await service.EnsureSummarySharingAllowedAsync(WorkspacePlan.Pro);
+
+        Assert.That(notificationsFree.IsSuccess, Is.False);
+        Assert.That(notificationsFree.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(sharingFree.IsSuccess, Is.False);
+        Assert.That(sharingFree.Error, Is.EqualTo(ResultError.Forbidden));
+        Assert.That(notificationsPro.IsSuccess, Is.True);
+        Assert.That(sharingPro.IsSuccess, Is.True);
     }
 
     [Test]

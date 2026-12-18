@@ -10,11 +10,16 @@ public sealed class WorkspaceMember : BaseEntity
     {
     }
 
-    public WorkspaceMember(Guid workspaceId, Guid userId, WorkspaceRole role)
+    public WorkspaceMember(
+        Guid workspaceId,
+        Guid userId,
+        WorkspaceRole role,
+        TeamAccessScope teamAccessScope = TeamAccessScope.AllTeams)
     {
         WorkspaceId = workspaceId;
         UserId = userId;
         Role = role;
+        TeamAccessScope = teamAccessScope;
         JoinedAt = DateTime.UtcNow;
     }
 
@@ -23,6 +28,8 @@ public sealed class WorkspaceMember : BaseEntity
     public Guid UserId { get; private set; }
 
     public WorkspaceRole Role { get; private set; }
+
+    public TeamAccessScope TeamAccessScope { get; private set; }
 
     public DateTime JoinedAt { get; private set; }
 
@@ -33,6 +40,12 @@ public sealed class WorkspaceMember : BaseEntity
     public void ChangeRole(WorkspaceRole role)
     {
         Role = role;
+        Touch();
+    }
+
+    public void SetTeamAccessScope(TeamAccessScope teamAccessScope)
+    {
+        TeamAccessScope = teamAccessScope;
         Touch();
     }
 }

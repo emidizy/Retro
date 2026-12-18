@@ -5,6 +5,7 @@ using Retro.Domain.Engagement.Entities;
 using Retro.Domain.Feedback.Entities;
 using Retro.Domain.Identity.Entities;
 using Retro.Domain.Retrospectives.Entities;
+using Retro.Domain.Summaries.Entities;
 using Retro.Domain.Teams.Entities;
 using Retro.Domain.Workspaces.Entities;
 using Retro.Domain.Workspaces.Enums;
@@ -50,9 +51,13 @@ public sealed class WorkspaceMemberConfiguration : IEntityTypeConfiguration<Work
     public void Configure(EntityTypeBuilder<WorkspaceMember> builder)
     {
         builder.ToTable("WorkspaceMembers", table =>
-            table.HasCheckConstraint("CK_WorkspaceMembers_Role", "\"Role\" IN ('Owner','Admin','Member')"));
+        {
+            table.HasCheckConstraint("CK_WorkspaceMembers_Role", "\"Role\" IN ('Owner','Admin','Member')");
+            table.HasCheckConstraint("CK_WorkspaceMembers_TeamAccessScope", "\"TeamAccessScope\" IN ('SelectedTeams','AllTeams')");
+        });
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Role).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.TeamAccessScope).HasConversion<string>().HasMaxLength(20).IsRequired().HasDefaultValue(TeamAccessScope.AllTeams);
         builder.Property(x => x.JoinedAt).IsRequired();
         builder.HasOne(x => x.Workspace).WithMany(w => w.Members).HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
@@ -75,9 +80,11 @@ public sealed class PlanLimitConfiguration : IEntityTypeConfiguration<PlanLimit>
         builder.Property(x => x.AllowsNonClassicTemplates).IsRequired();
         builder.Property(x => x.AllowsCustomColumns).IsRequired();
         builder.Property(x => x.AllowsCsvExport).IsRequired();
+        builder.Property(x => x.AllowsTeamNotifications).IsRequired();
+        builder.Property(x => x.AllowsSummarySharing).IsRequired();
         builder.HasData(
-            new PlanLimit(WorkspacePlan.Free, 1, 1, 8, 8, 30, false, false, false),
-            new PlanLimit(WorkspacePlan.Pro, null, null, null, null, null, true, true, true));
+            new PlanLimit(WorkspacePlan.Free, 1, 1, 8, 8, 30, false, false, false, false, false),
+            new PlanLimit(WorkspacePlan.Pro, null, null, null, null, null, true, true, true, true, true));
     }
 }
 
@@ -89,6 +96,33 @@ public sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
         builder.HasOne(x => x.Workspace).WithMany(w => w.Teams).HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class TeamMemberConfiguration : IEntityTypeConfiguration<TeamMember>
+{
+    public void Configure(EntityTypeBuilder<TeamMember> builder)
+    {
+        builder.ToTable("TeamMembers");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.JoinedAt).IsRequired();
+        builder.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.TeamId, x.UserId }).IsUnique();
+    }
+}
+
+public sealed class SummaryShareConfiguration : IEntityTypeConfiguration<SummaryShare>
+{
+    public void Configure(EntityTypeBuilder<SummaryShare> builder)
+    {
+        builder.ToTable("SummaryShares");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.SharedAt).IsRequired();
+        builder.HasOne(x => x.Retrospective).WithMany().HasForeignKey(x => x.RetrospectiveId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.SharedByUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.RetrospectiveId, x.TeamId }).IsUnique();
     }
 }
 

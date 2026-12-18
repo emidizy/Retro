@@ -10,6 +10,11 @@ public interface IRetrospectiveAccessPolicy
         Guid retrospectiveId,
         CancellationToken cancellationToken = default);
 
+    Task<Result<RetrospectiveAccessContext>> GetSummaryAccessibleAsync(
+        CallerContext caller,
+        Guid retrospectiveId,
+        CancellationToken cancellationToken = default);
+
     Task<Result<RetrospectiveAccessContext>> RequireParticipantAsync(
         CallerContext caller,
         Guid retrospectiveId,
@@ -21,4 +26,6 @@ public interface IRetrospectiveAccessPolicy
         CancellationToken cancellationToken = default);
 
     Task<bool> IsWorkspaceMemberAsync(Guid userId, Guid workspaceId, CancellationToken cancellationToken = default);
+
+    Task<bool> CanAccessTeamAsync(Guid userId, Guid workspaceId, Guid teamId, CancellationToken cancellationToken = default);
 }

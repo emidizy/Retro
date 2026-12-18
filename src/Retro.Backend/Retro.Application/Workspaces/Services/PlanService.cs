@@ -30,7 +30,9 @@ public sealed class PlanService(IRetroDbContext db) : IPlanService
                     HistoryDays = limit.HistoryDays,
                     AllowsNonClassicTemplates = limit.AllowsNonClassicTemplates,
                     AllowsCustomColumns = limit.AllowsCustomColumns,
-                    AllowsCsvExport = limit.AllowsCsvExport
+                    AllowsCsvExport = limit.AllowsCsvExport,
+                    AllowsTeamNotifications = limit.AllowsTeamNotifications,
+                    AllowsSummarySharing = limit.AllowsSummarySharing
                 })
                 .ToList());
     }
@@ -217,6 +219,42 @@ public sealed class PlanService(IRetroDbContext db) : IPlanService
         if (!limit.AllowsCsvExport && format != ExportFormat.Markdown)
         {
             return Result<bool>.Failure("CSV export is available on the Pro plan.", ResultError.Forbidden);
+        }
+
+        return Result<bool>.Success(true);
+    }
+
+    public async Task<Result<bool>> EnsureTeamNotificationsAllowedAsync(
+        WorkspacePlan plan,
+        CancellationToken cancellationToken = default)
+    {
+        var limit = await FindPlanLimitAsync(plan, cancellationToken);
+        if (limit is null)
+        {
+            return MissingPlanLimitResult();
+        }
+
+        if (!limit.AllowsTeamNotifications)
+        {
+            return Result<bool>.Failure("Team notifications are available on the Pro plan.", ResultError.Forbidden);
+        }
+
+        return Result<bool>.Success(true);
+    }
+
+    public async Task<Result<bool>> EnsureSummarySharingAllowedAsync(
+        WorkspacePlan plan,
+        CancellationToken cancellationToken = default)
+    {
+        var limit = await FindPlanLimitAsync(plan, cancellationToken);
+        if (limit is null)
+        {
+            return MissingPlanLimitResult();
+        }
+
+        if (!limit.AllowsSummarySharing)
+        {
+            return Result<bool>.Failure("Summary sharing is available on the Pro plan.", ResultError.Forbidden);
         }
 
         return Result<bool>.Success(true);

@@ -3,6 +3,7 @@ using Retro.Application.ActionItems.Extensions;
 using Retro.Application.Engagement.Extensions;
 using Retro.Application.Feedback.Extensions;
 using Retro.Application.Identity.Extensions;
+using Retro.Application.Notifications.Extensions;
 using Retro.Application.Retrospectives.Extensions;
 using Retro.Application.Summaries.Extensions;
 using Retro.Application.Teams.Extensions;
@@ -17,6 +18,7 @@ public static class ServiceRegistry
             .AddIdentityModule()
             .AddWorkspacesModule()
             .AddTeamsModule()
+            .AddNotificationsModule()
             .AddRetrospectivesModule()
             .AddFeedbackModule()
             .AddEngagementModule()

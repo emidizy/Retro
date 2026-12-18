@@ -21,4 +21,8 @@ public sealed class PlanLimitDto
     public bool AllowsCustomColumns { get; init; }
 
     public bool AllowsCsvExport { get; init; }
+
+    public bool AllowsTeamNotifications { get; init; }
+
+    public bool AllowsSummarySharing { get; init; }
 }

@@ -8,6 +8,7 @@ public static class TeamsServiceRegistry
 {
     public static IServiceCollection AddTeamsModule(this IServiceCollection services)
     {
+        services.AddScoped<ITeamAccessService, TeamAccessService>();
         services.AddScoped<ITeamService, TeamService>();
         return services;
     }

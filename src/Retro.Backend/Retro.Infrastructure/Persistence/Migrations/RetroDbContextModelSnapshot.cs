@@ -499,6 +499,42 @@ namespace Retro.Infrastructure.Persistence.Migrations
                     b.ToTable("RetrospectiveParticipants", (string)null);
                 });
 
+            modelBuilder.Entity("Retro.Domain.Summaries.Entities.SummaryShare", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RetrospectiveId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("SharedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SharedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SharedByUserId");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("RetrospectiveId", "TeamId")
+                        .IsUnique();
+
+                    b.ToTable("SummaryShares", (string)null);
+                });
+
             modelBuilder.Entity("Retro.Domain.Teams.Entities.Team", b =>
                 {
                     b.Property<Guid>("Id")
@@ -526,6 +562,37 @@ namespace Retro.Infrastructure.Persistence.Migrations
                     b.ToTable("Teams", (string)null);
                 });
 
+            modelBuilder.Entity("Retro.Domain.Teams.Entities.TeamMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("JoinedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("TeamId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("TeamMembers", (string)null);
+                });
+
             modelBuilder.Entity("Retro.Domain.Workspaces.Entities.PlanLimit", b =>
                 {
                     b.Property<string>("Plan")
@@ -539,6 +606,12 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<bool>("AllowsNonClassicTemplates")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AllowsSummarySharing")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AllowsTeamNotifications")
                         .HasColumnType("boolean");
 
                     b.Property<int?>("HistoryDays")
@@ -567,6 +640,8 @@ namespace Retro.Infrastructure.Persistence.Migrations
                             AllowsCsvExport = false,
                             AllowsCustomColumns = false,
                             AllowsNonClassicTemplates = false,
+                            AllowsSummarySharing = false,
+                            AllowsTeamNotifications = false,
                             HistoryDays = 30,
                             MaxMembersPerWorkspace = 8,
                             MaxParticipantsPerRetrospective = 8,
@@ -578,7 +653,9 @@ namespace Retro.Infrastructure.Persistence.Migrations
                             Plan = "Pro",
                             AllowsCsvExport = true,
                             AllowsCustomColumns = true,
-                            AllowsNonClassicTemplates = true
+                            AllowsNonClassicTemplates = true,
+                            AllowsSummarySharing = true,
+                            AllowsTeamNotifications = true
                         });
                 });
 
@@ -634,6 +711,13 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<string>("TeamAccessScope")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("AllTeams");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -653,6 +737,8 @@ namespace Retro.Infrastructure.Persistence.Migrations
                     b.ToTable("WorkspaceMembers", null, t =>
                         {
                             t.HasCheckConstraint("CK_WorkspaceMembers_Role", "\"Role\" IN ('Owner','Admin','Member')");
+
+                            t.HasCheckConstraint("CK_WorkspaceMembers_TeamAccessScope", "\"TeamAccessScope\" IN ('SelectedTeams','AllTeams')");
                         });
                 });
 
@@ -853,6 +939,31 @@ namespace Retro.Infrastructure.Persistence.Migrations
                     b.Navigation("Retrospective");
                 });
 
+            modelBuilder.Entity("Retro.Domain.Summaries.Entities.SummaryShare", b =>
+                {
+                    b.HasOne("Retro.Domain.Retrospectives.Entities.Retrospective", "Retrospective")
+                        .WithMany()
+                        .HasForeignKey("RetrospectiveId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Retro.Domain.Identity.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("SharedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Retro.Domain.Teams.Entities.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Retrospective");
+
+                    b.Navigation("Team");
+                });
+
             modelBuilder.Entity("Retro.Domain.Teams.Entities.Team", b =>
                 {
                     b.HasOne("Retro.Domain.Workspaces.Entities.Workspace", "Workspace")
@@ -862,6 +973,25 @@ namespace Retro.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Workspace");
+                });
+
+            modelBuilder.Entity("Retro.Domain.Teams.Entities.TeamMember", b =>
+                {
+                    b.HasOne("Retro.Domain.Teams.Entities.Team", "Team")
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Retro.Domain.Identity.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Team");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Retro.Domain.Workspaces.Entities.Workspace", b =>

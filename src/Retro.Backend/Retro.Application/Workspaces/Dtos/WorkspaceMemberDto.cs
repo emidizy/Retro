@@ -12,5 +12,9 @@ public sealed class WorkspaceMemberDto
 
     public WorkspaceRole Role { get; init; }
 
+    public TeamAccessScope TeamAccessScope { get; init; }
+
+    public IReadOnlyList<Guid> TeamIds { get; init; } = [];
+
     public DateTime JoinedAt { get; init; }
 }

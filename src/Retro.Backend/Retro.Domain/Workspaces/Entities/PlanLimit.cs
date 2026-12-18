@@ -17,7 +17,9 @@ public sealed class PlanLimit
         int? historyDays,
         bool allowsNonClassicTemplates,
         bool allowsCustomColumns,
-        bool allowsCsvExport)
+        bool allowsCsvExport,
+        bool allowsTeamNotifications,
+        bool allowsSummarySharing)
     {
         Plan = plan;
         MaxWorkspaces = maxWorkspaces;
@@ -28,6 +30,8 @@ public sealed class PlanLimit
         AllowsNonClassicTemplates = allowsNonClassicTemplates;
         AllowsCustomColumns = allowsCustomColumns;
         AllowsCsvExport = allowsCsvExport;
+        AllowsTeamNotifications = allowsTeamNotifications;
+        AllowsSummarySharing = allowsSummarySharing;
     }
 
     public WorkspacePlan Plan { get; private set; }
@@ -47,4 +51,8 @@ public sealed class PlanLimit
     public bool AllowsCustomColumns { get; private set; }
 
     public bool AllowsCsvExport { get; private set; }
+
+    public bool AllowsTeamNotifications { get; private set; }
+
+    public bool AllowsSummarySharing { get; private set; }
 }

@@ -4,6 +4,7 @@ using Retro.Application.Common;
 using Retro.Application.Observability.Interfaces;
 using Retro.Application.Workspaces.Dtos;
 using Retro.Application.Workspaces.Interfaces;
+using Retro.Domain.Teams.Entities;
 using Retro.Domain.Workspaces.Entities;
 using Retro.Domain.Workspaces.Enums;
 
@@ -91,19 +92,53 @@ public sealed class WorkspaceService(
         }
 
         var canViewEmails = membership.Role is WorkspaceRole.Owner or WorkspaceRole.Admin;
-        var members = await db.WorkspaceMembers
+        var memberRows = await db.WorkspaceMembers
             .AsNoTracking()
             .Where(m => m.WorkspaceId == workspaceId)
             .OrderBy(m => m.JoinedAt)
+            .Select(m => new
+            {
+                m.Id,
+                m.UserId,
+                Email = canViewEmails || m.UserId == userId ? m.User.Email : null,
+                DisplayName = m.User.DisplayName,
+                m.Role,
+                m.TeamAccessScope,
+                m.JoinedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        var workspaceTeamIds = await db.Teams
+            .AsNoTracking()
+            .Where(team => team.WorkspaceId == workspaceId)
+            .Select(team => team.Id)
+            .ToListAsync(cancellationToken);
+        var memberUserIds = memberRows.Select(m => m.UserId).ToList();
+        var teamAssignments = await db.TeamMembers
+            .AsNoTracking()
+            .Where(teamMember =>
+                memberUserIds.Contains(teamMember.UserId) &&
+                workspaceTeamIds.Contains(teamMember.TeamId))
+            .Select(teamMember => new { teamMember.UserId, teamMember.TeamId })
+            .ToListAsync(cancellationToken);
+        var assignmentsByUser = teamAssignments
+            .GroupBy(teamMember => teamMember.UserId)
+            .ToDictionary(group => group.Key, group => group.Select(item => item.TeamId).ToList());
+
+        var members = memberRows
             .Select(m => new WorkspaceMemberDto
             {
                 Id = m.Id,
-                Email = canViewEmails || m.UserId == userId ? m.User.Email : null,
-                DisplayName = m.User.DisplayName,
+                Email = m.Email,
+                DisplayName = m.DisplayName,
                 Role = m.Role,
+                TeamAccessScope = m.TeamAccessScope,
+                TeamIds = m.TeamAccessScope == TeamAccessScope.SelectedTeams
+                    ? assignmentsByUser.GetValueOrDefault(m.UserId, [])
+                    : [],
                 JoinedAt = m.JoinedAt
             })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         return Result<List<WorkspaceMemberDto>>.Success(members);
     }
@@ -148,8 +183,40 @@ public sealed class WorkspaceService(
             return Result<WorkspaceMemberDto>.Failure(seatCheck.Message, seatCheck.Error);
         }
 
-        var member = new WorkspaceMember(workspaceId, targetUser.Id, request.Role);
+        var teamAccessScope = request.Role is WorkspaceRole.Owner or WorkspaceRole.Admin
+            ? TeamAccessScope.AllTeams
+            : request.TeamAccessScope;
+        var selectedTeamIds = new List<Guid>();
+        if (teamAccessScope == TeamAccessScope.SelectedTeams)
+        {
+            selectedTeamIds = request.TeamIds.Distinct().ToList();
+            if (selectedTeamIds.Count == 0)
+            {
+                return Result<WorkspaceMemberDto>.Failure("Select at least one team or all teams.");
+            }
+
+            var validTeamIds = await db.Teams
+                .AsNoTracking()
+                .Where(team => team.WorkspaceId == workspaceId && selectedTeamIds.Contains(team.Id))
+                .Select(team => team.Id)
+                .ToListAsync(cancellationToken);
+            if (validTeamIds.Count != selectedTeamIds.Count)
+            {
+                return Result<WorkspaceMemberDto>.Failure(
+                    "One or more selected teams do not belong to this workspace.",
+                    ResultError.Invalid);
+            }
+
+            selectedTeamIds = validTeamIds;
+        }
+
+        var member = new WorkspaceMember(workspaceId, targetUser.Id, request.Role, teamAccessScope);
         await db.WorkspaceMembers.AddAsync(member, cancellationToken);
+        foreach (var teamId in selectedTeamIds)
+        {
+            await db.TeamMembers.AddAsync(new TeamMember(teamId, targetUser.Id), cancellationToken);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         metrics.WorkspaceMemberAdded();
 
@@ -159,6 +226,8 @@ public sealed class WorkspaceService(
             Email = targetUser.Email,
             DisplayName = targetUser.DisplayName,
             Role = member.Role,
+            TeamAccessScope = member.TeamAccessScope,
+            TeamIds = selectedTeamIds,
             JoinedAt = member.JoinedAt
         });
     }
@@ -181,6 +250,21 @@ public sealed class WorkspaceService(
         if (member.Role == WorkspaceRole.Owner)
         {
             return Result<bool>.Failure("The workspace owner cannot be removed.");
+        }
+
+        var workspaceTeamIds = await db.Teams
+            .AsNoTracking()
+            .Where(team => team.WorkspaceId == workspaceId)
+            .Select(team => team.Id)
+            .ToListAsync(cancellationToken);
+        var teamAssignments = await db.TeamMembers
+            .Where(teamMember =>
+                teamMember.UserId == member.UserId &&
+                workspaceTeamIds.Contains(teamMember.TeamId))
+            .ToListAsync(cancellationToken);
+        if (teamAssignments.Count > 0)
+        {
+            db.TeamMembers.RemoveRange(teamAssignments);
         }
 
         db.WorkspaceMembers.Remove(member);

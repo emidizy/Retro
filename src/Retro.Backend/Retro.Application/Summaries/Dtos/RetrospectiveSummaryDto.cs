@@ -9,6 +9,8 @@ public sealed class RetrospectiveSummaryDto
 
     public RetrospectiveTemplate TemplateType { get; init; }
 
+    public bool CanViewBoard { get; init; }
+
     public IReadOnlyList<SummaryCategoryDto> Categories { get; init; } = [];
 
     public required DiscussionHighlightsDto DiscussionHighlights { get; init; }

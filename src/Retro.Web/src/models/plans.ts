@@ -10,4 +10,6 @@ export interface PlanLimit {
   allowsNonClassicTemplates: boolean;
   allowsCustomColumns: boolean;
   allowsCsvExport: boolean;
+  allowsTeamNotifications: boolean;
+  allowsSummarySharing: boolean;
 }

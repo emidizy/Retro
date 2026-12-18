@@ -7,6 +7,7 @@ using Retro.Application.Common;
 using Retro.Application.Observability.Interfaces;
 using Retro.Application.Feedback.Mappings;
 using Retro.Application.Identity.Interfaces;
+using Retro.Application.Notifications.Interfaces;
 using Retro.Application.Realtime.Dtos;
 using Retro.Application.Realtime.Interfaces;
 using Retro.Application.Retrospectives.Dtos;
@@ -25,11 +26,11 @@ namespace Retro.Application.Retrospectives.Services;
 
 public sealed class RetrospectiveService(
     IRetroDbContext db,
-    IWorkspaceService workspaceService,
     IPlanService planService,
     IRetrospectiveAccessPolicy accessPolicy,
     IJwtTokenService jwtTokenService,
     IRetrospectiveNotifier notifier,
+    ITeamNotificationService teamNotificationService,
     ILogger<RetrospectiveService> logger,
     IRetroMetrics metrics) : IRetrospectiveService
 {
@@ -72,7 +73,7 @@ public sealed class RetrospectiveService(
             return Result<RetrospectivePageDto>.Failure("Team not found.", ResultError.NotFound);
         }
 
-        if (!await workspaceService.IsMemberAsync(userId, team.WorkspaceId, cancellationToken))
+        if (!await accessPolicy.CanAccessTeamAsync(userId, team.WorkspaceId, teamId, cancellationToken))
         {
             return Result<RetrospectivePageDto>.Failure("Team not found.", ResultError.NotFound);
         }
@@ -184,7 +185,7 @@ public sealed class RetrospectiveService(
             return Result<RetrospectiveDto>.Failure("Team not found.", ResultError.NotFound);
         }
 
-        if (!await workspaceService.IsMemberAsync(userId, team.WorkspaceId, cancellationToken))
+        if (!await accessPolicy.CanAccessTeamAsync(userId, team.WorkspaceId, teamId, cancellationToken))
         {
             return Result<RetrospectiveDto>.Failure("Team not found.", ResultError.NotFound);
         }
@@ -383,8 +384,29 @@ public sealed class RetrospectiveService(
         return Result<RetrospectiveDto>.Success(Map(retrospective, participantCount, feedbackCount));
     }
 
-    public Task<Result<RetrospectiveDto>> StartAsync(CallerContext caller, Guid retrospectiveId, CancellationToken cancellationToken = default)
-        => TransitionAsync(caller, retrospectiveId, r => r.Start(), cancellationToken);
+    public async Task<Result<RetrospectiveDto>> StartAsync(
+        CallerContext caller,
+        Guid retrospectiveId,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await TransitionAsync(caller, retrospectiveId, retrospective => retrospective.Start(), cancellationToken);
+        if (result.IsSuccess)
+        {
+            try
+            {
+                await teamNotificationService.NotifySessionStartedAsync(retrospectiveId, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(
+                    ex,
+                    "Failed to send session-start notifications for retrospective {RetrospectiveId}.",
+                    retrospectiveId);
+            }
+        }
+
+        return result;
+    }
 
     public async Task<Result<RetrospectiveDto>> StartIceBreakerAsync(
         CallerContext caller,
@@ -693,8 +715,12 @@ public sealed class RetrospectiveService(
         }
 
         var userId = caller.UserId.Value;
-        var isMember = await accessPolicy.IsWorkspaceMemberAsync(userId, retrospective.Team.WorkspaceId, cancellationToken);
-        if (!isMember)
+        var hasTeamAccess = await accessPolicy.CanAccessTeamAsync(
+            userId,
+            retrospective.Team.WorkspaceId,
+            retrospective.TeamId,
+            cancellationToken);
+        if (!hasTeamAccess)
         {
             return Result<JoinRetrospectiveResponse>.Failure("Retrospective not found.", ResultError.NotFound);
         }

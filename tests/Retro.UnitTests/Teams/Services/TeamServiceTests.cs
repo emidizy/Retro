@@ -156,6 +156,11 @@ public class TeamServiceTests
             planService,
             NullLogger<WorkspaceService>.Instance,
             NoopRetroMetrics.Instance);
-        return new TeamService(database.Context, workspaceService, planService, NoopRetroMetrics.Instance);
+        return new TeamService(
+            database.Context,
+            workspaceService,
+            new TeamAccessService(database.Context),
+            planService,
+            NoopRetroMetrics.Instance);
     }
 }

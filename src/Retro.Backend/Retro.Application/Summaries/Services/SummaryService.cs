@@ -20,11 +20,13 @@ public sealed class SummaryService(
         Guid retrospectiveId,
         CancellationToken cancellationToken = default)
     {
-        var accessible = await accessPolicy.GetAccessibleAsync(caller, retrospectiveId, cancellationToken);
+        var accessible = await accessPolicy.GetSummaryAccessibleAsync(caller, retrospectiveId, cancellationToken);
         if (!accessible.IsSuccess)
         {
             return Result<RetrospectiveSummaryDto>.Failure(accessible.Message, accessible.Error);
         }
+
+        var canViewBoard = (await accessPolicy.GetAccessibleAsync(caller, retrospectiveId, cancellationToken)).IsSuccess;
 
         if (accessible.Data!.Status != RetrospectiveStatus.Completed)
         {
@@ -130,6 +132,7 @@ public sealed class SummaryService(
                 ParticipantCount = participants.Count
             },
             TemplateType = session.TemplateType,
+            CanViewBoard = canViewBoard,
             Categories = categories,
             DiscussionHighlights = new DiscussionHighlightsDto
             {

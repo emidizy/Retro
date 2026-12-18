@@ -994,20 +994,28 @@ public class RetrospectiveServiceTests
     private static RetrospectiveService CreateService(TestDatabase database, RecordingNotifier notifier)
     {
         var planService = new PlanService(database.Context);
-        var workspaceService = new WorkspaceService(
-            database.Context,
-            planService,
-            NullLogger<WorkspaceService>.Instance,
-            NoopRetroMetrics.Instance);
         var accessPolicy = new RetrospectiveAccessPolicy(database.Context);
         return new RetrospectiveService(
             database.Context,
-            workspaceService,
             planService,
             accessPolicy,
             new StubJwtTokenService(),
             notifier,
+            new NoopTeamNotificationService(),
             NullLogger<RetrospectiveService>.Instance,
             NoopRetroMetrics.Instance);
+    }
+
+    private sealed class NoopTeamNotificationService : Retro.Application.Notifications.Interfaces.ITeamNotificationService
+    {
+        public Task<int> NotifySessionStartedAsync(Guid retrospectiveId, CancellationToken cancellationToken = default)
+            => Task.FromResult(0);
+
+        public Task<int> NotifySummarySharedAsync(
+            Guid retrospectiveId,
+            IReadOnlyCollection<Guid> teamIds,
+            Guid sharedByUserId,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(0);
     }
 }

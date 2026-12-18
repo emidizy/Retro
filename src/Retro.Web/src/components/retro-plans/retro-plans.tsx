@@ -41,6 +41,12 @@ function planFeatures(plan: PlanLimit): string[] {
   }
 
   features.push(plan.allowsCsvExport ? 'CSV and Markdown export' : 'Markdown export');
+  if (plan.allowsTeamNotifications) {
+    features.push('Team email notifications');
+  }
+  if (plan.allowsSummarySharing) {
+    features.push('Share summary with teams');
+  }
   return features;
 }
 

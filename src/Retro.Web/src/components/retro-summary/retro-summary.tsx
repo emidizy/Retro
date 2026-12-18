@@ -1,6 +1,12 @@
 import { Component, Prop, State, h } from '@stencil/core';
-import type { FeedbackSummaryItem, RetrospectiveSummary } from '../../models/summaries';
-import { downloadCsv, downloadMarkdown, getSummary } from '../../services/summaries';
+import type { FeedbackSummaryItem, RetrospectiveSummary, SummaryShareOptions } from '../../models/summaries';
+import {
+  downloadCsv,
+  downloadMarkdown,
+  getSummary,
+  getSummaryShareOptions,
+  shareSummary,
+} from '../../services/summaries';
 import { getRetroSession, getToken } from '../../services/session';
 import { navigate } from '../../services/router';
 import { actionStatusLabel, columnAccent, describeError, formatDate, templateLabel } from '../../utils/format';
@@ -23,15 +29,88 @@ export class RetroSummary {
 
   @State() private actionError: string | null = null;
 
+  @State() private shareOptions: SummaryShareOptions | null = null;
+
+  @State() private sharePanelOpen = false;
+
+  @State() private shareAllTeams = false;
+
+  @State() private shareTeamIds: string[] = [];
+
+  @State() private shareNotice: string | null = null;
+
   async connectedCallback() {
     this.loading = true;
     this.error = null;
     try {
       this.summary = await getSummary(this.retrospectiveId, this.resolveToken());
+      await this.loadShareOptions();
     } catch (error) {
       this.error = describeError(error, 'Could not load the summary.');
     } finally {
       this.loading = false;
+    }
+  }
+
+  private async loadShareOptions(): Promise<void> {
+    try {
+      this.shareOptions = await getSummaryShareOptions(this.retrospectiveId, this.resolveToken());
+    } catch {
+      this.shareOptions = null;
+    }
+  }
+
+  private openSharePanel(): void {
+    const options = this.shareOptions;
+    if (!options) {
+      return;
+    }
+
+    const sharedTeamIds = options.teams.filter((team) => team.isShared).map((team) => team.id);
+    this.shareAllTeams = options.teams.length > 0 && sharedTeamIds.length === options.teams.length;
+    this.shareTeamIds = this.shareAllTeams ? [] : sharedTeamIds;
+    this.shareNotice = null;
+    this.actionError = null;
+    this.sharePanelOpen = true;
+  }
+
+  private toggleShareAllTeams(checked: boolean): void {
+    this.shareAllTeams = checked;
+    if (checked) {
+      this.shareTeamIds = [];
+    }
+  }
+
+  private toggleShareTeam(teamId: string, checked: boolean): void {
+    this.shareTeamIds = checked
+      ? [...this.shareTeamIds, teamId]
+      : this.shareTeamIds.filter((id) => id !== teamId);
+  }
+
+  private async submitShare(): Promise<void> {
+    if (!this.shareAllTeams && this.shareTeamIds.length === 0) {
+      this.actionError = 'Select at least one team or all teams.';
+      return;
+    }
+
+    this.busy = true;
+    this.actionError = null;
+    this.shareNotice = null;
+    try {
+      this.shareOptions = await shareSummary(
+        this.retrospectiveId,
+        {
+          allTeams: this.shareAllTeams,
+          teamIds: this.shareAllTeams ? [] : this.shareTeamIds,
+        },
+        this.resolveToken(),
+      );
+      this.sharePanelOpen = false;
+      this.shareNotice = 'Summary sharing updated. Newly included teams were notified by email.';
+    } catch (error) {
+      this.actionError = describeError(error, 'Could not update summary sharing.');
+    } finally {
+      this.busy = false;
     }
   }
 
@@ -136,10 +215,21 @@ export class RetroSummary {
     return (
       <div class="page page--narrow summary-page">
         <div class="summary-toolbar no-print">
-          <button class="btn btn--ghost btn--small" type="button" onClick={() => navigate(`/retrospectives/${this.retrospectiveId}`)}>
-            ← Back to board
-          </button>
+          {summary.canViewBoard ? (
+            <button
+              class="btn btn--ghost btn--small"
+              type="button"
+              onClick={() => navigate(`/retrospectives/${this.retrospectiveId}`)}
+            >
+              ← Back to board
+            </button>
+          ) : null}
           <div class="summary-toolbar__actions">
+            {this.shareOptions?.canManageShares ? (
+              <button class="btn" type="button" disabled={this.busy} onClick={() => this.openSharePanel()}>
+                Share summary
+              </button>
+            ) : null}
             <button class="btn" type="button" disabled={this.busy} onClick={() => void this.download('markdown')}>
               Download Markdown
             </button>
@@ -156,6 +246,94 @@ export class RetroSummary {
           <p class="error-banner no-print" role="alert">
             {this.actionError}
           </p>
+        ) : null}
+
+        {this.shareNotice ? (
+          <p class="notice no-print" role="status">
+            {this.shareNotice}
+          </p>
+        ) : null}
+
+        {this.sharePanelOpen && this.shareOptions ? (
+          <section class="panel summary-share-panel no-print">
+            <div class="summary-share-panel__head">
+              <div>
+                <h2>Share summary</h2>
+                <p class="muted">Choose which teams in this workspace can view the completed summary.</p>
+              </div>
+              <button
+                class="btn btn--ghost btn--small"
+                type="button"
+                disabled={this.busy}
+                onClick={() => {
+                  this.sharePanelOpen = false;
+                  this.actionError = null;
+                }}
+              >
+                Close
+              </button>
+            </div>
+
+            {!this.shareOptions.allowsSummarySharing ? (
+              <div class="notice summary-share-lock">
+                <p>Summary sharing is available on the Pro plan.</p>
+                <button
+                  class="btn btn--primary btn--small"
+                  type="button"
+                  onClick={() => navigate(`/plans/${this.shareOptions!.workspaceId}`)}
+                >
+                  View plans
+                </button>
+              </div>
+            ) : (
+              <form
+                class="summary-share-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void this.submitShare();
+                }}
+              >
+                <label class="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={this.shareAllTeams}
+                    disabled={this.busy}
+                    onChange={(event) => this.toggleShareAllTeams((event.target as HTMLInputElement).checked)}
+                  />
+                  <span>All teams</span>
+                </label>
+                {!this.shareAllTeams ? (
+                  this.shareOptions.teams.length > 0 ? (
+                    <div class="summary-share-teams">
+                      {this.shareOptions.teams.map((team) => (
+                        <label class="checkbox-row" key={team.id}>
+                          <input
+                            type="checkbox"
+                            checked={this.shareTeamIds.includes(team.id)}
+                            disabled={this.busy}
+                            onChange={(event) =>
+                              this.toggleShareTeam(team.id, (event.target as HTMLInputElement).checked)
+                            }
+                          />
+                          <span>{team.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <p class="muted">No teams exist in this workspace yet.</p>
+                  )
+                ) : null}
+                <p class="muted summary-share-hint">
+                  Team members receive an email notification when a summary is newly shared with their team.
+                </p>
+                <div class="summary-share-actions">
+                  <button class="btn btn--primary" type="submit" disabled={this.busy}>
+                    {this.busy ? 'Saving…' : 'Save sharing'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
         ) : null}
 
         <article class="summary-sheet">
