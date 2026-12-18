@@ -1,0 +1,2027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retro — Board motion lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      color-scheme: light;
+      --canvas: #eceef2;
+      --canvas-glow: #f5f7fb;
+      --surface: #ffffff;
+      --surface-soft: #f5f7fa;
+      --ink: #17191f;
+      --ink-soft: #484d57;
+      --muted: #6e7480;
+      --line: #d8dde6;
+      --line-strong: #b9c1cd;
+      --cobalt: #0b3ad6;
+      --cobalt-dark: #082b9f;
+      --cobalt-soft: #e5ebfd;
+      --warm: #a25d3a;
+      --warm-soft: #f7ece5;
+      --start: #b06d43;
+      --start-soft: #f7eee7;
+      --stop: #b44a3f;
+      --stop-soft: #f9e9e6;
+      --continue: #1f6da3;
+      --continue-soft: #e8f2f9;
+      --shadow-card: 0 1px 2px rgba(23, 25, 31, 0.05);
+      --shadow-lift: 0 22px 44px rgba(23, 25, 31, 0.16), 0 4px 10px rgba(23, 25, 31, 0.08);
+      --radius-sm: 8px;
+      --radius: 14px;
+      --radius-lg: 20px;
+      --font-display: 'Bricolage Grotesque', 'Trebuchet MS', sans-serif;
+      --font-body: 'IBM Plex Sans', 'Segoe UI', sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+      --dur-fast: 160ms;
+      --dur-base: 260ms;
+      --dur-move: 340ms;
+      --column-width: 306px;
+    }
+
+    [data-direction='ink'] {
+      --canvas: #eef1f5;
+      --canvas-glow: #f8f9fb;
+      --surface: #ffffff;
+      --surface-soft: #f7f9fc;
+      --ink: #1b2233;
+      --ink-soft: #445066;
+      --muted: #6b778a;
+      --line: #ccd5e1;
+      --line-strong: #a9b6c8;
+      --cobalt: #3556c8;
+      --cobalt-dark: #263f9a;
+      --cobalt-soft: #e7ecfb;
+      --start: #2f7d5b;
+      --start-soft: #e3f1e9;
+      --stop: #b44d38;
+      --stop-soft: #f8e7e2;
+      --continue: #6f52a3;
+      --continue-soft: #efe9f8;
+      --radius: 12px;
+      --radius-lg: 16px;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+    }
+
+    body {
+      color: var(--ink);
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.45;
+      background:
+        radial-gradient(1200px 500px at 8% -10%, var(--canvas-glow), transparent 65%),
+        var(--canvas);
+      transition: background-color var(--dur-base) ease, color var(--dur-base) ease;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    [data-direction='ink'] body {
+      background-color: var(--canvas);
+      background-image:
+        radial-gradient(rgba(27, 34, 51, 0.06) 1px, transparent 1px),
+        radial-gradient(900px 420px at 8% -10%, var(--canvas-glow), transparent 65%);
+      background-size: 22px 22px, auto;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    p {
+      margin: 0;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4 {
+      font-family: var(--font-display);
+      letter-spacing: -0.02em;
+      line-height: 1.12;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--cobalt);
+      outline-offset: 2px;
+    }
+
+    .lab-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 12px 22px;
+      background: color-mix(in srgb, var(--canvas) 82%, transparent);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+    }
+
+    .lab-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--cobalt);
+      color: #fff;
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 700;
+      box-shadow: 0 6px 16px color-mix(in srgb, var(--cobalt) 35%, transparent);
+    }
+
+    .lab-brand strong {
+      font-family: var(--font-display);
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .lab-brand span {
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .lab-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--line) 45%, transparent);
+      border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+    }
+
+    .segmented button {
+      border: 0;
+      background: transparent;
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+    }
+
+    .segmented button[aria-pressed='true'] {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 4px rgba(23, 25, 31, 0.1);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 36px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition:
+        transform var(--dur-fast) var(--ease-out),
+        box-shadow var(--dur-fast) ease,
+        background-color var(--dur-fast) ease,
+        border-color var(--dur-fast) ease;
+    }
+
+    .btn:hover {
+      border-color: var(--line-strong);
+      box-shadow: 0 4px 12px rgba(23, 25, 31, 0.07);
+    }
+
+    .btn:active {
+      transform: translateY(1px) scale(0.99);
+    }
+
+    .btn--primary {
+      background: var(--cobalt);
+      border-color: var(--cobalt);
+      color: #fff;
+      box-shadow: 0 8px 18px color-mix(in srgb, var(--cobalt) 28%, transparent);
+    }
+
+    .btn--primary:hover {
+      background: var(--cobalt-dark);
+      border-color: var(--cobalt-dark);
+      box-shadow: 0 10px 22px color-mix(in srgb, var(--cobalt) 32%, transparent);
+    }
+
+    .btn--ghost {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+
+    .btn--ghost:hover {
+      background: color-mix(in srgb, var(--line) 35%, transparent);
+      border-color: transparent;
+      box-shadow: none;
+    }
+
+    .btn--quiet {
+      background: transparent;
+      border-color: transparent;
+      color: var(--muted);
+      padding: 0 9px;
+    }
+
+    .btn--quiet:hover {
+      background: color-mix(in srgb, var(--line) 40%, transparent);
+      color: var(--ink);
+      box-shadow: none;
+    }
+
+    .pro-tag {
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--warm) 12%, transparent);
+      color: var(--warm);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+    }
+
+    .lab-main {
+      padding: 18px 22px 34px;
+      max-width: 1500px;
+      margin: 0 auto;
+    }
+
+    .board-shell {
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background: color-mix(in srgb, var(--surface) 62%, transparent);
+      box-shadow: 0 20px 50px rgba(23, 25, 31, 0.06);
+      overflow: hidden;
+    }
+
+    .board-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+      background: color-mix(in srgb, var(--surface) 78%, transparent);
+    }
+
+    .board-crumbs {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+
+    .board-crumbs span:last-child {
+      color: var(--ink-soft);
+    }
+
+    .board-title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .board-title-row h1 {
+      font-size: 24px;
+      font-weight: 600;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--cobalt-soft);
+      color: var(--cobalt-dark);
+      font-size: 11.5px;
+      font-weight: 500;
+    }
+
+    .status-pill::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .board-subtitle {
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .board-head-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .presence {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .presence-stack {
+      display: flex;
+    }
+
+    .avatar {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--surface-soft);
+      border: 2px solid var(--surface);
+      color: var(--ink-soft);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 500;
+      box-shadow: 0 1px 4px rgba(23, 25, 31, 0.1);
+    }
+
+    .presence-stack .avatar + .avatar {
+      margin-left: -7px;
+    }
+
+    .board-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .review-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 10px 20px;
+      border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+      background: color-mix(in srgb, var(--surface) 55%, transparent);
+      overflow: hidden;
+      max-height: 0;
+      opacity: 0;
+      padding-top: 0;
+      padding-bottom: 0;
+      transition: max-height var(--dur-base) var(--ease-out), opacity var(--dur-base) ease, padding var(--dur-base) ease;
+    }
+
+    .review-bar.is-open {
+      max-height: 120px;
+      opacity: 1;
+      padding-top: 10px;
+      padding-bottom: 10px;
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .filter-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-right: 2px;
+    }
+
+    .filter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 31px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink-soft);
+      font-size: 12px;
+      cursor: pointer;
+      transition:
+        background-color var(--dur-fast) ease,
+        border-color var(--dur-fast) ease,
+        color var(--dur-fast) ease,
+        transform var(--dur-fast) var(--ease-out);
+    }
+
+    .filter-chip:hover {
+      border-color: var(--line-strong);
+    }
+
+    .filter-chip:active {
+      transform: scale(0.97);
+    }
+
+    .filter-chip[aria-pressed='true'] {
+      background: var(--cobalt);
+      border-color: var(--cobalt);
+      color: #fff;
+    }
+
+    .filter-chip .mini-avatar {
+      display: grid;
+      place-items: center;
+      width: 19px;
+      height: 19px;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--ink) 9%, transparent);
+      font-family: var(--font-mono);
+      font-size: 8px;
+    }
+
+    .filter-chip[aria-pressed='true'] .mini-avatar {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    .speaker-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .speaker-readout {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 32px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--surface) 80%, transparent);
+      border: 1px solid transparent;
+      color: var(--muted);
+      font-size: 12px;
+      transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+    }
+
+    .speaker-readout.is-speaking {
+      border-color: color-mix(in srgb, var(--cobalt) 35%, var(--line));
+      background: var(--cobalt-soft);
+      color: var(--cobalt-dark);
+    }
+
+    .board-scroll {
+      padding: 18px 18px 22px;
+      overflow-x: auto;
+    }
+
+    .board {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      min-width: max-content;
+      padding: 2px;
+    }
+
+    .column {
+      width: var(--column-width);
+      flex: 0 0 var(--column-width);
+      border-radius: var(--radius-lg);
+      background: color-mix(in srgb, var(--surface) 66%, transparent);
+      border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+      display: flex;
+      flex-direction: column;
+      transition:
+        border-color var(--dur-fast) ease,
+        background-color var(--dur-fast) ease,
+        box-shadow var(--dur-base) ease,
+        opacity var(--dur-base) ease;
+    }
+
+    .column.is-drop-target {
+      border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+      background: color-mix(in srgb, var(--surface) 82%, var(--accent) 6%);
+    }
+
+    .column.is-column-dragging {
+      border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+      box-shadow: var(--shadow-lift);
+      opacity: 0.92;
+    }
+
+    .column__head {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 10px 11px 9px;
+      border-bottom: 1px solid color-mix(in srgb, var(--line) 58%, transparent);
+    }
+
+    .column-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 29px;
+      padding: 0 10px;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-family: var(--font-display);
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .column-pill::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .column__count {
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--surface) 82%, transparent);
+      border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+    }
+
+    .column__count small {
+      color: var(--muted);
+      font-size: 9px;
+    }
+
+    .column__grip {
+      display: inline-grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      margin-left: auto;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .column__grip:hover {
+      background: color-mix(in srgb, var(--line) 45%, transparent);
+      color: var(--ink);
+    }
+
+    .column__grip:active {
+      cursor: grabbing;
+    }
+
+    .column__menu {
+      width: 26px;
+      height: 26px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .column__menu:hover {
+      background: color-mix(in srgb, var(--line) 45%, transparent);
+      color: var(--ink);
+    }
+
+    .column__body {
+      display: grid;
+      gap: 9px;
+      padding: 10px;
+      min-height: 170px;
+      align-content: start;
+    }
+
+    .column__empty {
+      border: 1px dashed color-mix(in srgb, var(--line-strong) 70%, transparent);
+      border-radius: var(--radius);
+      padding: 18px 12px;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+      background: color-mix(in srgb, var(--surface) 38%, transparent);
+    }
+
+    .card {
+      position: relative;
+      border-radius: var(--radius);
+      background: var(--surface);
+      border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+      box-shadow: var(--shadow-card);
+      padding: 11px 12px 10px;
+      cursor: grab;
+      touch-action: none;
+      transition:
+        box-shadow var(--dur-base) var(--ease-out),
+        border-color var(--dur-fast) ease,
+        opacity var(--dur-fast) ease,
+        transform var(--dur-fast) var(--ease-out);
+    }
+
+    [data-direction='cobalt'] .card {
+      border-radius: 12px;
+    }
+
+    .card:hover {
+      border-color: color-mix(in srgb, var(--line-strong) 80%, transparent);
+      box-shadow: 0 7px 18px rgba(23, 25, 31, 0.08);
+      transform: translateY(-1px);
+    }
+
+    .card:active {
+      cursor: grabbing;
+    }
+
+    .card.is-drag-source {
+      opacity: 0.32;
+      border-style: dashed;
+      box-shadow: none;
+    }
+
+    .card.is-drop-target {
+      border-color: var(--cobalt);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--cobalt) 16%, transparent);
+    }
+
+    .card.is-speaking {
+      border-color: color-mix(in srgb, var(--cobalt) 42%, var(--line));
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--cobalt) 12%, transparent), 0 8px 20px rgba(23, 25, 31, 0.08);
+    }
+
+    .card__top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 7px;
+    }
+
+    .card__tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+
+    .card__tag::before {
+      content: '';
+      width: 3px;
+      height: 11px;
+      border-radius: 2px;
+      background: var(--tag-color, var(--warm));
+    }
+
+    .card__menu {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .card__menu:hover {
+      background: var(--surface-soft);
+      color: var(--ink);
+    }
+
+    .card__text {
+      font-size: 13px;
+      line-height: 1.42;
+      color: var(--ink);
+      margin-bottom: 10px;
+      overflow-wrap: anywhere;
+    }
+
+    .card__foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card__author {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .card__author .avatar {
+      width: 20px;
+      height: 20px;
+      border: 0;
+      font-size: 8px;
+      box-shadow: none;
+      background: var(--avatar-bg, var(--surface-soft));
+      color: var(--avatar-ink, var(--ink-soft));
+    }
+
+    .card__meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .pill-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      min-height: 21px;
+      padding: 0 6px;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+    }
+
+    .group {
+      border-radius: var(--radius);
+      border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
+      background: color-mix(in srgb, var(--accent-soft) 42%, var(--surface));
+      padding: 7px;
+      display: grid;
+      gap: 7px;
+      transition:
+        border-color var(--dur-fast) ease,
+        box-shadow var(--dur-base) ease,
+        background-color var(--dur-fast) ease;
+    }
+
+    .group.is-drop-target {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+
+    .group__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 1px 3px;
+    }
+
+    .group__title {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--accent);
+      font-family: var(--font-display);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .group__title::before {
+      content: '';
+      width: 12px;
+      height: 12px;
+      border-radius: 4px;
+      border: 1.5px solid currentColor;
+      opacity: 0.75;
+    }
+
+    .group__count {
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+    }
+
+    .group .card {
+      background: var(--surface);
+    }
+
+    .drag-ghost {
+      position: fixed;
+      z-index: 80;
+      pointer-events: none;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid color-mix(in srgb, var(--line-strong) 80%, transparent);
+      box-shadow: var(--shadow-lift);
+      padding: 11px 12px 10px;
+      transform-origin: top left;
+      opacity: 0.97;
+      will-change: transform;
+      transition: box-shadow var(--dur-base) var(--ease-out);
+    }
+
+    .drag-ghost .card {
+      border: 0;
+      box-shadow: none;
+      padding: 0;
+      background: transparent;
+      transform: none;
+      cursor: grabbing;
+    }
+
+    .icebreaker {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: grid;
+      place-items: center;
+      padding: 22px;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity var(--dur-base) ease, visibility var(--dur-base) ease;
+    }
+
+    .icebreaker.is-open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .icebreaker__backdrop {
+      position: absolute;
+      inset: 0;
+      background: color-mix(in srgb, var(--ink) 38%, transparent);
+      backdrop-filter: blur(7px);
+    }
+
+    .icebreaker__sheet {
+      position: relative;
+      width: min(620px, 100%);
+      border-radius: 24px;
+      background: var(--surface);
+      box-shadow: 0 34px 80px rgba(23, 25, 31, 0.3);
+      padding: 26px;
+      transform: translateY(34px) scale(0.96);
+      opacity: 0;
+      transition: transform var(--dur-move) var(--ease-spring), opacity var(--dur-base) ease;
+      overflow: hidden;
+    }
+
+    .icebreaker.is-open .icebreaker__sheet {
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+
+    .icebreaker__sheet::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 6px;
+      background: linear-gradient(90deg, var(--start), var(--cobalt), var(--continue));
+    }
+
+    .icebreaker__top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .icebreaker__eyebrow {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .timer-ring {
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: conic-gradient(var(--cobalt) 68%, var(--line) 0);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      position: relative;
+    }
+
+    .timer-ring::before {
+      content: '';
+      position: absolute;
+      inset: 4px;
+      border-radius: 50%;
+      background: var(--surface);
+    }
+
+    .timer-ring span {
+      position: relative;
+    }
+
+    .topic-card {
+      border-radius: 18px;
+      padding: 22px 22px 20px;
+      background:
+        radial-gradient(500px 160px at 0% 0%, color-mix(in srgb, var(--cobalt) 12%, transparent), transparent 70%),
+        var(--surface-soft);
+      border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+      margin-bottom: 18px;
+    }
+
+    .topic-card__label {
+      color: var(--cobalt);
+      font-size: 11.5px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .topic-card__text {
+      font-family: var(--font-display);
+      font-size: clamp(22px, 3vw, 30px);
+      font-weight: 600;
+      letter-spacing: -0.025em;
+      line-height: 1.14;
+    }
+
+    .turn-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .turn-people {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .turn-person {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 4px 10px 4px 4px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--ink-soft);
+      font-size: 12px;
+      transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-spring);
+    }
+
+    .turn-person .avatar {
+      width: 24px;
+      height: 24px;
+      border: 0;
+      box-shadow: none;
+    }
+
+    .turn-person.is-current {
+      border-color: var(--cobalt);
+      background: var(--cobalt-soft);
+      color: var(--cobalt-dark);
+      transform: translateY(-2px);
+    }
+
+    .icebreaker__actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .icebreaker__actions .left,
+    .icebreaker__actions .right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .lab-footer {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      color: var(--muted);
+      font-size: 12px;
+      flex-wrap: wrap;
+    }
+
+    .lab-footer kbd {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      background: color-mix(in srgb, var(--surface) 80%, transparent);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 1px 5px;
+    }
+
+    .notes {
+      margin-top: 18px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: color-mix(in srgb, var(--surface) 58%, transparent);
+      padding: 14px 18px;
+    }
+
+    .notes summary {
+      cursor: pointer;
+      font-family: var(--font-display);
+      font-weight: 600;
+      font-size: 15px;
+      color: var(--ink);
+    }
+
+    .notes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+      color: var(--ink-soft);
+      font-size: 12.5px;
+    }
+
+    .notes-grid h4 {
+      font-size: 12.5px;
+      margin-bottom: 5px;
+      color: var(--ink);
+    }
+
+    .notes-grid ul {
+      margin: 0;
+      padding-left: 17px;
+      display: grid;
+      gap: 4px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      border: 0;
+    }
+
+    @media (max-width: 900px) {
+      .lab-bar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .lab-controls {
+        justify-content: flex-start;
+      }
+
+      .board-head {
+        flex-direction: column;
+      }
+
+      .board-head-right {
+        align-items: flex-start;
+      }
+
+      .review-bar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body data-direction="ink">
+  <header class="lab-bar">
+    <div class="lab-brand">
+      <span class="brand-mark">R</span>
+      <div>
+        <strong>Retro · Board motion lab</strong><br />
+        <span>Interaction study for custom tabs, grouping, review mode and ice breaker</span>
+      </div>
+    </div>
+    <div class="lab-controls">
+      <div class="segmented" role="group" aria-label="Visual direction">
+        <button type="button" data-direction-button="cobalt" aria-pressed="false">Cobalt</button>
+        <button type="button" data-direction-button="ink" aria-pressed="true">Retro ink</button>
+      </div>
+      <button type="button" class="btn" id="reviewToggle" aria-pressed="false">Review mode</button>
+      <button type="button" class="btn btn--primary" id="icebreakerOpen">
+        Move to discussion <span aria-hidden="true">→</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="lab-main">
+    <section class="board-shell" aria-label="Retrospective board prototype">
+      <header class="board-head">
+        <div>
+          <div class="board-crumbs">
+            <span>Verify User's Workspace</span>
+            <span>/</span>
+            <span>Verify Team</span>
+          </div>
+          <div class="board-title-row">
+            <h1>Sprint 14 retrospective</h1>
+            <span class="status-pill" id="statusPill">Collecting</span>
+          </div>
+          <p class="board-subtitle">Start / Stop / Continue · Facilitator Verify User</p>
+        </div>
+        <div class="board-head-right">
+          <div class="presence">
+            <div class="presence-stack" aria-label="Participants">
+              <span class="avatar" style="background:#f4e7df;color:#8b4d2d">MC</span>
+              <span class="avatar" style="background:#e5ecfb;color:#2446a8">JB</span>
+              <span class="avatar" style="background:#e4f0ea;color:#247053">PS</span>
+              <span class="avatar" style="background:#f1e9f8;color:#6f4a9b">AN</span>
+            </div>
+            <span style="color:var(--muted);font-size:12px">4 in the room</span>
+          </div>
+          <div class="board-actions">
+            <button type="button" class="btn btn--ghost" id="addTabButton" title="Add custom tab (Pro)">
+              <span aria-hidden="true">＋</span> Add tab <span class="pro-tag">Pro</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div class="review-bar" id="reviewBar">
+        <div class="filter-group" id="filterGroup" role="group" aria-label="Filter cards by participant"></div>
+        <div class="speaker-controls">
+          <span class="speaker-readout" id="speakerReadout">All participants visible</span>
+          <button type="button" class="btn" id="randomSpeakerButton">Pick random speaker</button>
+          <button type="button" class="btn btn--quiet" id="resetReviewButton">Reset</button>
+        </div>
+      </div>
+
+      <div class="board-scroll">
+        <div class="board" id="board"></div>
+      </div>
+    </section>
+
+    <div class="lab-footer">
+      <span>Drag a tab by its grip to reorder · Drag a card onto another card or group to group · Try Review mode and the ice breaker.</span>
+      <span>Keyboard: <kbd>←</kbd>/<kbd>→</kbd> on a tab grip · <kbd>Esc</kbd> closes ice breaker</span>
+    </div>
+
+    <details class="notes">
+      <summary>Motion &amp; interaction notes</summary>
+      <div class="notes-grid">
+        <div>
+          <h4>Motion system</h4>
+          <ul>
+            <li>FLIP for column reorder, filtering and grouping.</li>
+            <li>Quick 160ms state feedback; 340ms movement; spring easing only on arrival.</li>
+            <li>Cards lift 1.03× with a 1.4° tilt while dragging; originals stay as placeholders.</li>
+            <li>Respects <code>prefers-reduced-motion</code> and offers keyboard reorder.</li>
+          </ul>
+        </div>
+        <div>
+          <h4>Review mode</h4>
+          <ul>
+            <li>Participant filter applies to <strong>every tab</strong>, with filter counts.</li>
+            <li>Random speaker picks from participants with visible, non-anonymous cards.</li>
+            <li>Filter and speaker selection stay in the same persistent status bar.</li>
+          </ul>
+        </div>
+        <div>
+          <h4>Ice breaker</h4>
+          <ul>
+            <li>Collecting → Ice breaker → Discussing interstitial.</li>
+            <li>Shared board fades behind a focused topic card and turn order.</li>
+            <li>Skip is always visible and returns to the board immediately.</li>
+          </ul>
+        </div>
+        <div>
+          <h4>Direction comparison</h4>
+          <ul>
+            <li><strong>Chosen direction — Retro ink</strong>: paper/ink palette, softer boundaries, same fluid motion system.</li>
+            <li><strong>Cobalt</strong>: reference-inspired alternative kept in the lab for comparison.</li>
+          </ul>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <div class="icebreaker" id="icebreaker" role="dialog" aria-modal="true" aria-labelledby="icebreakerTitle" hidden>
+    <div class="icebreaker__backdrop" data-close-icebreaker></div>
+    <section class="icebreaker__sheet">
+      <div class="icebreaker__top">
+        <div>
+          <p class="icebreaker__eyebrow">Ice breaker · before discussion</p>
+          <h2 id="icebreakerTitle" style="font-size:22px;margin-top:4px">One minute, one story</h2>
+        </div>
+        <div class="timer-ring" aria-label="60 seconds on the clock">
+          <span>0:60</span>
+        </div>
+      </div>
+
+      <div class="topic-card" aria-live="polite">
+        <p class="topic-card__label">Random topic</p>
+        <p class="topic-card__text" id="icebreakerTopic">If your sprint had a theme song, what would it be — and why?</p>
+      </div>
+
+      <div class="turn-row">
+        <span style="color:var(--muted);font-size:12px">Turns</span>
+        <div class="turn-people" id="turnPeople"></div>
+      </div>
+
+      <div class="icebreaker__actions">
+        <div class="left">
+          <button type="button" class="btn" id="icebreakerNextTopic">Next topic</button>
+          <button type="button" class="btn" id="icebreakerNextSpeaker">Next speaker</button>
+        </div>
+        <div class="right">
+          <button type="button" class="btn btn--ghost" data-close-icebreaker>Skip ice breaker</button>
+          <button type="button" class="btn btn--primary" data-close-icebreaker>Start discussion</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const motionOk = () => !reduceMotion.matches;
+
+      const authors = {
+        maya: { id: 'maya', name: 'Maya Chen', initials: 'MC', bg: '#f4e7df', ink: '#8b4d2d' },
+        jon: { id: 'jon', name: 'Jon Bell', initials: 'JB', bg: '#e5ecfb', ink: '#2446a8' },
+        priya: { id: 'priya', name: 'Priya Shah', initials: 'PS', bg: '#e4f0ea', ink: '#247053' },
+      };
+
+      let columns = [
+        { id: 'start', title: 'Start', accent: 'var(--start)', soft: 'var(--start-soft)', custom: false },
+        { id: 'stop', title: 'Stop', accent: 'var(--stop)', soft: 'var(--stop-soft)', custom: false },
+        { id: 'continue', title: 'Continue', accent: 'var(--continue)', soft: 'var(--continue-soft)', custom: false },
+      ];
+
+      let groups = [
+        { id: 'group-pairing', columnId: 'start', title: 'Async pairing' },
+      ];
+
+      let cards = [
+        {
+          id: 'card-1',
+          columnId: 'start',
+          groupId: 'group-pairing',
+          text: 'Short 20-minute pairing sessions on the gnarly migration steps.',
+          authorId: 'maya',
+          anonymous: false,
+          tag: 'Pairing',
+          votes: 6,
+          reactions: 4,
+        },
+        {
+          id: 'card-2',
+          columnId: 'start',
+          groupId: 'group-pairing',
+          text: 'Keep a shared “decision log” in the team space so context does not vanish.',
+          authorId: 'jon',
+          anonymous: false,
+          tag: 'Docs',
+          votes: 4,
+          reactions: 2,
+        },
+        {
+          id: 'card-3',
+          columnId: 'start',
+          groupId: null,
+          text: 'Demo the Friday build even when it is messy — surprises earlier.',
+          authorId: 'priya',
+          anonymous: false,
+          tag: 'Demos',
+          votes: 3,
+          reactions: 1,
+        },
+        {
+          id: 'card-4',
+          columnId: 'stop',
+          groupId: null,
+          text: 'Last-minute scope changes after the sprint cut-off.',
+          authorId: 'maya',
+          anonymous: false,
+          tag: 'Scope',
+          votes: 8,
+          reactions: 5,
+        },
+        {
+          id: 'card-5',
+          columnId: 'stop',
+          groupId: null,
+          text: 'Letting PRs sit for two days without a first look.',
+          authorId: 'jon',
+          anonymous: false,
+          tag: 'Review',
+          votes: 5,
+          reactions: 3,
+        },
+        {
+          id: 'card-6',
+          columnId: 'stop',
+          groupId: null,
+          text: 'One team member always has to chase the weekly status update.',
+          authorId: null,
+          anonymous: true,
+          tag: 'Reporting',
+          votes: 2,
+          reactions: 0,
+        },
+        {
+          id: 'card-7',
+          columnId: 'continue',
+          groupId: null,
+          text: 'Rotating a facilitator role each week keeps fresh eyes on the process.',
+          authorId: 'priya',
+          anonymous: false,
+          tag: 'Facilitation',
+          votes: 7,
+          reactions: 4,
+        },
+        {
+          id: 'card-8',
+          columnId: 'continue',
+          groupId: null,
+          text: 'The shared retro board as a living checklist for follow-up items.',
+          authorId: 'jon',
+          anonymous: false,
+          tag: 'Follow-up',
+          votes: 4,
+          reactions: 2,
+        },
+      ];
+
+      const state = {
+        filterParticipant: null,
+        reviewMode: false,
+        speakerId: null,
+        spoken: new Set(),
+        nextCustomTitle: 'New tab',
+        customCounter: 1,
+        icebreaker: {
+          topicIndex: 0,
+          speakerIndex: 0,
+        },
+      };
+
+      const topics = [
+        'If your sprint had a theme song, what would it be — and why?',
+        'What is one small win from the last two weeks you want to relive?',
+        'What is the most useful thing you learned from a teammate recently?',
+        'If the team could teleport one manual task away, which one would it be?',
+      ];
+
+      const board = document.getElementById('board');
+      const reviewBar = document.getElementById('reviewBar');
+      const reviewToggle = document.getElementById('reviewToggle');
+      const filterGroup = document.getElementById('filterGroup');
+      const speakerReadout = document.getElementById('speakerReadout');
+      const randomSpeakerButton = document.getElementById('randomSpeakerButton');
+      const resetReviewButton = document.getElementById('resetReviewButton');
+      const addTabButton = document.getElementById('addTabButton');
+      const statusPill = document.getElementById('statusPill');
+      const icebreaker = document.getElementById('icebreaker');
+      const icebreakerTopic = document.getElementById('icebreakerTopic');
+      const turnPeople = document.getElementById('turnPeople');
+
+      const columnStyle = (column) => {
+        const map = {
+          ...(state.extraColumnStyles || {}),
+        };
+        if (column.id === 'start' || !map[column.id]) {
+          const base = {
+            start: { accent: 'var(--start)', soft: 'var(--start-soft)' },
+            stop: { accent: 'var(--stop)', soft: 'var(--stop-soft)' },
+            continue: { accent: 'var(--continue)', soft: 'var(--continue-soft)' },
+          }[column.id];
+          if (base) return base;
+        }
+        return map[column.id] || { accent: 'var(--warm)', soft: 'var(--warm-soft)' };
+      };
+
+      const participantList = () => {
+        const ids = new Set();
+        for (const card of cards) {
+          if (card.authorId) ids.add(card.authorId);
+        }
+        return [...ids].map((id) => authors[id]).filter(Boolean);
+      };
+
+      const visibleCards = () => {
+        if (!state.filterParticipant) return cards;
+        return cards.filter((card) => !card.anonymous && card.authorId === state.filterParticipant);
+      };
+
+      const cardVisible = (card) => {
+        if (!state.filterParticipant) return true;
+        return !card.anonymous && card.authorId === state.filterParticipant;
+      };
+
+      const escapeHtml = (value) =>
+        String(value)
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;');
+
+      const avatarHtml = (author, extraClass = '') => {
+        if (!author) {
+          return `<span class="avatar ${extraClass}" style="background:var(--surface-soft);color:var(--muted)">?</span>`;
+        }
+        return `<span class="avatar ${extraClass}" style="background:${author.bg};color:${author.ink}">${author.initials}</span>`;
+      };
+
+      const renderCard = (card) => {
+        const author = card.anonymous ? null : authors[card.authorId];
+        const speaking = state.speakerId && !card.anonymous && card.authorId === state.speakerId;
+        return `
+          <article
+            class="card${speaking ? ' is-speaking' : ''}"
+            data-card-id="${card.id}"
+            data-column-id="${card.columnId}"
+            data-group-id="${card.groupId || ''}"
+            data-flip-key="card-${card.id}"
+            tabindex="0"
+            aria-label="${escapeHtml(card.text)}"
+          >
+            <div class="card__top">
+              <span class="card__tag" style="--tag-color:${columnStyle(columns.find((column) => column.id === card.columnId) || columns[0]).accent}">${escapeHtml(card.tag)}</span>
+              <button type="button" class="card__menu" aria-label="Card actions">···</button>
+            </div>
+            <p class="card__text">${escapeHtml(card.text)}</p>
+            <div class="card__foot">
+              <span class="card__author">
+                ${avatarHtml(author)}
+                <span>${card.anonymous ? 'Anonymous' : escapeHtml(author.name)}</span>
+              </span>
+              <span class="card__meta">
+                <span class="pill-meta" title="Votes">▲ ${card.votes}</span>
+                <span class="pill-meta" title="Reactions">◌ ${card.reactions}</span>
+              </span>
+            </div>
+          </article>
+        `;
+      };
+
+      const renderColumnBody = (column, columnGroups) => {
+        const columnCards = visibleCards().filter((card) => card.columnId === column.id);
+        const ungrouped = columnCards.filter((card) => !card.groupId);
+        const groupHtml = columnGroups
+          .map((group) => {
+            const groupCards = columnCards.filter((card) => card.groupId === group.id);
+            if (groupCards.length === 0 && state.filterParticipant) return '';
+            return `
+              <section class="group" data-group-id="${group.id}" data-flip-key="group-${group.id}">
+                <div class="group__head">
+                  <span class="group__title">${escapeHtml(group.title)}</span>
+                  <span class="group__count">${groupCards.length} card${groupCards.length === 1 ? '' : 's'}</span>
+                </div>
+                ${groupCards.map(renderCard).join('')}
+              </section>
+            `;
+          })
+          .join('');
+
+        if (columnCards.length === 0) {
+          return `<div class="column__empty">${
+            state.filterParticipant
+              ? `No cards by ${escapeHtml(authors[state.filterParticipant].name)} here yet.`
+              : 'Drop a card here or start the conversation.'
+          }</div>`;
+        }
+
+        return `${groupHtml}${ungrouped.map(renderCard).join('')}`;
+      };
+
+      function captureRects() {
+        const rects = new Map();
+        for (const el of document.querySelectorAll('[data-flip-key]')) {
+          rects.set(el.dataset.flipKey, el.getBoundingClientRect());
+        }
+        return rects;
+      }
+
+      function playFlip(previous) {
+        if (!motionOk()) return;
+        for (const el of document.querySelectorAll('[data-flip-key]')) {
+          const old = previous.get(el.dataset.flipKey);
+          if (!old) continue;
+          const now = el.getBoundingClientRect();
+          const dx = old.left - now.left;
+          const dy = old.top - now.top;
+          if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+          el.animate(
+            [
+              { transform: `translate(${dx}px, ${dy}px)` },
+              { transform: 'translate(0, 0)' },
+            ],
+            {
+              duration: 340,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            },
+          );
+        }
+      }
+
+      function renderBoard({ animate = true } = {}) {
+        const previous = animate ? captureRects() : null;
+        const activeFilter = state.filterParticipant;
+
+        board.innerHTML = columns
+          .map((column) => {
+            const style = columnStyle(column);
+            const columnGroups = groups.filter((group) => group.columnId === column.id);
+            const totalCount = cards.filter((card) => card.columnId === column.id).length;
+            const visibleCount = visibleCards().filter((card) => card.columnId === column.id).length;
+            const countLabel = activeFilter ? `${visibleCount}<small>/${totalCount}</small>` : `${totalCount}`;
+            return `
+              <section class="column" data-column-id="${column.id}" data-flip-key="column-${column.id}" style="--accent:${style.accent};--accent-soft:${style.soft}">
+                <header class="column__head">
+                  <span class="column-pill">${escapeHtml(column.title)}</span>
+                  <span class="column__count">${countLabel}</span>
+                  <button type="button" class="column__grip" data-column-grip="${column.id}" aria-label="Reorder ${escapeHtml(column.title)} tab. Use left and right arrow keys." title="Drag or use arrow keys to reorder">⋮⋮</button>
+                  <button type="button" class="column__menu" data-column-menu="${column.id}" aria-label="${escapeHtml(column.title)} tab actions">···</button>
+                </header>
+                <div class="column__body" data-column-body="${column.id}">
+                  ${renderColumnBody(column, columnGroups)}
+                </div>
+              </section>
+            `;
+          })
+          .join('');
+
+        renderReviewControls();
+        if (previous) playFlip(previous);
+        bindBoardEvents();
+      }
+
+      function renderReviewControls() {
+        const participants = participantList();
+        filterGroup.innerHTML = `
+          <span class="filter-label">Show</span>
+          <button type="button" class="filter-chip" data-filter="" aria-pressed="${state.filterParticipant === null}">
+            All participants
+          </button>
+          ${participants
+            .map(
+              (author) => `
+                <button type="button" class="filter-chip" data-filter="${author.id}" aria-pressed="${state.filterParticipant === author.id}">
+                  <span class="mini-avatar" style="background:${author.bg};color:${author.ink}">${author.initials}</span>
+                  ${escapeHtml(author.name)}
+                </button>
+              `,
+            )
+            .join('')}
+        `;
+
+        if (state.filterParticipant) {
+          const author = authors[state.filterParticipant];
+          const count = visibleCards().length;
+          speakerReadout.textContent = `Showing ${count} card${count === 1 ? '' : 's'} by ${author.name} across every tab`;
+          speakerReadout.classList.add('is-speaking');
+        } else if (state.speakerId) {
+          speakerReadout.textContent = `Speaking now: ${authors[state.speakerId].name}`;
+          speakerReadout.classList.add('is-speaking');
+        } else {
+          speakerReadout.textContent = 'All participants visible';
+          speakerReadout.classList.remove('is-speaking');
+        }
+
+        randomSpeakerButton.disabled = visibleCards().length === 0;
+      }
+
+      function bindBoardEvents() {
+        for (const grip of board.querySelectorAll('[data-column-grip]')) {
+          grip.addEventListener('pointerdown', onColumnGripPointerDown);
+          grip.addEventListener('keydown', onColumnGripKeyDown);
+        }
+
+        for (const card of board.querySelectorAll('.card')) {
+          card.addEventListener('pointerdown', onCardPointerDown);
+        }
+      }
+
+      // ----- Column reorder -----
+      let columnDrag = null;
+
+      function onColumnGripPointerDown(event) {
+        if (event.button !== undefined && event.button !== 0) return;
+        event.preventDefault();
+        const columnId = event.currentTarget.dataset.columnGrip;
+        const columnEl = board.querySelector(`.column[data-column-id="${columnId}"]`);
+        columnEl?.classList.add('is-column-dragging');
+        columnDrag = { columnId, pointerId: event.pointerId };
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        window.addEventListener('pointermove', onColumnPointerMove);
+        window.addEventListener('pointerup', onColumnPointerUp, { once: true });
+      }
+
+      function onColumnPointerMove(event) {
+        if (!columnDrag) return;
+        const fromIndex = columns.findIndex((column) => column.id === columnDrag.columnId);
+        if (fromIndex < 0) return;
+        const centers = columns.map((column) => {
+          const el = board.querySelector(`.column[data-column-id="${column.id}"]`);
+          if (!el) return 0;
+          const rect = el.getBoundingClientRect();
+          return rect.left + rect.width / 2;
+        });
+        let targetIndex = fromIndex;
+        for (let i = 0; i < centers.length; i++) {
+          if (i === fromIndex) continue;
+          if (i < fromIndex && event.clientX < centers[i]) {
+            targetIndex = i;
+            break;
+          }
+          if (i > fromIndex && event.clientX > centers[i]) {
+            targetIndex = i;
+          }
+        }
+        if (targetIndex !== fromIndex) {
+          const [moved] = columns.splice(fromIndex, 1);
+          columns.splice(targetIndex, 0, moved);
+          renderBoard();
+          board.querySelector(`.column[data-column-id="${moved.id}"]`)?.classList.add('is-column-dragging');
+        }
+      }
+
+      function onColumnPointerUp() {
+        window.removeEventListener('pointermove', onColumnPointerMove);
+        if (columnDrag) {
+          board.querySelector(`.column[data-column-id="${columnDrag.columnId}"]`)?.classList.remove('is-column-dragging');
+          columnDrag = null;
+        }
+      }
+
+      function onColumnGripKeyDown(event) {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        const columnId = event.currentTarget.dataset.columnGrip;
+        const fromIndex = columns.findIndex((column) => column.id === columnId);
+        const offset = event.key === 'ArrowLeft' ? -1 : 1;
+        const toIndex = Math.min(columns.length - 1, Math.max(0, fromIndex + offset));
+        if (toIndex === fromIndex) return;
+        const [moved] = columns.splice(fromIndex, 1);
+        columns.splice(toIndex, 0, moved);
+        renderBoard();
+        board.querySelector(`.column[data-column-id="${columnId}"] [data-column-grip]`)?.focus();
+      }
+
+      // ----- Card drag & grouping -----
+      let cardDrag = null;
+
+      function onCardPointerDown(event) {
+        if (event.button !== undefined && event.button !== 0) return;
+        if (event.target.closest('button')) return;
+        const cardEl = event.currentTarget;
+        const cardId = cardEl.dataset.cardId;
+        const rect = cardEl.getBoundingClientRect();
+        cardDrag = {
+          cardId,
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          rect,
+          ghost: null,
+          active: false,
+          dropTarget: null,
+        };
+        cardEl.setPointerCapture?.(event.pointerId);
+        window.addEventListener('pointermove', onCardPointerMove);
+        window.addEventListener('pointerup', onCardPointerUp, { once: true });
+        window.addEventListener('pointercancel', onCardPointerUp, { once: true });
+      }
+
+      function startCardDrag(event) {
+        const drag = cardDrag;
+        if (!drag || drag.active) return;
+        drag.active = true;
+        const card = cards.find((entry) => entry.id === drag.cardId);
+        const sourceEl = board.querySelector(`.card[data-card-id="${drag.cardId}"]`);
+        sourceEl?.classList.add('is-drag-source');
+        document.body.classList.add('is-dragging-card');
+
+        const ghost = document.createElement('div');
+        ghost.className = 'drag-ghost';
+        ghost.style.width = `${drag.rect.width}px`;
+        ghost.style.height = `${drag.rect.height}px`;
+        ghost.innerHTML = sourceEl ? sourceEl.outerHTML : '';
+        const inner = ghost.querySelector('.card');
+        inner?.classList.remove('is-drag-source', 'is-speaking', 'is-drop-target');
+        ghost.style.left = `${drag.rect.left}px`;
+        ghost.style.top = `${drag.rect.top}px`;
+        document.body.appendChild(ghost);
+        drag.ghost = ghost;
+        drag.grabOffsetX = drag.startX - drag.rect.left;
+        drag.grabOffsetY = drag.startY - drag.rect.top;
+        if (card) drag.card = card;
+      }
+
+      function clearDropHighlight() {
+        for (const el of board.querySelectorAll('.is-drop-target, .is-drop-column')) {
+          el.classList.remove('is-drop-target', 'is-drop-column');
+        }
+        for (const el of board.querySelectorAll('.column.is-drop-target')) {
+          el.classList.remove('is-drop-target');
+        }
+      }
+
+      function onCardPointerMove(event) {
+        const drag = cardDrag;
+        if (!drag) return;
+        if (!drag.active) {
+          const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+          if (distance < 5) return;
+          startCardDrag(event);
+        }
+        if (drag.ghost) {
+          const x = event.clientX - drag.grabOffsetX;
+          const y = event.clientY - drag.grabOffsetY;
+          drag.ghost.style.transform = `translate(${x}px, ${y}px) rotate(1.4deg) scale(1.03)`;
+        }
+
+        clearDropHighlight();
+        const elements = document.elementsFromPoint(event.clientX, event.clientY);
+        const cardTarget = elements.find(
+          (el) => el.classList?.contains('card') && el.dataset.cardId !== drag.cardId,
+        );
+        const groupTarget = elements.find((el) => el.classList?.contains('group'));
+        const columnTarget = elements.find((el) => el.classList?.contains('column'));
+
+        if (cardTarget) {
+          cardTarget.classList.add('is-drop-target');
+          drag.dropTarget = { type: 'card', id: cardTarget.dataset.cardId };
+        } else if (groupTarget) {
+          groupTarget.classList.add('is-drop-target');
+          drag.dropTarget = { type: 'group', id: groupTarget.dataset.groupId };
+        } else if (columnTarget) {
+          columnTarget.classList.add('is-drop-target');
+          drag.dropTarget = { type: 'column', id: columnTarget.dataset.columnId };
+        } else {
+          drag.dropTarget = null;
+        }
+      }
+
+      function onCardPointerUp() {
+        window.removeEventListener('pointermove', onCardPointerMove);
+        const drag = cardDrag;
+        cardDrag = null;
+        if (!drag) return;
+        if (!drag.active) return;
+
+        document.body.classList.remove('is-dragging-card');
+        drag.ghost?.remove();
+        clearDropHighlight();
+
+        const card = cards.find((entry) => entry.id === drag.cardId);
+        if (!card) return;
+
+        const target = drag.dropTarget;
+        if (target?.type === 'card') {
+          const targetCard = cards.find((entry) => entry.id === target.id);
+          if (targetCard) {
+            if (targetCard.groupId) {
+              card.groupId = targetCard.groupId;
+              card.columnId = targetCard.columnId;
+            } else {
+              const newGroup = {
+                id: `group-${Date.now()}`,
+                columnId: targetCard.columnId,
+                title: 'Related notes',
+              };
+              groups.push(newGroup);
+              targetCard.groupId = newGroup.id;
+              card.groupId = newGroup.id;
+              card.columnId = targetCard.columnId;
+            }
+          }
+        } else if (target?.type === 'group') {
+          const group = groups.find((entry) => entry.id === target.id);
+          if (group) {
+            card.groupId = group.id;
+            card.columnId = group.columnId;
+          }
+        } else if (target?.type === 'column') {
+          card.columnId = target.id;
+          card.groupId = null;
+        }
+
+        pruneEmptyGroups();
+        renderBoard();
+      }
+
+      function pruneEmptyGroups() {
+        const usedGroupIds = new Set(cards.filter((card) => card.groupId).map((card) => card.groupId));
+        groups = groups.filter((group) => usedGroupIds.has(group.id));
+      }
+
+      // ----- Review mode / filters / random speaker -----
+      reviewToggle.addEventListener('click', () => {
+        state.reviewMode = !state.reviewMode;
+        reviewToggle.setAttribute('aria-pressed', String(state.reviewMode));
+        reviewBar.classList.toggle('is-open', state.reviewMode);
+        if (!state.reviewMode) {
+          state.filterParticipant = null;
+          state.speakerId = null;
+          renderBoard();
+        } else {
+          renderReviewControls();
+        }
+      });
+
+      filterGroup.addEventListener('click', (event) => {
+        const chip = event.target.closest('[data-filter]');
+        if (!chip) return;
+        state.filterParticipant = chip.dataset.filter || null;
+        state.speakerId = null;
+        renderBoard();
+      });
+
+      randomSpeakerButton.addEventListener('click', () => {
+        const visible = visibleCards();
+        const candidateIds = [...new Set(visible.filter((card) => !card.anonymous && card.authorId).map((card) => card.authorId))];
+        if (candidateIds.length === 0) return;
+
+        let remaining = candidateIds.filter((id) => !state.spoken.has(id));
+        if (remaining.length === 0) {
+          state.spoken.clear();
+          remaining = candidateIds;
+        }
+
+        if (motionOk()) {
+          let ticks = 0;
+          const interval = window.setInterval(() => {
+            state.speakerId = candidateIds[ticks % candidateIds.length];
+            renderBoard();
+            ticks += 1;
+            if (ticks >= 6) {
+              window.clearInterval(interval);
+              const chosen = remaining[Math.floor(Math.random() * remaining.length)];
+              state.speakerId = chosen;
+              state.spoken.add(chosen);
+              renderBoard();
+            }
+          }, 70);
+        } else {
+          const chosen = remaining[Math.floor(Math.random() * remaining.length)];
+          state.speakerId = chosen;
+          state.spoken.add(chosen);
+          renderBoard();
+        }
+      });
+
+      resetReviewButton.addEventListener('click', () => {
+        state.filterParticipant = null;
+        state.speakerId = null;
+        state.spoken.clear();
+        renderBoard();
+      });
+
+      // ----- Add custom tab -----
+      addTabButton.addEventListener('click', () => {
+        const id = `custom-${state.customCounter++}`;
+        const title = state.customCounter === 2 ? 'Ideas' : `Custom ${state.customCounter - 1}`;
+        state.extraColumnStyles = state.extraColumnStyles || {};
+        state.extraColumnStyles[id] = { accent: 'var(--warm)', soft: 'var(--warm-soft)' };
+        columns.push({ id, title, accent: 'var(--warm)', soft: 'var(--warm-soft)', custom: true });
+        renderBoard();
+        const newColumn = board.querySelector(`.column[data-column-id="${id}"]`);
+        newColumn?.scrollIntoView({ behavior: motionOk() ? 'smooth' : 'auto', inline: 'end', block: 'nearest' });
+      });
+
+      // ----- Direction switch -----
+      for (const button of document.querySelectorAll('[data-direction-button]')) {
+        button.addEventListener('click', () => {
+          const direction = button.dataset.directionButton;
+          document.body.dataset.direction = direction;
+          for (const other of document.querySelectorAll('[data-direction-button]')) {
+            other.setAttribute('aria-pressed', String(other === button));
+          }
+        });
+      }
+
+      // ----- Ice breaker -----
+      const turnOrder = ['maya', 'jon', 'priya'];
+
+      function renderTurnPeople() {
+        turnPeople.innerHTML = turnOrder
+          .map((id, index) => {
+            const author = authors[id];
+            const current = index === state.icebreaker.speakerIndex;
+            return `
+              <span class="turn-person${current ? ' is-current' : ''}">
+                ${avatarHtml(author)}
+                ${escapeHtml(author.name)}
+                ${current ? '<span class="sr-only">(speaking now)</span>' : ''}
+              </span>
+            `;
+          })
+          .join('');
+      }
+
+      function openIcebreaker() {
+        icebreaker.hidden = false;
+        requestAnimationFrame(() => icebreaker.classList.add('is-open'));
+        statusPill.textContent = 'Ice breaker';
+        renderTurnPeople();
+      }
+
+      function closeIcebreaker() {
+        icebreaker.classList.remove('is-open');
+        statusPill.textContent = 'Discussing';
+        window.setTimeout(() => {
+          icebreaker.hidden = true;
+        }, motionOk() ? 260 : 0);
+      }
+
+      document.getElementById('icebreakerOpen').addEventListener('click', openIcebreaker);
+      for (const closer of icebreaker.querySelectorAll('[data-close-icebreaker]')) {
+        closer.addEventListener('click', closeIcebreaker);
+      }
+      document.getElementById('icebreakerNextTopic').addEventListener('click', () => {
+        state.icebreaker.topicIndex = (state.icebreaker.topicIndex + 1) % topics.length;
+        icebreakerTopic.textContent = topics[state.icebreaker.topicIndex];
+      });
+      document.getElementById('icebreakerNextSpeaker').addEventListener('click', () => {
+        state.icebreaker.speakerIndex = (state.icebreaker.speakerIndex + 1) % turnOrder.length;
+        renderTurnPeople();
+      });
+      window.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && icebreaker.classList.contains('is-open')) {
+          closeIcebreaker();
+        }
+      });
+
+      renderBoard({ animate: false });
+    })();
+  </script>
+</body>
+</html>
