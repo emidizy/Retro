@@ -79,13 +79,13 @@ export function renderActionsPanel({
                       <label class="field__label" htmlFor={`action-desc-${action.id}`}>
                         Description
                       </label>
-                      <input
-                        class="input"
+                      <textarea
+                        class="textarea"
                         id={`action-desc-${action.id}`}
-                        type="text"
+                        rows={3}
                         maxLength={1000}
                         value={editDescription}
-                        onInput={(event) => onEditDescriptionChange((event.target as HTMLInputElement).value)}
+                        onInput={(event) => onEditDescriptionChange((event.target as HTMLTextAreaElement).value)}
                       />
                     </div>
                     <div class="action-edit__grid">
@@ -142,11 +142,29 @@ export function renderActionsPanel({
                       </div>
                     </div>
                     <div class="action-row__buttons">
-                      <button class="btn btn--primary btn--small" type="button" disabled={busy} onClick={() => onSave(action)}>
-                        Save
+                      <button
+                        class="icon-btn icon-btn--primary icon-btn--wide"
+                        type="button"
+                        title="Save action item"
+                        aria-label="Save action item"
+                        disabled={busy}
+                        onClick={() => onSave(action)}
+                      >
+                        <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M20 6 9 17l-5-5" />
+                        </svg>
                       </button>
-                      <button class="btn btn--small" type="button" onClick={onCancelEdit}>
-                        Cancel
+                      <button
+                        class="icon-btn icon-btn--wide"
+                        type="button"
+                        title="Cancel editing"
+                        aria-label="Cancel editing"
+                        onClick={onCancelEdit}
+                      >
+                        <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M18 6 6 18" />
+                          <path d="m6 6 12 12" />
+                        </svg>
                       </button>
                     </div>
                   </div>
@@ -162,11 +180,33 @@ export function renderActionsPanel({
                   </div>
                   {canManage ? (
                     <div class="action-row__buttons">
-                      <button class="btn btn--small" type="button" onClick={() => onStartEdit(action)}>
-                        Edit
+                      <button
+                        class="icon-btn"
+                        type="button"
+                        title="Edit action item"
+                        aria-label="Edit action item"
+                        onClick={() => onStartEdit(action)}
+                      >
+                        <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                        </svg>
                       </button>
-                      <button class="btn btn--small btn--danger" type="button" disabled={busy} onClick={() => onDelete(action)}>
-                        Delete
+                      <button
+                        class="icon-btn icon-btn--danger"
+                        type="button"
+                        title="Delete action item"
+                        aria-label="Delete action item"
+                        disabled={busy}
+                        onClick={() => onDelete(action)}
+                      >
+                        <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M3 6h18" />
+                          <path d="M8 6V4h8v2" />
+                          <path d="M19 6l-1 14H6L5 6" />
+                          <path d="M10 11v6" />
+                          <path d="M14 11v6" />
+                        </svg>
                       </button>
                     </div>
                   ) : null}
@@ -182,14 +222,14 @@ export function renderActionsPanel({
               <label class="field__label" htmlFor="new-action-desc">
                 New action item
               </label>
-              <input
-                class="input"
+              <textarea
+                class="textarea"
                 id="new-action-desc"
-                type="text"
+                rows={3}
                 maxLength={1000}
                 placeholder="What will the team do next?"
                 value={newDescription}
-                onInput={(event) => onNewDescriptionChange((event.target as HTMLInputElement).value)}
+                onInput={(event) => onNewDescriptionChange((event.target as HTMLTextAreaElement).value)}
               />
             </div>
             <div class="action-create__grid">

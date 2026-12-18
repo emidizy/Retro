@@ -1285,6 +1285,22 @@ body.is-dragging-card {
   color: var(--action);
 }
 
+.icon-btn--primary {
+  background: var(--cobalt);
+  border-color: var(--cobalt);
+  color: #fff;
+}
+
+.icon-btn--primary:hover:not(:disabled) {
+  background: var(--cobalt-dark);
+  border-color: var(--cobalt-dark);
+  color: #fff;
+}
+
+.icon-btn--wide {
+  width: 44px;
+}
+
 .icon-btn--danger {
   color: var(--danger);
 }

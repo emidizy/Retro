@@ -1951,31 +1951,32 @@ export class RetroBoard {
           </p>
         ) : null}
 
-        <div class="no-print">
-          {renderBoardControls({
-            detail,
-            isFacilitator,
-            busy: this.busy,
-            invitationLink: this.invitationLink,
-            copiedInvite: this.copiedInvite,
-            onTransition: (kind) => {
-              void this.transition(kind);
-            },
-            onToggleLock: () => {
-              void this.toggleLock();
-            },
-            onGenerateInvite: () => {
-              void this.generateInvite();
-            },
-            onCopyInvite: () => {
-              void this.copyInvite();
-            },
-            onRevokeInvite: () => {
-              void this.revokeInvite();
-            },
-            onViewSummary: viewSummary,
-          })}
-        </div>
+        {!isCompleted ? (
+          <div class="no-print">
+            {renderBoardControls({
+              detail,
+              isFacilitator,
+              busy: this.busy,
+              invitationLink: this.invitationLink,
+              copiedInvite: this.copiedInvite,
+              onTransition: (kind) => {
+                void this.transition(kind);
+              },
+              onToggleLock: () => {
+                void this.toggleLock();
+              },
+              onGenerateInvite: () => {
+                void this.generateInvite();
+              },
+              onCopyInvite: () => {
+                void this.copyInvite();
+              },
+              onRevokeInvite: () => {
+                void this.revokeInvite();
+              },
+            })}
+          </div>
+        ) : null}
 
         <div class="no-print">
           {renderFeedbackComposer({

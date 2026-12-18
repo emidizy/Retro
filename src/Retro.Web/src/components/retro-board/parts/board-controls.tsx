@@ -13,7 +13,6 @@ export interface BoardControlsProps {
   onGenerateInvite: () => void;
   onCopyInvite: () => void;
   onRevokeInvite: () => void;
-  onViewSummary: () => void;
 }
 
 export function renderBoardControls({
@@ -27,13 +26,10 @@ export function renderBoardControls({
   onGenerateInvite,
   onCopyInvite,
   onRevokeInvite,
-  onViewSummary,
 }: BoardControlsProps) {
-  if (!isFacilitator) {
+  if (!isFacilitator || detail.status === 'Completed') {
     return null;
   }
-
-  const isCompleted = detail.status === 'Completed';
 
   return (
     <div class="board-controls">
@@ -65,41 +61,33 @@ export function renderBoardControls({
             </button>
           </Fragment>
         ) : null}
-
-        {isCompleted ? (
-          <button class="btn btn--primary" type="button" onClick={onViewSummary}>
-            View summary
-          </button>
-        ) : null}
       </div>
 
-      {!isCompleted ? (
-        <div class="board-controls__invite">
-          <button class="btn btn--small" type="button" disabled={busy} onClick={onGenerateInvite}>
-            {detail.invitationIsActive ? 'New invite link' : 'Generate invite link'}
-          </button>
-          {invitationLink ? (
-            <div class="invite-link">
-              <input
-                class="input"
-                type="text"
-                readOnly
-                aria-label="Invitation link"
-                value={invitationLink}
-                onFocus={(event) => (event.target as HTMLInputElement).select()}
-              />
-              <button class="btn btn--small" type="button" onClick={onCopyInvite}>
-                {copiedInvite ? 'Copied' : 'Copy'}
-              </button>
-              <button class="btn btn--small btn--danger" type="button" disabled={busy} onClick={onRevokeInvite}>
-                Revoke
-              </button>
-            </div>
-          ) : detail.invitationIsActive ? (
-            <span class="muted">Invitation active until {formatDateTime(detail.invitationExpiresAt)}</span>
-          ) : null}
-        </div>
-      ) : null}
+      <div class="board-controls__invite">
+        <button class="btn btn--small" type="button" disabled={busy} onClick={onGenerateInvite}>
+          {detail.invitationIsActive ? 'New invite link' : 'Generate invite link'}
+        </button>
+        {invitationLink ? (
+          <div class="invite-link">
+            <input
+              class="input"
+              type="text"
+              readOnly
+              aria-label="Invitation link"
+              value={invitationLink}
+              onFocus={(event) => (event.target as HTMLInputElement).select()}
+            />
+            <button class="btn btn--small" type="button" onClick={onCopyInvite}>
+              {copiedInvite ? 'Copied' : 'Copy'}
+            </button>
+            <button class="btn btn--small btn--danger" type="button" disabled={busy} onClick={onRevokeInvite}>
+              Revoke
+            </button>
+          </div>
+        ) : detail.invitationIsActive ? (
+          <span class="muted">Invitation active until {formatDateTime(detail.invitationExpiresAt)}</span>
+        ) : null}
+      </div>
     </div>
   );
 }
