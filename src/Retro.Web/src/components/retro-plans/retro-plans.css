@@ -1,5 +1,7 @@
 .plan-view-page {
   max-width: 1080px;
+  display: grid;
+  gap: 16px;
 }
 
 .plan-view-page > p {

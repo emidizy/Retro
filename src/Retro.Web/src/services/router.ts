@@ -17,12 +17,22 @@ export function navigate(path: string, replace = false): void {
   }
 
   if (replace) {
-    window.history.replaceState({}, '', path);
+    window.history.replaceState(window.history.state ?? {}, '', path);
   } else {
-    window.history.pushState({}, '', path);
+    window.history.pushState({ from: window.location.pathname }, '', path);
   }
 
   notify();
+}
+
+export function navigateBack(fallback = '/'): void {
+  const state = window.history.state as { from?: unknown } | null;
+  if (state && typeof state.from === 'string' && state.from.startsWith('/')) {
+    window.history.back();
+    return;
+  }
+
+  navigate(fallback, true);
 }
 
 function notify(): void {

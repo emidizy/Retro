@@ -2218,7 +2218,7 @@ export class RetroBoard {
       return (
         <div class="page board-page ice-breaker-page">
           <div class="board-topline no-print">
-            <button class="btn btn--ghost btn--small" type="button" onClick={() => navigate(`/teams/${detail.teamId}`)}>
+            <button class="btn btn--nav" type="button" onClick={() => navigate(`/teams/${detail.teamId}`)}>
               ← {detail.teamName}
             </button>
             <div class="board-topline__actions">{renderRealtimeStatus(this.realtimeStatus)}</div>
@@ -2376,7 +2376,7 @@ export class RetroBoard {
     return (
       <div class="page board-page">
         <div class="board-topline no-print">
-          <button class="btn btn--ghost btn--small" type="button" onClick={() => navigate(`/teams/${detail.teamId}`)}>
+          <button class="btn btn--nav" type="button" onClick={() => navigate(`/teams/${detail.teamId}`)}>
             ← {detail.teamName}
           </button>
           <div class="board-topline__actions">

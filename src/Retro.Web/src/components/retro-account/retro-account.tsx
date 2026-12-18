@@ -68,7 +68,7 @@ export class RetroAccount {
     return (
       <div class="page page--narrow account-page">
         <p class="no-print">
-          <button class="btn btn--ghost btn--small" type="button" onClick={() => navigate('/')}>
+          <button class="btn btn--nav" type="button" onClick={() => navigate('/')}>
             ← Workspaces
           </button>
         </p>

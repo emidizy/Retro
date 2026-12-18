@@ -567,7 +567,7 @@ export class RetroSummary {
         <div class="summary-toolbar no-print">
           {summary.canViewBoard ? (
             <button
-              class="btn btn--ghost btn--small"
+              class="btn btn--nav"
               type="button"
               onClick={() => navigate(`/retrospectives/${this.retrospectiveId}`)}
             >

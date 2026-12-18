@@ -2,7 +2,7 @@ import { Component, Prop, State, Watch, h } from '@stencil/core';
 import type { PlanLimit } from '../../models/plans';
 import type { Workspace, WorkspacePlan } from '../../models/workspaces';
 import { listPlans } from '../../services/plans';
-import { navigate } from '../../services/router';
+import { navigate, navigateBack } from '../../services/router';
 import { listWorkspaces, updateWorkspacePlan } from '../../services/workspaces';
 import { describeError } from '../../utils/format';
 import { formatHistoryWindow, formatLimitUsage } from '../../utils/plans';
@@ -152,8 +152,8 @@ export class RetroPlans {
             {this.error ?? 'Workspace not found.'}
           </p>
           <p>
-            <button class="btn" type="button" onClick={() => navigate('/')}>
-              Back to workspaces
+            <button class="btn" type="button" onClick={() => navigateBack('/')}>
+              Back
             </button>
           </p>
         </div>
@@ -165,8 +165,8 @@ export class RetroPlans {
     return (
       <div class="page plan-view-page">
         <p class="no-print">
-          <button class="btn btn--ghost btn--small" type="button" onClick={() => navigate('/')}>
-            ← Workspaces
+          <button class="btn btn--nav" type="button" onClick={() => navigateBack('/')}>
+            ← Back
           </button>
         </p>
 
