@@ -12,6 +12,7 @@ using Retro.Application.Realtime.Interfaces;
 using Retro.Application.Retrospectives.Dtos;
 using Retro.Application.Retrospectives.Interfaces;
 using Retro.Application.Retrospectives.Mappings;
+using Retro.Application.Retrospectives.Topics;
 using Retro.Application.Workspaces.Interfaces;
 using Retro.Domain.Identity.Entities;
 using Retro.Domain.Retrospectives.Entities;
@@ -51,7 +52,7 @@ public sealed class RetrospectiveService(
             return Result<List<RetrospectiveDto>>.Failure("Team not found.", ResultError.NotFound);
         }
 
-        var cutoff = planService.GetHistoryCutoff(team.Workspace.Plan);
+        var cutoff = await planService.GetHistoryCutoffAsync(team.Workspace.Plan, cancellationToken);
         var query = db.Retrospectives
             .AsNoTracking()
             .Include(r => r.Team)
@@ -113,7 +114,7 @@ public sealed class RetrospectiveService(
             return Result<RetrospectiveDto>.Failure("Team not found.", ResultError.NotFound);
         }
 
-        var templateCheck = planService.EnsureTemplateAllowed(team.Workspace.Plan, request.TemplateType);
+        var templateCheck = await planService.EnsureTemplateAllowedAsync(team.Workspace.Plan, request.TemplateType, cancellationToken);
         if (!templateCheck.IsSuccess)
         {
             return Result<RetrospectiveDto>.Failure(templateCheck.Message, templateCheck.Error);
@@ -220,6 +221,7 @@ public sealed class RetrospectiveService(
             IsFacilitator = isFacilitator,
             CurrentParticipantId = currentParticipantId,
             ReviewState = MapReviewState(retrospective),
+            IceBreaker = MapIceBreakerState(retrospective, participants.Select(p => p.Id)),
             VotesUsed = votesUsed,
             VotesRemaining = Math.Max(0, retrospective.VotesPerParticipant - votesUsed)
         };
@@ -272,7 +274,7 @@ public sealed class RetrospectiveService(
                 return Result<RetrospectiveDto>.Failure("Only draft retrospectives can change template.", ResultError.Conflict);
             }
 
-            var templateCheck = planService.EnsureTemplateAllowed(retrospective.Team.Workspace.Plan, request.TemplateType.Value);
+            var templateCheck = await planService.EnsureTemplateAllowedAsync(retrospective.Team.Workspace.Plan, request.TemplateType.Value, cancellationToken);
             if (!templateCheck.IsSuccess)
             {
                 return Result<RetrospectiveDto>.Failure(templateCheck.Message, templateCheck.Error);
@@ -309,8 +311,108 @@ public sealed class RetrospectiveService(
     public Task<Result<RetrospectiveDto>> StartAsync(CallerContext caller, Guid retrospectiveId, CancellationToken cancellationToken = default)
         => TransitionAsync(caller, retrospectiveId, r => r.Start(), cancellationToken);
 
+    public async Task<Result<RetrospectiveDto>> StartIceBreakerAsync(
+        CallerContext caller,
+        Guid retrospectiveId,
+        CancellationToken cancellationToken = default)
+    {
+        var facilitatorCheck = await RequireFacilitatorAsync(caller, retrospectiveId, tracking: true, cancellationToken);
+        if (!facilitatorCheck.IsSuccess)
+        {
+            return Result<RetrospectiveDto>.Failure(facilitatorCheck.Message, facilitatorCheck.Error);
+        }
+
+        var retrospective = facilitatorCheck.Data!;
+        var turnOrder = await db.Participants
+            .AsNoTracking()
+            .Where(p => p.RetrospectiveId == retrospectiveId)
+            .OrderBy(p => p.JoinedAt)
+            .Select(p => p.Id)
+            .ToListAsync(cancellationToken);
+        ShuffleInPlace(turnOrder);
+
+        try
+        {
+            retrospective.MoveToIceBreaker(turnOrder, IceBreakerTopics.RandomIndex());
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result<RetrospectiveDto>.Failure(ex.Message, ResultError.Conflict);
+        }
+        catch (ArgumentException ex)
+        {
+            return Result<RetrospectiveDto>.Failure(ex.Message, ResultError.Invalid);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        await NotifyStatusAsync(retrospective, cancellationToken);
+        metrics.RetrospectiveStatusChanged(retrospective.Status.ToString());
+        logger.LogInformation("Retrospective {RetrospectiveId} moved to {Status}", retrospective.Id, retrospective.Status);
+        return Result<RetrospectiveDto>.Success(await MapWithCountsAsync(retrospective, cancellationToken));
+    }
+
     public Task<Result<RetrospectiveDto>> MoveToDiscussionAsync(CallerContext caller, Guid retrospectiveId, CancellationToken cancellationToken = default)
         => TransitionAsync(caller, retrospectiveId, r => r.MoveToDiscussion(), cancellationToken);
+
+    public async Task<Result<RetrospectiveIceBreakerStateDto>> NextIceBreakerTopicAsync(
+        CallerContext caller,
+        Guid retrospectiveId,
+        CancellationToken cancellationToken = default)
+    {
+        var facilitatorCheck = await RequireFacilitatorAsync(caller, retrospectiveId, tracking: true, cancellationToken);
+        if (!facilitatorCheck.IsSuccess)
+        {
+            return Result<RetrospectiveIceBreakerStateDto>.Failure(facilitatorCheck.Message, facilitatorCheck.Error);
+        }
+
+        var retrospective = facilitatorCheck.Data!;
+        try
+        {
+            retrospective.SetIceBreakerTopic(IceBreakerTopics.NextRandomIndex(retrospective.IceBreakerTopicIndex));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result<RetrospectiveIceBreakerStateDto>.Failure(ex.Message, ResultError.Conflict);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        var participantIds = await GetParticipantIdsAsync(retrospective.Id, cancellationToken);
+        var state = MapIceBreakerState(retrospective, participantIds);
+        await notifier.IceBreakerStateChangedAsync(retrospective.Id, state, cancellationToken);
+        return Result<RetrospectiveIceBreakerStateDto>.Success(state);
+    }
+
+    public async Task<Result<RetrospectiveIceBreakerStateDto>> NextIceBreakerSpeakerAsync(
+        CallerContext caller,
+        Guid retrospectiveId,
+        CancellationToken cancellationToken = default)
+    {
+        var facilitatorCheck = await RequireFacilitatorAsync(caller, retrospectiveId, tracking: true, cancellationToken);
+        if (!facilitatorCheck.IsSuccess)
+        {
+            return Result<RetrospectiveIceBreakerStateDto>.Failure(facilitatorCheck.Message, facilitatorCheck.Error);
+        }
+
+        var retrospective = facilitatorCheck.Data!;
+        try
+        {
+            var participantIds = await GetParticipantIdsAsync(retrospective.Id, cancellationToken);
+            foreach (var participantId in participantIds)
+            {
+                retrospective.IncludeInIceBreakerTurnOrder(participantId);
+            }
+            retrospective.AdvanceIceBreakerSpeaker();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result<RetrospectiveIceBreakerStateDto>.Failure(ex.Message, ResultError.Conflict);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        var state = MapIceBreakerState(retrospective);
+        await notifier.IceBreakerStateChangedAsync(retrospective.Id, state, cancellationToken);
+        return Result<RetrospectiveIceBreakerStateDto>.Success(state);
+    }
 
     public Task<Result<RetrospectiveDto>> CompleteAsync(CallerContext caller, Guid retrospectiveId, CancellationToken cancellationToken = default)
         => TransitionAsync(caller, retrospectiveId, r => r.Complete(), cancellationToken);
@@ -403,7 +505,9 @@ public sealed class RetrospectiveService(
                 request.Active,
                 request.Filter,
                 request.FilterParticipantId,
-                request.SpeakerParticipantId);
+                request.SpeakerParticipantId,
+                request.FocusActive,
+                request.FocusEntryKey);
         }
         catch (InvalidOperationException ex)
         {
@@ -535,6 +639,15 @@ public sealed class RetrospectiveService(
             .SingleOrDefaultAsync(p => p.RetrospectiveId == retrospectiveId && p.UserId == userId, cancellationToken);
         if (participant is null)
         {
+            var planCheck = await planService.EnsureCanAddParticipantAsync(
+                retrospective.Team.WorkspaceId,
+                retrospectiveId,
+                cancellationToken);
+            if (!planCheck.IsSuccess)
+            {
+                return Result<JoinRetrospectiveResponse>.Failure(planCheck.Message, planCheck.Error);
+            }
+
             var displayName = string.IsNullOrWhiteSpace(request.DisplayName) ? user.DisplayName : request.DisplayName.Trim();
             participant = new RetrospectiveParticipant(retrospectiveId, userId, displayName, request.IsAnonymous);
             await db.Participants.AddAsync(participant, cancellationToken);
@@ -544,6 +657,12 @@ public sealed class RetrospectiveService(
         {
             participant.TouchPresence();
             await db.SaveChangesAsync(cancellationToken);
+        }
+
+        if (retrospective.IncludeInIceBreakerTurnOrder(participant.Id))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            await notifier.IceBreakerStateChangedAsync(retrospective.Id, MapIceBreakerState(retrospective), cancellationToken);
         }
 
         metrics.ParticipantJoined(retrospective.CreatedByUserId == userId, participant.IsAnonymous);
@@ -572,6 +691,7 @@ public sealed class RetrospectiveService(
 
         var hash = HashToken(token);
         var retrospective = await db.Retrospectives
+            .Include(r => r.Team)
             .SingleOrDefaultAsync(r =>
                 r.InvitationTokenHash == hash &&
                 r.InvitationRevokedAt == null &&
@@ -602,6 +722,15 @@ public sealed class RetrospectiveService(
             }
             else
             {
+                var planCheck = await planService.EnsureCanAddParticipantAsync(
+                    retrospective.Team.WorkspaceId,
+                    retrospective.Id,
+                    cancellationToken);
+                if (!planCheck.IsSuccess)
+                {
+                    return Result<JoinRetrospectiveResponse>.Failure(planCheck.Message, planCheck.Error);
+                }
+
                 var displayName = string.IsNullOrWhiteSpace(request.DisplayName) ? user.DisplayName : request.DisplayName.Trim();
                 participant = new RetrospectiveParticipant(retrospective.Id, userId, displayName, request.IsAnonymous);
                 await db.Participants.AddAsync(participant, cancellationToken);
@@ -610,11 +739,26 @@ public sealed class RetrospectiveService(
         }
         else
         {
+            var planCheck = await planService.EnsureCanAddParticipantAsync(
+                retrospective.Team.WorkspaceId,
+                retrospective.Id,
+                cancellationToken);
+            if (!planCheck.IsSuccess)
+            {
+                return Result<JoinRetrospectiveResponse>.Failure(planCheck.Message, planCheck.Error);
+            }
+
             var rawName = string.IsNullOrWhiteSpace(request.DisplayName) ? "Guest" : request.DisplayName.Trim();
             var isAnonymous = request.IsAnonymous || string.IsNullOrWhiteSpace(request.DisplayName);
             participant = new RetrospectiveParticipant(retrospective.Id, null, rawName, isAnonymous);
             await db.Participants.AddAsync(participant, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
+        }
+
+        if (retrospective.IncludeInIceBreakerTurnOrder(participant.Id))
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            await notifier.IceBreakerStateChangedAsync(retrospective.Id, MapIceBreakerState(retrospective), cancellationToken);
         }
 
         metrics.ParticipantJoined(
@@ -716,7 +860,8 @@ public sealed class RetrospectiveService(
                 Status = retrospective.Status,
                 IsFeedbackLocked = retrospective.IsFeedbackLocked,
                 StartsAt = retrospective.StartsAt,
-                CompletedAt = retrospective.CompletedAt
+                CompletedAt = retrospective.CompletedAt,
+                IceBreaker = MapIceBreakerState(retrospective)
             },
             cancellationToken);
     }
@@ -771,8 +916,63 @@ public sealed class RetrospectiveService(
         Active = retrospective.IsReviewModeActive,
         Filter = retrospective.ReviewFilter,
         FilterParticipantId = retrospective.ReviewFilterParticipantId,
-        SpeakerParticipantId = retrospective.ReviewSpeakerParticipantId
+        SpeakerParticipantId = retrospective.ReviewSpeakerParticipantId,
+        FocusActive = retrospective.IsFocusModeActive,
+        FocusEntryKey = retrospective.FocusEntryKey
     };
+
+    private async Task<List<Guid>> GetParticipantIdsAsync(Guid retrospectiveId, CancellationToken cancellationToken)
+        => await db.Participants
+            .AsNoTracking()
+            .Where(p => p.RetrospectiveId == retrospectiveId)
+            .OrderBy(p => p.JoinedAt)
+            .Select(p => p.Id)
+            .ToListAsync(cancellationToken);
+
+    private static RetrospectiveIceBreakerStateDto MapIceBreakerState(
+        Retrospective retrospective,
+        IEnumerable<Guid>? participantIds = null)
+    {
+        if (retrospective.Status != RetrospectiveStatus.IceBreaker)
+        {
+            return new RetrospectiveIceBreakerStateDto();
+        }
+
+        var turnOrder = retrospective.GetIceBreakerTurnOrder().ToList();
+        if (participantIds is not null)
+        {
+            foreach (var participantId in participantIds)
+            {
+                if (!turnOrder.Contains(participantId))
+                {
+                    turnOrder.Add(participantId);
+                }
+            }
+        }
+
+        var currentSpeakerId = retrospective.CurrentIceBreakerSpeakerId;
+        if (!currentSpeakerId.HasValue && turnOrder.Count > 0)
+        {
+            currentSpeakerId = turnOrder[0];
+        }
+
+        return new RetrospectiveIceBreakerStateDto
+        {
+            TopicIndex = retrospective.IceBreakerTopicIndex,
+            Topic = IceBreakerTopics.Get(retrospective.IceBreakerTopicIndex),
+            TurnOrder = turnOrder,
+            CurrentSpeakerParticipantId = currentSpeakerId
+        };
+    }
+
+    private static void ShuffleInPlace<T>(IList<T> items)
+    {
+        for (var index = items.Count - 1; index > 0; index--)
+        {
+            var swapIndex = Random.Shared.Next(index + 1);
+            (items[index], items[swapIndex]) = (items[swapIndex], items[index]);
+        }
+    }
 
     private static bool IsInvitationActive(Retrospective retrospective)
         => retrospective.InvitationTokenHash is not null &&

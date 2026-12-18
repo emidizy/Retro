@@ -58,6 +58,27 @@ public sealed class RetrospectivesController(IRetrospectiveService retrospective
         return result.IsSuccess ? Ok(result) : Failure(result);
     }
 
+    [HttpPost("{retrospectiveId:guid}/ice-breaker")]
+    public async Task<IActionResult> StartIceBreaker(Guid retrospectiveId, CancellationToken cancellationToken)
+    {
+        var result = await retrospectiveService.StartIceBreakerAsync(Caller, retrospectiveId, cancellationToken);
+        return result.IsSuccess ? Ok(result) : Failure(result);
+    }
+
+    [HttpPost("{retrospectiveId:guid}/ice-breaker/next-topic")]
+    public async Task<IActionResult> NextIceBreakerTopic(Guid retrospectiveId, CancellationToken cancellationToken)
+    {
+        var result = await retrospectiveService.NextIceBreakerTopicAsync(Caller, retrospectiveId, cancellationToken);
+        return result.IsSuccess ? Ok(result) : Failure(result);
+    }
+
+    [HttpPost("{retrospectiveId:guid}/ice-breaker/next-speaker")]
+    public async Task<IActionResult> NextIceBreakerSpeaker(Guid retrospectiveId, CancellationToken cancellationToken)
+    {
+        var result = await retrospectiveService.NextIceBreakerSpeakerAsync(Caller, retrospectiveId, cancellationToken);
+        return result.IsSuccess ? Ok(result) : Failure(result);
+    }
+
     [HttpPost("{retrospectiveId:guid}/discuss")]
     public async Task<IActionResult> MoveToDiscussion(Guid retrospectiveId, CancellationToken cancellationToken)
     {

@@ -77,6 +77,9 @@ public sealed class SignalRRetrospectiveNotifier(IHubContext<RetroHub> hubContex
     public Task ReviewStateChangedAsync(Guid retrospectiveId, RetrospectiveReviewStateDto state, CancellationToken cancellationToken = default)
         => SendAsync(retrospectiveId, "ReviewStateChanged", state, cancellationToken);
 
+    public Task IceBreakerStateChangedAsync(Guid retrospectiveId, RetrospectiveIceBreakerStateDto state, CancellationToken cancellationToken = default)
+        => SendAsync(retrospectiveId, "IceBreakerStateChanged", state, cancellationToken);
+
     private Task SendAsync(Guid retrospectiveId, string eventName, object payload, CancellationToken cancellationToken)
         => hubContext.Clients
             .Group(RetroGroups.Retrospective(retrospectiveId))

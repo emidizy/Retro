@@ -49,6 +49,16 @@ public sealed class Retrospective : BaseEntity
 
     public Guid? ReviewSpeakerParticipantId { get; private set; }
 
+    public bool IsFocusModeActive { get; private set; }
+
+    public string? FocusEntryKey { get; private set; }
+
+    public int IceBreakerTopicIndex { get; private set; }
+
+    public int IceBreakerSpeakerIndex { get; private set; }
+
+    public string? IceBreakerTurnOrder { get; private set; }
+
     public string? InvitationTokenHash { get; private set; }
 
     public DateTime? InvitationTokenExpiresAt { get; private set; }
@@ -116,11 +126,121 @@ public sealed class Retrospective : BaseEntity
         Touch();
     }
 
-    public void MoveToDiscussion()
+    public void MoveToIceBreaker(IReadOnlyList<Guid> turnOrder, int topicIndex)
     {
         if (Status != RetrospectiveStatus.Collecting)
         {
-            throw new InvalidOperationException("Only collecting retrospectives can move to discussion.");
+            throw new InvalidOperationException("Only collecting retrospectives can start the ice breaker.");
+        }
+
+        if (topicIndex < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(topicIndex), "The ice breaker topic index cannot be negative.");
+        }
+
+        var serializedOrder = string.Join(',', turnOrder.Distinct());
+        if (serializedOrder.Length > 4000)
+        {
+            throw new ArgumentException("The ice breaker turn order is too long.", nameof(turnOrder));
+        }
+
+        Status = RetrospectiveStatus.IceBreaker;
+        IceBreakerTopicIndex = topicIndex;
+        IceBreakerSpeakerIndex = 0;
+        IceBreakerTurnOrder = serializedOrder.Length == 0 ? null : serializedOrder;
+        Touch();
+    }
+
+    public IReadOnlyList<Guid> GetIceBreakerTurnOrder()
+    {
+        if (string.IsNullOrWhiteSpace(IceBreakerTurnOrder))
+        {
+            return [];
+        }
+
+        var ids = new List<Guid>();
+        foreach (var part in IceBreakerTurnOrder.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (Guid.TryParse(part, out var participantId))
+            {
+                ids.Add(participantId);
+            }
+        }
+
+        return ids;
+    }
+
+    public Guid? CurrentIceBreakerSpeakerId
+    {
+        get
+        {
+            var order = GetIceBreakerTurnOrder();
+            if (order.Count == 0)
+            {
+                return null;
+            }
+
+            return order[Math.Clamp(IceBreakerSpeakerIndex, 0, order.Count - 1)];
+        }
+    }
+
+    public void SetIceBreakerTopic(int topicIndex)
+    {
+        if (Status != RetrospectiveStatus.IceBreaker)
+        {
+            throw new InvalidOperationException("The ice breaker is not active.");
+        }
+
+        if (topicIndex < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(topicIndex), "The ice breaker topic index cannot be negative.");
+        }
+
+        IceBreakerTopicIndex = topicIndex;
+        Touch();
+    }
+
+    public void AdvanceIceBreakerSpeaker()
+    {
+        if (Status != RetrospectiveStatus.IceBreaker)
+        {
+            throw new InvalidOperationException("The ice breaker is not active.");
+        }
+
+        var count = GetIceBreakerTurnOrder().Count;
+        if (count == 0)
+        {
+            return;
+        }
+
+        IceBreakerSpeakerIndex = (IceBreakerSpeakerIndex + 1) % count;
+        Touch();
+    }
+
+    public bool IncludeInIceBreakerTurnOrder(Guid participantId)
+    {
+        if (Status != RetrospectiveStatus.IceBreaker)
+        {
+            return false;
+        }
+
+        var order = GetIceBreakerTurnOrder().ToList();
+        if (order.Contains(participantId))
+        {
+            return false;
+        }
+
+        order.Add(participantId);
+        IceBreakerTurnOrder = string.Join(',', order);
+        Touch();
+        return true;
+    }
+
+    public void MoveToDiscussion()
+    {
+        if (Status is not (RetrospectiveStatus.Collecting or RetrospectiveStatus.IceBreaker))
+        {
+            throw new InvalidOperationException("Only collecting or ice breaker retrospectives can move to discussion.");
         }
 
         Status = RetrospectiveStatus.Discussing;
@@ -147,6 +267,8 @@ public sealed class Retrospective : BaseEntity
         ReviewFilter = ReviewFilterType.All;
         ReviewFilterParticipantId = null;
         ReviewSpeakerParticipantId = null;
+        IsFocusModeActive = false;
+        FocusEntryKey = null;
     }
 
     public void SetFeedbackLocked(bool locked)
@@ -164,7 +286,9 @@ public sealed class Retrospective : BaseEntity
         bool active,
         ReviewFilterType filter,
         Guid? filterParticipantId,
-        Guid? speakerParticipantId)
+        Guid? speakerParticipantId,
+        bool focusActive,
+        string? focusEntryKey)
     {
         if (Status != RetrospectiveStatus.Discussing)
         {
@@ -188,10 +312,22 @@ public sealed class Retrospective : BaseEntity
             throw new ArgumentException("A participant is required for the participant filter.", nameof(filterParticipantId));
         }
 
+        if (focusActive && string.IsNullOrWhiteSpace(focusEntryKey))
+        {
+            throw new ArgumentException("A focus entry key is required when focus mode is active.", nameof(focusEntryKey));
+        }
+
+        if (focusEntryKey is { Length: > 100 })
+        {
+            throw new ArgumentException("The focus entry key cannot exceed 100 characters.", nameof(focusEntryKey));
+        }
+
         IsReviewModeActive = true;
         ReviewFilter = filter;
         ReviewFilterParticipantId = filter == ReviewFilterType.Participant ? filterParticipantId : null;
         ReviewSpeakerParticipantId = speakerParticipantId;
+        IsFocusModeActive = focusActive;
+        FocusEntryKey = focusActive ? focusEntryKey!.Trim() : null;
         Touch();
     }
 

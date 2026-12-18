@@ -1013,6 +1013,7 @@ Initial plans:
 - One workspace.
 - One team.
 - Up to eight members.
+- Up to eight participants per retrospective.
 - Unlimited retrospective sessions.
 - Basic retrospective templates.
 - Thirty-day history.
@@ -1026,7 +1027,7 @@ Initial plans:
 - All export formats.
 - Advanced templates when available.
 
-Implement plan restrictions through a centralized plan/usage service.
+Implement plan restrictions through a centralized plan/usage service backed by the `PlanLimits` configuration table.
 
 Do not scatter hardcoded plan checks across controllers.
 

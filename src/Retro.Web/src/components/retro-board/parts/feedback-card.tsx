@@ -18,10 +18,12 @@ export interface FeedbackCardProps {
   canDrag: boolean;
   inStack: boolean;
   speaking: boolean;
+  canFocus: boolean;
   menuOpen: boolean;
   onCardPointerDown: (item: FeedbackItem, event: PointerEvent) => void;
   onToggleMenu: (item: FeedbackItem, event: Event) => void;
   onRemoveFromStack: (item: FeedbackItem) => void;
+  onFocus: (item: FeedbackItem) => void;
   onStartEdit: (item: FeedbackItem) => void;
   onCancelEdit: () => void;
   onEditContentChange: (value: string) => void;
@@ -49,10 +51,12 @@ export function renderFeedbackCard({
   canDrag,
   inStack,
   speaking,
+  canFocus,
   menuOpen,
   onCardPointerDown,
   onToggleMenu,
   onRemoveFromStack,
+  onFocus,
   onStartEdit,
   onCancelEdit,
   onEditContentChange,
@@ -234,6 +238,25 @@ export function renderFeedbackCard({
                       <path d="M19 6l-1 14H6L5 6" />
                       <path d="M10 11v6" />
                       <path d="M14 11v6" />
+                    </svg>
+                  </button>
+                ) : null}
+                {canFocus ? (
+                  <button
+                    class="icon-btn"
+                    type="button"
+                    title={item.groupId ? 'Focus this group' : 'Focus this card'}
+                    aria-label={item.groupId ? 'Focus this group' : 'Focus this card'}
+                    disabled={busy}
+                    onClick={() => onFocus(item)}
+                  >
+                    <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="7" />
+                      <circle cx="12" cy="12" r="2" />
+                      <path d="M12 2v3" />
+                      <path d="M12 19v3" />
+                      <path d="M2 12h3" />
+                      <path d="M19 12h3" />
                     </svg>
                   </button>
                 ) : null}

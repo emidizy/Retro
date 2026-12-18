@@ -147,7 +147,13 @@ public class RealtimeIntegrationTests
         var updated = await api.SendAsync<RetrospectiveReviewStateDto>(
             HttpMethod.Put,
             $"/api/retrospectives/{active.RetrospectiveId}/review-state",
-            new UpdateReviewStateRequest { Active = true, Filter = ReviewFilterType.All },
+            new UpdateReviewStateRequest
+            {
+                Active = true,
+                Filter = ReviewFilterType.All,
+                FocusActive = true,
+                FocusEntryKey = "card:realtime-focus"
+            },
             active.FacilitatorToken);
         var facilitatorEvent = await facilitatorReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var guestEvent = await guestReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -157,9 +163,58 @@ public class RealtimeIntegrationTests
         Assert.That(updated.Status, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(updated.Body!.Data!.Active, Is.True);
         Assert.That(updated.Body.Data.Filter, Is.EqualTo(ReviewFilterType.All));
+        Assert.That(updated.Body.Data.FocusActive, Is.True);
+        Assert.That(updated.Body.Data.FocusEntryKey, Is.EqualTo("card:realtime-focus"));
         Assert.That(facilitatorEvent.Active, Is.True);
         Assert.That(guestEvent.Active, Is.True);
         Assert.That(guestEvent.Filter, Is.EqualTo(ReviewFilterType.All));
+        Assert.That(guestEvent.FocusActive, Is.True);
+        Assert.That(guestEvent.FocusEntryKey, Is.EqualTo("card:realtime-focus"));
+    }
+
+    [Test]
+    public async Task IceBreakerStateChanged_IsDeliveredAndControlledByFacilitator()
+    {
+        // Arrange
+        using var api = new TestApi();
+        var facilitator = await api.SignInAsync("realtime-ice-fac@test.local", "Facilitator");
+        var workspace = await api.GetFirstWorkspaceAsync(facilitator.Token);
+        var team = await api.CreateTeamAsync(facilitator.Token, workspace.Id, "Ice Breaker Realtime Team");
+        var active = await CreateActiveRetroAsync(api, facilitator, team.Id, "Ice Breaker Realtime Retro");
+        await using var facilitatorConnection = await ConnectAsync(api, active.FacilitatorToken, active.RetrospectiveId);
+        await using var guestConnection = await ConnectAsync(api, active.GuestToken, active.RetrospectiveId);
+        var facilitatorReceived = new TaskCompletionSource<RetrospectiveIceBreakerStateDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var guestReceived = new TaskCompletionSource<RetrospectiveIceBreakerStateDto>(TaskCreationOptions.RunContinuationsAsynchronously);
+        facilitatorConnection.On<RetrospectiveIceBreakerStateDto>("IceBreakerStateChanged", dto => facilitatorReceived.TrySetResult(dto));
+        guestConnection.On<RetrospectiveIceBreakerStateDto>("IceBreakerStateChanged", dto => guestReceived.TrySetResult(dto));
+
+        // Act
+        var deniedStart = await api.SendAsync<RetrospectiveDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{active.RetrospectiveId}/ice-breaker",
+            null,
+            active.GuestToken);
+        var started = await api.SendAsync<RetrospectiveDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{active.RetrospectiveId}/ice-breaker",
+            null,
+            active.FacilitatorToken);
+        var nextTopic = await api.SendAsync<RetrospectiveIceBreakerStateDto>(
+            HttpMethod.Post,
+            $"/api/retrospectives/{active.RetrospectiveId}/ice-breaker/next-topic",
+            null,
+            active.FacilitatorToken);
+        var facilitatorEvent = await facilitatorReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var guestEvent = await guestReceived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        // Assert
+        Assert.That(deniedStart.Status, Is.EqualTo(HttpStatusCode.Forbidden));
+        Assert.That(started.Status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(started.Body!.Data!.Status, Is.EqualTo(RetrospectiveStatus.IceBreaker));
+        Assert.That(nextTopic.Status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(nextTopic.Body!.Data!.Topic, Is.Not.Null.And.Not.Empty);
+        Assert.That(facilitatorEvent.Topic, Is.EqualTo(nextTopic.Body.Data.Topic));
+        Assert.That(guestEvent.Topic, Is.EqualTo(nextTopic.Body.Data.Topic));
     }
 
     private static async Task<ActiveRetro> CreateActiveRetroAsync(

@@ -8,11 +8,13 @@ export interface FeedbackStackProps {
   expanded: boolean;
   busy: boolean;
   canManage: boolean;
+  canFocus: boolean;
   speaking: boolean;
   menuOpen: boolean;
   editingTitle: boolean;
   editTitle: string;
   onToggleExpand: (group: FeedbackGroup) => void;
+  onFocus: (group: FeedbackGroup) => void;
   onToggleMenu: (group: FeedbackGroup, event: Event) => void;
   onStartRename: (group: FeedbackGroup) => void;
   onCancelRename: () => void;
@@ -28,11 +30,13 @@ export function renderFeedbackStack({
   expanded,
   busy,
   canManage,
+  canFocus,
   speaking,
   menuOpen,
   editingTitle,
   editTitle,
   onToggleExpand,
+  onFocus,
   onToggleMenu,
   onStartRename,
   onCancelRename,
@@ -81,21 +85,42 @@ export function renderFeedbackStack({
           {stackTitle ? <strong class="feedback-stack__title">{stackTitle}</strong> : null}
           <span class="feedback-stack__count">{countLabel}</span>
         </button>
-        {canManage ? (
+        {canManage || canFocus ? (
           <div class="feedback-stack__tools">
-            <button
-              class="icon-btn icon-btn--compact feedback-stack__menu-button"
-              type="button"
-              title="Stack actions"
-              aria-label="Stack actions"
-              aria-expanded={menuOpen}
-              aria-haspopup="menu"
-              disabled={busy}
-              onClick={(event) => onToggleMenu(group, event)}
-            >
-              ···
-            </button>
-            {menuOpen ? (
+            {canFocus ? (
+              <button
+                class="icon-btn"
+                type="button"
+                title="Focus this group"
+                aria-label="Focus this group"
+                disabled={busy}
+                onClick={() => onFocus(group)}
+              >
+                <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="7" />
+                  <circle cx="12" cy="12" r="2" />
+                  <path d="M12 2v3" />
+                  <path d="M12 19v3" />
+                  <path d="M2 12h3" />
+                  <path d="M19 12h3" />
+                </svg>
+              </button>
+            ) : null}
+            {canManage ? (
+              <button
+                class="icon-btn icon-btn--compact feedback-stack__menu-button"
+                type="button"
+                title="Stack actions"
+                aria-label="Stack actions"
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                disabled={busy}
+                onClick={(event) => onToggleMenu(group, event)}
+              >
+                ···
+              </button>
+            ) : null}
+            {canManage && menuOpen ? (
               <div class="feedback-stack__menu" role="menu">
                 <button
                   class="column-menu__item"

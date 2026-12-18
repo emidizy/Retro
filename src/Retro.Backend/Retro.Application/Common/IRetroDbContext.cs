@@ -17,6 +17,8 @@ public interface IRetroDbContext
 
     DbSet<WorkspaceMember> WorkspaceMembers { get; }
 
+    DbSet<PlanLimit> PlanLimits { get; }
+
     DbSet<Team> Teams { get; }
 
     DbSet<Retrospective> Retrospectives { get; }

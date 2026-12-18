@@ -13,11 +13,13 @@ public interface IPlanService
 
     Task<Result<bool>> EnsureCanAddMemberAsync(Guid workspaceId, CancellationToken cancellationToken = default);
 
-    Result<bool> EnsureTemplateAllowed(WorkspacePlan plan, RetrospectiveTemplate template);
+    Task<Result<bool>> EnsureCanAddParticipantAsync(Guid workspaceId, Guid retrospectiveId, CancellationToken cancellationToken = default);
 
-    Result<bool> EnsureCustomColumnsAllowed(WorkspacePlan plan);
+    Task<Result<bool>> EnsureTemplateAllowedAsync(WorkspacePlan plan, RetrospectiveTemplate template, CancellationToken cancellationToken = default);
 
-    Result<bool> EnsureExportAllowed(WorkspacePlan plan, ExportFormat format);
+    Task<Result<bool>> EnsureCustomColumnsAllowedAsync(WorkspacePlan plan, CancellationToken cancellationToken = default);
 
-    DateTime? GetHistoryCutoff(WorkspacePlan plan);
+    Task<Result<bool>> EnsureExportAllowedAsync(WorkspacePlan plan, ExportFormat format, CancellationToken cancellationToken = default);
+
+    Task<DateTime?> GetHistoryCutoffAsync(WorkspacePlan plan, CancellationToken cancellationToken = default);
 }

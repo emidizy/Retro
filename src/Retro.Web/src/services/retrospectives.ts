@@ -1,4 +1,5 @@
 import type {
+  IceBreakerState,
   InvitationResponse,
   JoinRetrospectiveRequest,
   JoinRetrospectiveResponse,
@@ -31,6 +32,15 @@ export const updateRetrospective = (
 export const startRetrospective = (retrospectiveId: string, token?: string) =>
   api<Retrospective>(`/retrospectives/${retrospectiveId}/start`, { method: 'POST' }, token);
 
+export const startIceBreaker = (retrospectiveId: string, token?: string) =>
+  api<Retrospective>(`/retrospectives/${retrospectiveId}/ice-breaker`, { method: 'POST' }, token);
+
+export const nextIceBreakerTopic = (retrospectiveId: string, token?: string) =>
+  api<IceBreakerState>(`/retrospectives/${retrospectiveId}/ice-breaker/next-topic`, { method: 'POST' }, token);
+
+export const nextIceBreakerSpeaker = (retrospectiveId: string, token?: string) =>
+  api<IceBreakerState>(`/retrospectives/${retrospectiveId}/ice-breaker/next-speaker`, { method: 'POST' }, token);
+
 export const discussRetrospective = (retrospectiveId: string, token?: string) =>
   api<Retrospective>(`/retrospectives/${retrospectiveId}/discuss`, { method: 'POST' }, token);
 
@@ -45,6 +55,8 @@ export interface UpdateReviewStateRequest {
   filter: ReviewFilterType;
   filterParticipantId?: string | null;
   speakerParticipantId?: string | null;
+  focusActive: boolean;
+  focusEntryKey?: string | null;
 }
 
 export const updateReviewState = (

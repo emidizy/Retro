@@ -314,6 +314,12 @@ textarea {
   color: var(--went-well);
 }
 
+.status--icebreaker {
+  background: var(--action-soft);
+  border-color: #dfc88f;
+  color: var(--action);
+}
+
 .status--discussing {
   background: var(--cobalt-soft);
   border-color: #b2c3f0;

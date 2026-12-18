@@ -1,3 +1,4 @@
+using Retro.Application.Retrospectives.Dtos;
 using Retro.Domain.Retrospectives.Enums;
 
 namespace Retro.Application.Realtime.Dtos;
@@ -13,4 +14,6 @@ public sealed class RetrospectiveStatusChangedEvent
     public DateTime? StartsAt { get; init; }
 
     public DateTime? CompletedAt { get; init; }
+
+    public RetrospectiveIceBreakerStateDto IceBreaker { get; init; } = new();
 }

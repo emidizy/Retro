@@ -21,6 +21,8 @@ public sealed class RetrospectiveDetailDto : RetrospectiveDto
 
     public RetrospectiveReviewStateDto ReviewState { get; init; } = new();
 
+    public RetrospectiveIceBreakerStateDto IceBreaker { get; init; } = new();
+
     public int VotesUsed { get; init; }
 
     public int VotesRemaining { get; init; }

@@ -11,4 +11,8 @@ public sealed class UpdateReviewStateRequest
     public Guid? FilterParticipantId { get; init; }
 
     public Guid? SpeakerParticipantId { get; init; }
+
+    public bool FocusActive { get; init; }
+
+    public string? FocusEntryKey { get; init; }
 }

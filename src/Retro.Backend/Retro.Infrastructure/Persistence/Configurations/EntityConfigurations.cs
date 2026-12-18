@@ -7,6 +7,7 @@ using Retro.Domain.Identity.Entities;
 using Retro.Domain.Retrospectives.Entities;
 using Retro.Domain.Teams.Entities;
 using Retro.Domain.Workspaces.Entities;
+using Retro.Domain.Workspaces.Enums;
 
 namespace Retro.Infrastructure.Persistence.Configurations;
 
@@ -58,6 +59,27 @@ public sealed class WorkspaceMemberConfiguration : IEntityTypeConfiguration<Work
     }
 }
 
+public sealed class PlanLimitConfiguration : IEntityTypeConfiguration<PlanLimit>
+{
+    public void Configure(EntityTypeBuilder<PlanLimit> builder)
+    {
+        builder.ToTable("PlanLimits");
+        builder.HasKey(x => x.Plan);
+        builder.Property(x => x.Plan).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.MaxWorkspaces);
+        builder.Property(x => x.MaxTeamsPerWorkspace);
+        builder.Property(x => x.MaxMembersPerWorkspace);
+        builder.Property(x => x.MaxParticipantsPerRetrospective);
+        builder.Property(x => x.HistoryDays);
+        builder.Property(x => x.AllowsNonClassicTemplates).IsRequired();
+        builder.Property(x => x.AllowsCustomColumns).IsRequired();
+        builder.Property(x => x.AllowsCsvExport).IsRequired();
+        builder.HasData(
+            new PlanLimit(WorkspacePlan.Free, 1, 1, 8, 8, 30, false, false, false),
+            new PlanLimit(WorkspacePlan.Pro, null, null, null, null, null, true, true, true));
+    }
+}
+
 public sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
 {
     public void Configure(EntityTypeBuilder<Team> builder)
@@ -75,7 +97,7 @@ public sealed class RetrospectiveConfiguration : IEntityTypeConfiguration<Retros
     {
         builder.ToTable("Retrospectives", table =>
         {
-            table.HasCheckConstraint("CK_Retrospectives_Status", "\"Status\" IN ('Draft','Collecting','Discussing','Completed')");
+            table.HasCheckConstraint("CK_Retrospectives_Status", "\"Status\" IN ('Draft','Collecting','IceBreaker','Discussing','Completed')");
             table.HasCheckConstraint("CK_Retrospectives_TemplateType", "\"TemplateType\" IN ('Classic','StartStopContinue','FourLs')");
             table.HasCheckConstraint("CK_Retrospectives_ReviewFilter", "\"ReviewFilter\" IN ('All','Participant','Anonymous')");
         });
@@ -90,6 +112,11 @@ public sealed class RetrospectiveConfiguration : IEntityTypeConfiguration<Retros
         builder.Property(x => x.ReviewFilter).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(x => x.ReviewFilterParticipantId);
         builder.Property(x => x.ReviewSpeakerParticipantId);
+        builder.Property(x => x.IsFocusModeActive).IsRequired();
+        builder.Property(x => x.FocusEntryKey).HasMaxLength(100);
+        builder.Property(x => x.IceBreakerTopicIndex).IsRequired();
+        builder.Property(x => x.IceBreakerSpeakerIndex).IsRequired();
+        builder.Property(x => x.IceBreakerTurnOrder).HasMaxLength(4000);
         builder.HasOne(x => x.Team).WithMany(t => t.Retrospectives).HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne(x => x.CreatedBy).WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.InvitationTokenHash).IsUnique();

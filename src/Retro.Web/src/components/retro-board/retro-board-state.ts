@@ -1,7 +1,14 @@
 import type { ActionItem } from '../../models/action-items';
 import type { ReactionSummary } from '../../models/engagement';
 import type { FeedbackGroup, FeedbackItem } from '../../models/feedback';
-import type { Participant, RetrospectiveColumn, RetrospectiveDetail, ReviewFilterType, ReviewState } from '../../models/retrospectives';
+import type {
+  IceBreakerState,
+  Participant,
+  RetrospectiveColumn,
+  RetrospectiveDetail,
+  ReviewFilterType,
+  ReviewState,
+} from '../../models/retrospectives';
 
 export interface BoardRealtimeState {
   detail: RetrospectiveDetail;
@@ -138,6 +145,11 @@ export function applyRealtimeEvent(state: BoardRealtimeState, event: string, pay
         ...state,
         detail: { ...detail, reviewState: normalizeReviewState(payload as ReviewState) },
       };
+    case 'IceBreakerStateChanged':
+      return {
+        ...state,
+        detail: { ...detail, iceBreaker: normalizeIceBreakerState(payload as IceBreakerState) },
+      };
     case 'RetrospectiveStatusChanged':
       return {
         ...state,
@@ -147,6 +159,9 @@ export function applyRealtimeEvent(state: BoardRealtimeState, event: string, pay
           isFeedbackLocked: payload.isFeedbackLocked,
           startsAt: payload.startsAt ?? detail.startsAt,
           completedAt: payload.completedAt ?? detail.completedAt,
+          iceBreaker: payload.iceBreaker
+            ? normalizeIceBreakerState(payload.iceBreaker as IceBreakerState)
+            : detail.iceBreaker,
           reviewState: payload.status === 'Discussing' ? normalizeReviewState(detail.reviewState) : inactiveReviewState(),
         },
       };
@@ -256,7 +271,23 @@ export function remainingVotes(detail: RetrospectiveDetail): number {
 }
 
 export function inactiveReviewState(): ReviewState {
-  return { active: false, filter: 'All', filterParticipantId: null, speakerParticipantId: null };
+  return {
+    active: false,
+    filter: 'All',
+    filterParticipantId: null,
+    speakerParticipantId: null,
+    focusActive: false,
+    focusEntryKey: null,
+  };
+}
+
+export function normalizeIceBreakerState(state?: IceBreakerState | null): IceBreakerState {
+  return {
+    topicIndex: state?.topicIndex ?? 0,
+    topic: state?.topic ?? null,
+    turnOrder: Array.isArray(state?.turnOrder) ? state.turnOrder : [],
+    currentSpeakerParticipantId: state?.currentSpeakerParticipantId ?? null,
+  };
 }
 
 export function normalizeReviewState(state?: ReviewState | null): ReviewState {
@@ -272,6 +303,8 @@ export function normalizeReviewState(state?: ReviewState | null): ReviewState {
     filter,
     filterParticipantId: filter === 'Participant' ? state.filterParticipantId ?? null : null,
     speakerParticipantId: state.speakerParticipantId ?? null,
+    focusActive: !!state.focusActive,
+    focusEntryKey: state.focusActive ? state.focusEntryKey ?? null : null,
   };
 }
 
@@ -348,6 +381,56 @@ export function reviewItemIsSpeaking(item: FeedbackItem, state?: ReviewState | n
     !item.isAnonymous &&
     item.authorParticipantId === normalized.speakerParticipantId
   );
+}
+
+export type FocusSlide =
+  | { key: string; type: 'stack'; column: RetrospectiveColumn; group: FeedbackGroup; items: FeedbackItem[] }
+  | { key: string; type: 'card'; column: RetrospectiveColumn; item: FeedbackItem };
+
+export function focusQueue(detail: RetrospectiveDetail): FocusSlide[] {
+  const reviewState = normalizeReviewState(detail.reviewState);
+  const boardDetail = applyReviewFilter({ ...detail, reviewState });
+  const queue: FocusSlide[] = [];
+
+  for (const column of orderedColumns(detail.columns)) {
+    for (const entry of columnBoardEntries(boardDetail, column.id)) {
+      if (entry.type === 'stack') {
+        queue.push({
+          key: `group:${entry.group.id}`,
+          type: 'stack',
+          column,
+          group: entry.group,
+          items: entry.items,
+        });
+      } else {
+        queue.push({ key: `card:${entry.item.id}`, type: 'card', column, item: entry.item });
+      }
+    }
+  }
+
+  return queue;
+}
+
+export function focusSlideItems(slide: FocusSlide): FeedbackItem[] {
+  return slide.type === 'stack' ? slide.items : [slide.item];
+}
+
+export function focusSlideOwners(detail: RetrospectiveDetail, slide: FocusSlide): Participant[] {
+  const ownerIds: string[] = [];
+  for (const item of focusSlideItems(slide)) {
+    if (!item.isAnonymous && item.authorParticipantId && !ownerIds.includes(item.authorParticipantId)) {
+      ownerIds.push(item.authorParticipantId);
+    }
+  }
+
+  const participantsById = new Map(detail.participants.map((participant) => [participant.id, participant]));
+  return ownerIds
+    .map((id) => participantsById.get(id))
+    .filter((participant): participant is Participant => !!participant && !participant.isAnonymous);
+}
+
+export function focusSlideHasAnonymous(slide: FocusSlide): boolean {
+  return focusSlideItems(slide).some((item) => item.isAnonymous);
 }
 
 function applyReactionEvent(

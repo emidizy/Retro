@@ -30,6 +30,7 @@ public sealed class TestDatabase : IDisposable
             .UseInMemoryDatabase(Guid.NewGuid().ToString())
             .Options;
         Context = new RetroDbContext(options);
+        Context.Database.EnsureCreated();
     }
 
     public void Dispose() => Context.Dispose();
@@ -104,6 +105,9 @@ public sealed class RecordingNotifier : IRetrospectiveNotifier
 
     public Task ReviewStateChangedAsync(Guid retrospectiveId, RetrospectiveReviewStateDto state, CancellationToken cancellationToken = default)
         => Record(retrospectiveId, "ReviewStateChanged", state);
+
+    public Task IceBreakerStateChangedAsync(Guid retrospectiveId, RetrospectiveIceBreakerStateDto state, CancellationToken cancellationToken = default)
+        => Record(retrospectiveId, "IceBreakerStateChanged", state);
 
     private Task Record(Guid retrospectiveId, string eventName, object payload)
     {
