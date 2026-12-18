@@ -1066,6 +1066,9 @@
 
 .feedback-stack__tools {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   margin-left: auto;
   flex: 0 0 auto;
 }
@@ -1795,9 +1798,83 @@ body.is-dragging-card {
   flex-wrap: wrap;
 }
 
+.focus-slide__group-heading {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .focus-slide__group-head h2 {
   font-size: 22px;
   margin-top: 4px;
+}
+
+.focus-slide__group-title {
+  min-width: 0;
+}
+
+.focus-slide__title-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin: -2px -6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.focus-slide__title-edit:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.focus-slide__title-edit:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 2px;
+}
+
+.focus-slide__title-edit:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.focus-slide__title-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.focus-slide__title-text--untitled {
+  color: var(--ink-faint);
+}
+
+.focus-slide__title-edit-icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  opacity: 0.55;
+}
+
+.focus-slide__title-edit:hover:not(:disabled) .focus-slide__title-edit-icon {
+  opacity: 1;
+}
+
+.focus-slide__title-form {
+  align-items: center;
+  margin-top: 4px;
+}
+
+.focus-slide__title-form .focus-slide__title-input {
+  flex: 0 1 420px;
+  width: auto;
+  max-width: 100%;
+  padding: 8px 10px;
+  font-size: 18px;
 }
 
 .focus-slide__cards {

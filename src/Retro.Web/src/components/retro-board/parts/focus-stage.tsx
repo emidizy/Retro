@@ -1,6 +1,6 @@
 import { h } from '@stencil/core';
 import type { ReactionType } from '../../../models/engagement';
-import type { FeedbackItem } from '../../../models/feedback';
+import type { FeedbackGroup, FeedbackItem } from '../../../models/feedback';
 import type { Participant } from '../../../models/retrospectives';
 import type { FocusSlide } from '../retro-board-state';
 import { columnAccent, initials, reactionMeta } from '../../../utils/format';
@@ -9,6 +9,9 @@ export interface FocusStageProps {
   isFacilitator: boolean;
   busy: boolean;
   canReact: boolean;
+  canEditGroupTitle: boolean;
+  editingGroupTitle: boolean;
+  editGroupTitle: string;
   slide: FocusSlide | null;
   index: number;
   total: number;
@@ -16,6 +19,10 @@ export interface FocusStageProps {
   hasAnonymous: boolean;
   speakerParticipantId?: string | null;
   onToggleReaction: (item: FeedbackItem, reactionType: ReactionType) => void;
+  onStartGroupTitleEdit: (group: FeedbackGroup) => void;
+  onCancelGroupTitleEdit: () => void;
+  onGroupTitleChange: (value: string) => void;
+  onSaveGroupTitle: (group: FeedbackGroup, event: Event) => void;
   onExit: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -86,6 +93,9 @@ export function renderFocusStage({
   isFacilitator,
   busy,
   canReact,
+  canEditGroupTitle,
+  editingGroupTitle,
+  editGroupTitle,
   slide,
   index,
   total,
@@ -93,6 +103,10 @@ export function renderFocusStage({
   hasAnonymous,
   speakerParticipantId,
   onToggleReaction,
+  onStartGroupTitleEdit,
+  onCancelGroupTitleEdit,
+  onGroupTitleChange,
+  onSaveGroupTitle,
   onExit,
   onPrev,
   onNext,
@@ -128,6 +142,8 @@ export function renderFocusStage({
   }
 
   const accent = columnAccent(slide.column.title);
+  const groupTitle = slide.type === 'stack' ? slide.group.title?.trim() || 'Untitled stack' : '';
+  const hasGroupTitle = slide.type === 'stack' && !!slide.group.title?.trim();
 
   return (
     <div class="focus-overlay no-print">
@@ -161,9 +177,97 @@ export function renderFocusStage({
           {slide.type === 'stack' ? (
             <div class="focus-slide focus-slide--stack">
               <div class="focus-slide__group-head">
-                <div>
+                <div class="focus-slide__group-heading">
                   <span class="eyebrow">Grouped feedback</span>
-                  <h2>{slide.group.title?.trim() || 'Untitled stack'}</h2>
+                  {editingGroupTitle ? (
+                    <form
+                      class="inline-form focus-slide__title-form"
+                      onSubmit={(event) => onSaveGroupTitle(slide.group, event)}
+                    >
+                      <label class="visually-hidden" htmlFor={`focus-group-title-${slide.group.id}`}>
+                        Group title
+                      </label>
+                      <input
+                        class="input focus-slide__title-input"
+                        id={`focus-group-title-${slide.group.id}`}
+                        type="text"
+                        maxLength={200}
+                        placeholder="Add a group title"
+                        value={editGroupTitle}
+                        onInput={(event) => onGroupTitleChange((event.target as HTMLInputElement).value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onCancelGroupTitleEdit();
+                          }
+                        }}
+                      />
+                      <button
+                        class="icon-btn"
+                        type="submit"
+                        title="Save group title"
+                        aria-label="Save group title"
+                        disabled={busy}
+                      >
+                        <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M5 13l4 4L19 7" />
+                        </svg>
+                      </button>
+                      <button
+                        class="icon-btn"
+                        type="button"
+                        title="Cancel rename"
+                        aria-label="Cancel rename"
+                        disabled={busy}
+                        onClick={onCancelGroupTitleEdit}
+                      >
+                        <svg class="icon-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M6 6l12 12" />
+                          <path d="M18 6L6 18" />
+                        </svg>
+                      </button>
+                    </form>
+                  ) : (
+                    <h2 class="focus-slide__group-title">
+                      {canEditGroupTitle ? (
+                        <button
+                          class="focus-slide__title-edit"
+                          type="button"
+                          title="Edit group title"
+                          aria-label={`Edit group title: ${groupTitle}`}
+                          disabled={busy}
+                          onClick={() => onStartGroupTitleEdit(slide.group)}
+                        >
+                          <span
+                            class={{
+                              'focus-slide__title-text': true,
+                              'focus-slide__title-text--untitled': !hasGroupTitle,
+                            }}
+                          >
+                            {groupTitle}
+                          </span>
+                          <svg
+                            class="icon-btn__icon focus-slide__title-edit-icon"
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                          >
+                            <path d="M4 20h4l10-10-4-4L4 16v4z" />
+                            <path d="M13.5 6.5l4 4" />
+                          </svg>
+                        </button>
+                      ) : (
+                        <span
+                          class={{
+                            'focus-slide__title-text': true,
+                            'focus-slide__title-text--untitled': !hasGroupTitle,
+                          }}
+                        >
+                          {groupTitle}
+                        </span>
+                      )}
+                    </h2>
+                  )}
                 </div>
                 <span class="muted">
                   {slide.items.length} card{slide.items.length === 1 ? '' : 's'}

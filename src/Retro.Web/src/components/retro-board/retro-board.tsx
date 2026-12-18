@@ -239,7 +239,9 @@ export class RetroBoard {
     if (this.pendingFocusGroupId) {
       const groupId = this.pendingFocusGroupId;
       this.pendingFocusGroupId = null;
-      const input = this.host.querySelector<HTMLInputElement>(`#stack-title-${groupId}`);
+      const input =
+        this.host.querySelector<HTMLInputElement>(`#focus-group-title-${groupId}`) ??
+        this.host.querySelector<HTMLInputElement>(`#stack-title-${groupId}`);
       input?.focus({ preventScroll: true });
       input?.select();
     }
@@ -1210,6 +1212,10 @@ export class RetroBoard {
       return;
     }
 
+    if (this.editingGroupId) {
+      this.cancelEditGroup();
+    }
+
     void this.updateReview(this.reviewRequest(state, null, false, null), {
       fallback: 'Could not exit focus mode.',
     });
@@ -1232,6 +1238,9 @@ export class RetroBoard {
     }
 
     const target = context.queue[targetIndex];
+    if (this.editingGroupId) {
+      this.cancelEditGroup();
+    }
     const owners = focusSlideOwners(this.detail, target);
     await this.updateReview(
       this.reviewRequest(context.reviewState, owners[0]?.id ?? null, true, target.key),
@@ -1276,6 +1285,9 @@ export class RetroBoard {
       return;
     }
 
+    if (this.editingGroupId) {
+      this.cancelEditGroup();
+    }
     const owners = focusSlideOwners(this.detail, slide);
     await this.updateReview(
       this.reviewRequest(reviewState, owners[0]?.id ?? null, true, slide.key),
@@ -2195,6 +2207,8 @@ export class RetroBoard {
     const focusIndexRaw = reviewFocusQueue.findIndex((entry) => entry.key === reviewState.focusEntryKey);
     const focusIndex = focusIndexRaw >= 0 ? focusIndexRaw : 0;
     const focusSlide = focusActive ? reviewFocusQueue[focusIndex] ?? null : null;
+    const focusGroupEditing =
+      focusSlide?.type === 'stack' ? this.editingGroupId === focusSlide.group.id : false;
     const focusOwners = focusSlide ? focusSlideOwners(detail, focusSlide) : [];
     const focusHasAnonymous = focusSlide ? focusSlideHasAnonymous(focusSlide) : false;
     const canReorderColumns = !isCompleted && (hasParticipant || isFacilitator);
@@ -2710,6 +2724,9 @@ export class RetroBoard {
               isFacilitator,
               busy: this.busy,
               canReact: hasParticipant && detail.status === 'Discussing',
+              canEditGroupTitle: isFacilitator && detail.status === 'Discussing',
+              editingGroupTitle: focusGroupEditing,
+              editGroupTitle: this.editGroupTitle,
               slide: focusSlide,
               index: focusIndex,
               total: reviewFocusQueue.length,
@@ -2718,6 +2735,15 @@ export class RetroBoard {
               speakerParticipantId: reviewState.speakerParticipantId,
               onToggleReaction: (item, reactionType) => {
                 void this.toggleReaction(item, reactionType);
+              },
+              onStartGroupTitleEdit: (group) => this.startEditGroup(group),
+              onCancelGroupTitleEdit: () => this.cancelEditGroup(),
+              onGroupTitleChange: (value) => {
+                this.editGroupTitle = value;
+              },
+              onSaveGroupTitle: (group, event) => {
+                event.preventDefault();
+                void this.saveGroup(group);
               },
               onExit: () => this.exitFocus(),
               onPrev: () => {
